@@ -65,6 +65,12 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 - **Backend API**: [http://localhost:3000](http://localhost:3000)
 - **PowerSync Service**: [http://localhost:8080](http://localhost:8080)
 
+## Roadmap
+
+See [doc/ROADMAP.md](doc/ROADMAP.md) for the planned features and the
+step-by-step delivery plan, from the local MVP to synchronization and
+production readiness.
+
 ## Technical stack
 
 ### Frontend
