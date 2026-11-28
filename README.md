@@ -28,10 +28,10 @@ the foundation), on the way to v0.1, a local MVP.
 - **The full Docker stack does not start yet**: PowerSync needs
   `powersync/powersync.yaml` and `powersync/sync_rules.yaml`, which are planned
   for Phase 4. Use the standalone frontend instead (see below).
-- **Port 8080 is used twice**: the frontend dev server and PowerSync both
-  default to it. Set `FRONTEND_DEV_PORT` (for example `8081`) in `.env` before
-  using the development Compose file.
-- The PowerSync image uses the `latest` tag instead of a pinned version.
+- Standalone `dx serve` and PowerSync both use host port `8080`: stop one
+  before starting the other, or pass `--port` to `dx serve`. The development
+  Compose file avoids this by publishing the dev server on `8081`
+  (`FRONTEND_DEV_PORT`).
 
 ## Getting started
 
@@ -89,9 +89,9 @@ In development mode:
 
 | Service | Technology | Port | Role |
 | --- | --- | --- | --- |
-| `frontend` | Dioxus (Rust, WASM), Nginx in production | `8000` (production), `8080` (development, `FRONTEND_DEV_PORT`) | Web UI |
+| `frontend` | Dioxus (Rust, WASM), Nginx in production | `8000` (production), `8081` (development, `FRONTEND_DEV_PORT`) | Web UI |
 | `backend` | Axum (Rust) | `3000` | Planned: write API, authentication, JWKS |
-| `powersync` | PowerSync service | `8080` | Planned: sync stream to clients |
+| `powersync` | PowerSync service `1.29.1` (pinned) | `8080` | Planned: sync stream to clients |
 | `postgres` | PostgreSQL 16 with `wal_level=logical` | `5432` | Source database |
 
 Ports can be changed in `.env` (see [.env.example](.env.example)).

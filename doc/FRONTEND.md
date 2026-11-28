@@ -85,7 +85,9 @@ Start the development stack with Compose Watch:
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 ```
 
-The frontend development container runs Dioxus on port `8080` and synchronizes
+The frontend development container runs Dioxus on container port `8080`,
+published on host port `8081` (`FRONTEND_DEV_PORT`, so it does not collide
+with PowerSync on `8080`), and synchronizes
 changes to `toron_frontend/src`, `Dioxus.toml` and its Cargo manifests. The
 other services are started alongside it so backend and sync integration can be
 tested through the reverse proxy.

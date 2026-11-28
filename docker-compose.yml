@@ -26,7 +26,7 @@ services:
   # PowerSync Service (Real-time sync stream coordinator)
   # ============================================================================
   powersync:
-    image: journeyapps/powersync-service:latest
+    image: journeyapps/powersync-service:1.29.1
     container_name: toron-powersync
     restart: unless-stopped
     command: ["start", "-r", "unified"]

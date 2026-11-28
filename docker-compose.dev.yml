@@ -51,7 +51,7 @@ services:
       context: ./toron_frontend
       dockerfile: Dockerfile.dev
     ports:
-      - "${FRONTEND_DEV_PORT:-8080}:8080"
+      - "${FRONTEND_DEV_PORT:-8081}:8080"
     develop:
       watch:
         - action: sync
