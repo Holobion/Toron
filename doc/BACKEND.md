@@ -125,12 +125,15 @@ cargo fmt --check
 ```
 
 ```bash
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 ```
 
 ```bash
 cargo test
 ```
+
+The same commands run in CI on every push and pull request
+through the Backend CI workflow (`.github/workflows/backend.yml`).
 
 Integration tests against a real PostgreSQL instance arrive with the database
 schema (story 2.3).

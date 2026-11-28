@@ -21,7 +21,7 @@ the foundation), on the way to v0.1, a local MVP.
 | Domain | `Task` (title, `completed` flag, timestamps, sync status) and `NewTask`; `TaskService` can list, create, rename, complete and delete tasks (unit tested, not yet wired to the UI). |
 | Backend | Rust crate with Axum, SQLx and Tokio dependencies; `main.rs` is still a placeholder, there is no API yet. |
 | Database and sync | PostgreSQL and PowerSync services are declared in Docker Compose, but their configuration (`powersync/`, `init-db/`) does not exist yet. |
-| Tooling | `cargo fmt`, `cargo clippy`, `cargo test` run locally; no CI pipeline and no end-to-end tests yet. |
+| Tooling | GitHub Actions run two workflows on every push and pull request: [Frontend CI](.github/workflows/frontend.yml) (`cargo fmt`, `cargo clippy`, `cargo test`, WASM `dx build`) and [Backend CI](.github/workflows/backend.yml) (`cargo fmt`, `cargo clippy`, `cargo test`); no end-to-end tests yet. |
 
 ### Known issues
 
@@ -98,24 +98,34 @@ Ports can be changed in `.env` (see [.env.example](.env.example)).
 
 ## Development
 
-Run the checks from `toron_frontend/` or `toron_backend/`:
+Run the checks from `toron_frontend/` or `toron_backend/`. CI runs the same
+commands on every push and pull request, one workflow per crate
+([frontend.yml](.github/workflows/frontend.yml),
+[backend.yml](.github/workflows/backend.yml)):
 
 ```bash
 cargo fmt --check
 ```
 
 ```bash
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 ```
 
 ```bash
 cargo test
 ```
 
+The frontend also needs a WASM build check, from `toron_frontend/`:
+
+```bash
+dx build --platform web
+```
+
 ## Repository layout
 
 ```text
 .
+├── .github/workflows/ CI workflows (frontend, backend)
 ├── doc/              About, roadmap and technical documentation
 ├── toron_frontend/   Dioxus app: models, services, repositories, components, views
 ├── toron_backend/    Axum backend (placeholder)

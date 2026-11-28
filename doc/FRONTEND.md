@@ -54,8 +54,8 @@ Generated components live in `src/components/<name>/` (currently `badge`,
 variables come from `assets/dx-components-theme.css`, which `main.rs` links
 once. Because the library exposes variants the app does not use yet, these
 modules carry `#[allow(dead_code)]` in `components/mod.rs`. The
-`dioxus-primitives` git dependency is pinned to a commit (`rev`) because
-`Cargo.lock` is not committed.
+`dioxus-primitives` git dependency is pinned to a commit (`rev`) so updates
+are explicit; `Cargo.lock` is committed and CI builds with `--locked`.
 
 ## Validate frontend changes
 
@@ -67,6 +67,11 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 dx build --platform web
 ```
+
+The Frontend CI workflow (`.github/workflows/frontend.yml`) runs the same
+checks on every push and pull request, with Dioxus CLI `0.7.9` installed
+through `cargo-binstall`. Keep `DIOXUS_CLI_VERSION` in the workflow aligned
+with the `dioxus` crate version.
 
 The task service tests use the in-memory repository and do not require the
 backend, PostgreSQL or PowerSync services.
