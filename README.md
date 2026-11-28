@@ -1,99 +1,139 @@
 # Toron
 
-From the french "toronner" this app help you create the main thread of your life.
+Toron, from the French verb *toronner* (to twist strands into a rope), is a
+local-first organization app that helps you weave the main thread of your life:
+capture quickly, plan at the right moment, focus on one task at a time and keep
+a calm overview of what is coming.
 
-## Description
+- **Why and how:** [About Toron](doc/ABOUT.md), the vision and philosophy.
+- **What comes next:** [Roadmap](doc/ROADMAP.md), the step-by-step plan.
+- **Everything else:** the [documentation index](doc/README.md) points to the
+  right guide for each need.
 
-A local first todo app.
+## Status
 
-## Architecture & Services
+Toron is an **early prototype**. Work is on Phase 0 of the roadmap (stabilize
+the foundation), on the way to v0.1, a local MVP.
 
-The stack is composed of 4 coordinated Docker services:
+| Area | What exists today |
+| --- | --- |
+| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks come from an in-memory mock repository with seed data. Task list with read-only checkboxes; task detail view in progress. |
+| Domain | `Task` (title, `completed` flag, timestamps, sync status) and `NewTask`; `TaskService` can list, create, rename, complete and delete tasks (unit tested, not yet wired to the UI). |
+| Backend | Rust crate with Axum, SQLx and Tokio dependencies; `main.rs` is still a placeholder, there is no API yet. |
+| Database and sync | PostgreSQL and PowerSync services are declared in Docker Compose, but their configuration (`powersync/`, `init-db/`) does not exist yet. |
+| Tooling | `cargo fmt`, `cargo clippy`, `cargo test` run locally; no CI pipeline and no end-to-end tests yet. |
 
-| Service | Technology | Default Port | Description |
-| --- | --- | --- | --- |
-| **`frontend`** | Dioxus (Rust / WASM) + Nginx / Dev Server | `8000` (prod) / `8080` (dev) | Local-first Web UI with live reload |
-| **`backend`** | Axum (Rust) + Cargo Watch | `3000` | REST API, authentication & JWKS provider |
-| **`powersync`** | PowerSync Service | `8080` | Real-time database sync stream service |
-| **`postgres`** | PostgreSQL 16 (`wal_level=logical`) | `5432` | Source database with logical replication enabled |
+### Known issues
 
-## Getting Started
+- **The full Docker stack does not start yet**: PowerSync needs
+  `powersync/powersync.yaml` and `powersync/sync_rules.yaml`, which are planned
+  for Phase 4. Use the standalone frontend instead (see below).
+- **Port 8080 is used twice**: the frontend dev server and PowerSync both
+  default to it. Set `FRONTEND_DEV_PORT` (for example `8081`) in `.env` before
+  using the development Compose file.
+- The PowerSync image uses the `latest` tag instead of a pinned version.
 
-### Prerequisites
+## Getting started
 
-- [Docker](https://docs.docker.com/get-docker/) & [Docker Compose](https://docs.docker.com/compose/) (v2.22+)
+### Run the frontend (recommended)
 
-### 1. Environment Setup
+Requirements: Rust and Cargo, the `wasm32-unknown-unknown` target and the
+Dioxus CLI (`dx`).
 
-Copy the example environment variables:
+```bash
+rustup target add wasm32-unknown-unknown
+```
+
+```bash
+cargo install dioxus-cli
+```
+
+```bash
+cd toron_frontend && dx serve
+```
+
+The app opens at <http://localhost:8080> with live reload. More details in
+[doc/FRONTEND.md](doc/FRONTEND.md).
+
+### Run the Docker stack (not functional yet)
+
+Requirements: [Docker](https://docs.docker.com/get-docker/) and
+[Docker Compose](https://docs.docker.com/compose/) v2.22 or later.
 
 ```bash
 cp .env.example .env
 ```
 
-### 2. Running in Production Mode
-
-Start all services in detached mode:
+Production mode, frontend served by Nginx:
 
 ```bash
 docker compose up -d
 ```
 
-Check service status and logs:
-
-```bash
-docker compose ps
-docker compose logs -f
-```
-
-### 3. Running in Development Mode (with Watch / Hot-Reload)
-
-Use [docker-compose.dev.yml](file:///home/viveli/Dev/Toron/docker-compose.dev.yml) to enable hot-reloading and file synchronization with `docker compose watch`:
+Development mode, with file sync and live reload through `docker compose watch`
+(see [docker-compose.dev.yml](docker-compose.dev.yml)):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 ```
 
-- **Frontend (`src/`, `Dioxus.toml`)**: Synchronized in real-time with Dioxus dev server live reload.
-- **Backend (`src/`)**: Synchronized in real-time with incremental `cargo-watch` re-compilation.
-- **PowerSync / Database configs (`powersync/`, `init-db/`)**: Automatically synced with container restart.
-- **Dependencies (`Cargo.toml`, `Cargo.lock`)**: Automatically triggers a container rebuild.
+In development mode:
 
-### Access Endpoints
+- `toron_frontend/src` and `toron_frontend/Dioxus.toml` are synced into the
+  Dioxus dev server;
+- `toron_backend/src` is synced and recompiled with `cargo-watch`;
+- `powersync/` and `init-db/` changes restart their containers;
+- `Cargo.toml`, `Cargo.lock` and `Dockerfile.dev` changes rebuild the image.
 
-- **Frontend UI**: [http://localhost:8000](http://localhost:8000) (Production) / [http://localhost:8080](http://localhost:8080) (Development)
-- **Backend API**: [http://localhost:3000](http://localhost:3000)
-- **PowerSync Service**: [http://localhost:8080](http://localhost:8080)
+### Services and ports
 
-## Roadmap
+| Service | Technology | Port | Role |
+| --- | --- | --- | --- |
+| `frontend` | Dioxus (Rust, WASM), Nginx in production | `8000` (production), `8080` (development, `FRONTEND_DEV_PORT`) | Web UI |
+| `backend` | Axum (Rust) | `3000` | Planned: write API, authentication, JWKS |
+| `powersync` | PowerSync service | `8080` | Planned: sync stream to clients |
+| `postgres` | PostgreSQL 16 with `wal_level=logical` | `5432` | Source database |
 
-See [doc/ROADMAP.md](doc/ROADMAP.md) for the planned features and the
-step-by-step delivery plan, from the local MVP to synchronization and
-production readiness.
+Ports can be changed in `.env` (see [.env.example](.env.example)).
+
+## Development
+
+Run the checks from `toron_frontend/` or `toron_backend/`:
+
+```bash
+cargo fmt --check
+```
+
+```bash
+cargo clippy -- -D warnings
+```
+
+```bash
+cargo test
+```
+
+## Repository layout
+
+```text
+.
+├── doc/              About, roadmap and technical documentation
+├── toron_frontend/   Dioxus app: models, services, repositories, components, views
+├── toron_backend/    Axum backend (placeholder)
+├── docker-compose.yml
+├── docker-compose.dev.yml
+└── .env.example
+```
 
 ## Technical stack
 
-### Frontend
+| Layer | Today | Planned |
+| --- | --- | --- |
+| Frontend | Rust, [Dioxus](https://dioxuslabs.com/) 0.7, Dioxus components, Tailwind | [PowerSync Rust SDK](https://docs.powersync.com/client-sdks/reference/rust) for local storage and sync |
+| Backend | Rust, [Axum](https://docs.rs/axum/latest/axum/), SQLx, Tokio (dependencies only) | REST write API, JWT and JWKS authentication |
+| Sync | — | [PowerSync](https://docs.powersync.com/intro/powersync-overview) |
+| Database | PostgreSQL 16 (Docker) | Schema migrations and sync rules |
+| CI / CD | Docker and Docker Compose | GitHub Actions: format, lint, tests, WASM build, end-to-end tests |
 
-- rust
-- [dioxus](https://dioxuslabs.com/)
-- [powersync-sdk](https://docs.powersync.com/client-sdks/reference/rust)
+## License
 
-### Backend
-
-- rust
-- [axum](https://docs.rs/axum/latest/axum/)
-
-### Database Sync
-
-- [powersync](https://docs.powersync.com/intro/powersync-overview)
-
-### Database
-
-- Postgres
-
-### CI / CD
-
-- github
-- docker
-- docker compose
+Toron is released under the [Mozilla Public License 2.0](LICENSE).

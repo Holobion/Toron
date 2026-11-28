@@ -1,84 +1,18 @@
 # Toron roadmap
 
-This document describes what Toron is meant to become and how to get there
-incrementally. Each phase delivers a working application; each user story is a
-small, testable increment that keeps the project working.
+This document describes how Toron gets built, step by step. Each phase delivers
+a working application; each user story is a small, testable increment that
+keeps the project working.
 
-It is based on the author's design notes (the "Organization app" idea note and
-the "Thoron" notebook sketches) and on the current state of the repository.
+- Why Toron exists, how it works and its design philosophy:
+  [About Toron](ABOUT.md).
+- What is built today and how to run it: the [README](../README.md).
 
-## Vision
+The plan is based on the author's design notes (the "Organization app" idea
+note and the "Thoron" notebook sketches) and on the current state of the
+repository.
 
-Toron (from the French *toronner*, to twist strands into a rope) is a
-**local-first organization app** that helps users weave the main thread of
-their life: capture ideas quickly, plan them at the right moment, focus on one
-task at a time and keep a calm overview of what is coming.
-
-**The heart of Toron is a fluid workflow and automation that makes good
-practices the easy path.** The user never has to remember a method: at each
-step, Toron proposes the next action, prefills what it can infer and asks only
-for what it cannot guess. Good habits (planning, focusing, reviewing, writing
-down where you stopped) happen because they are the shortest path, not because
-of discipline.
-
-### Goals
-
-1. **Avoid procrastination** — spread the workload over the week, guide the user
-   into focus, measure what works and adapt the workload to real productivity
-   without burnout.
-2. **Keep a clear overview** — see today, this week, next week and the coming
-   months in one place, which lowers stress and improves time management.
-3. **Stay focused on the current task** — the task in progress is always
-   visible, with its timer, checklist and activity log.
-
-### Product principles
-
-- **Fluid workflow first.** Every screen ends with an obvious next step that
-  leads into the following one (capture → triage → plan → focus → close →
-  review). A feature that breaks the flow or adds a step without a clear payoff
-  is redesigned before it ships.
-- **Automation nudges, the user decides.** Toron proposes (placements, follow-up
-  tasks, carry-overs, priorities, resume slots) and the user confirms in one
-  action. Nothing important changes silently; every automation can be undone.
-- **Ask at the right moment.** Missing details are requested when they matter
-  and the user has context: incomplete captures are completed during the daily
-  and weekly planning, the state of a task is recorded right when it is
-  finished or stopped.
-- **Fast capture.** Creating a task or an idea takes one tap: a primary "+"
-  button reachable with the thumb, a title, done.
-- **Calm main view.** The home screen never shows everything: the backlog and
-  unassigned tasks are only visible in the planning screen, to avoid anxiety.
-- **Progress lives on the task.** No daily journal: progress, notes and research
-  are recorded as activity entries on the task they belong to.
-- **Every task gets a moment.** A task is either due before a date, scheduled at
-  a precise time, or explicitly "whenever possible". Tasks without timing are
-  brought back at the end of the day to be planned.
-- **The app leads the rituals.** It guides the daily planning, the evening and
-  end-of-week reviews, and invites the user to deepen tasks marked "to deepen".
-- **Intent-driven navigation.** The main actions answer the user's intents:
-  *I have an idea* → create a task; *what should I do?* → show the next task;
-  *I work on a project* → show that project's tasks; *I am done* → finish task.
-- **Local-first and private.** Everything works offline, syncs across devices
-  when online, and each user's data is isolated.
-- **Multi-platform.** Web first, then Linux, Windows and iOS through Dioxus
-  desktop and mobile builds.
-
-### Core workflow
-
-The loop below is the backbone of the product. Each step lists what the user
-does and what Toron automates to make the good practice effortless.
-
-| Step | User | Toron automates |
-| --- | --- | --- |
-| Capture | Types a title, anywhere, anytime | Parses `@project`, `#label`, dates and times; anything missing is left for triage instead of blocking the capture |
-| Triage | Completes project, priority, estimate and "when" | Lists new and incomplete backlog items during the daily and weekly rituals, highlights missing fields, suggests values |
-| Plan the week | Sets a time budget per project | Shows fixed events and deadlines, places project periods around them, warns when a budget is not placed or overbooked; no tasks are placed at this level |
-| Plan the day | Picks tasks for tomorrow and the most important one | Brings back leftovers, suggests tasks from tomorrow's periods and deadlines, auto-places them on the timeline, warns about overload or out-of-period tasks |
-| Focus | Starts a task | Runs the focus ritual, the timer and the persistent current-task bar; tints the Today view with the current project, files new captures in it, keeps its kanban one click away and mutes other projects |
-| Close or stop | Says how it went | Opens an end-of-task check-in: objective reached or not, checklist status, note on the exact state, stop reason, resume slot, and a prefilled follow-up task linked to the original |
-| Review | Reflects on the day or week | Gathers statistics, slipped tasks and notes, and feeds them into the next planning |
-
-### Target architecture
+## Target architecture
 
 ```text
  Dioxus app (web, desktop, mobile)           Server side
@@ -136,24 +70,10 @@ Hierarchy: **Project → Milestone / Sprint → User story → Task → Checklis
 Progress rolls up: checking the last checklist item proposes to close the task;
 closing a task updates its user story, then the sprint and milestone progress.
 
-## Current state (November 2026)
+## Starting point
 
-| Area | State |
-| --- | --- |
-| Frontend | Dioxus 0.7 app; layered `models` → `services` → `repositories`; in-memory mock repository with seed data; task list with read-only checkboxes; task detail view (uncommitted). |
-| Domain | `Task` (title, `completed` boolean, timestamps, `SyncStatus`), `NewTask`; `TaskService` supports list, create, rename, set completed, delete (unit tested, not yet wired to the UI). |
-| Backend | Crate with Axum, SQLx, Tokio dependencies; `main.rs` is still a placeholder. |
-| Database / sync | Docker Compose services declared; `init-db/` and `powersync/` configuration files do not exist yet, so the full stack cannot start. |
-| Tooling | `cargo fmt`, `cargo test`, `cargo check` for the frontend; no CI pipeline; no end-to-end tests. |
-
-Known issues to address early:
-
-- The PowerSync service and the frontend dev server both default to port `8080`.
-- The PowerSync image uses the `latest` tag instead of a pinned version.
-- `TaskService::create` builds a task with an empty id and zero timestamps and
-  relies on the repository to fill them; identifiers and clocks should become
-  explicit, typed dependencies.
-- `Task.completed` must become the `TaskStatus` enum of the domain model.
+The current state of the code and its known issues are described in the
+[README status section](../README.md#status). Phase 0 starts from there.
 
 ## Working principles
 

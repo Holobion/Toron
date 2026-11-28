@@ -26,6 +26,29 @@ The application is available at `http://localhost:8080` by default. To bind
 the server to another interface or port, use the corresponding Dioxus CLI
 options. The web platform is selected by default through `Cargo.toml`.
 
+To run the desktop build instead:
+
+```bash
+dx serve --platform desktop
+```
+
+Tailwind needs no separate install: since Dioxus 0.7, `dx serve` detects
+`tailwind.css` next to `Cargo.toml` and compiles it automatically.
+
+## Dioxus components
+
+Before creating a custom frontend component, check whether the Dioxus
+component registry already provides the required UI pattern:
+
+```bash
+dx components list
+dx components add <component-name>
+```
+
+Prefer the generated component when it satisfies the use case. Create a
+custom component only when no suitable registry component exists or when the
+application-specific behavior cannot be expressed by the generated one.
+
 ## Validate frontend changes
 
 Run formatting, unit tests and compilation checks from `toron_frontend`:
@@ -117,6 +140,12 @@ the home view. Reads come from its in-memory local store, and writes are
 immediately visible locally. New and updated tasks are marked `Pending`, which
 represents the write queue that PowerSync will own in the production adapter.
 No backend request is made yet.
+
+### Task details
+
+Tasks in the home list are clickable. Selecting a task opens a full-page detail
+view showing its title, completion state and synchronization status. The
+`Retour aux tâches` button returns to the list.
 
 ### PowerSync integration boundary
 
