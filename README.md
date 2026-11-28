@@ -21,7 +21,7 @@ the foundation), on the way to v0.1, a local MVP.
 | Domain | `Task` (title, `completed` flag, timestamps, sync status) and `NewTask`; `TaskService` can list, create, rename, complete and delete tasks (unit tested, not yet wired to the UI). |
 | Backend | Rust crate with Axum, SQLx and Tokio dependencies; `main.rs` is still a placeholder, there is no API yet. |
 | Database and sync | PostgreSQL and PowerSync services are declared in Docker Compose, but their configuration (`powersync/`, `init-db/`) does not exist yet. |
-| Tooling | GitHub Actions run two workflows on every push and pull request: [Frontend CI](.github/workflows/frontend.yml) (`cargo fmt`, `cargo clippy`, `cargo test`, WASM `dx build`) and [Backend CI](.github/workflows/backend.yml) (`cargo fmt`, `cargo clippy`, `cargo test`); no end-to-end tests yet. |
+| Tooling | GitHub Actions run one workflow per crate, only when the crate or its workflow file changes: [Frontend CI](.github/workflows/frontend.yml) (`cargo fmt`, `cargo clippy`, `cargo test`, WASM `dx build`) and [Backend CI](.github/workflows/backend.yml) (`cargo fmt`, `cargo clippy`, `cargo test`); no end-to-end tests yet. |
 
 ### Known issues
 
@@ -96,11 +96,47 @@ In development mode:
 
 Ports can be changed in `.env` (see [.env.example](.env.example)).
 
+### Container images
+
+Each CI workflow ends with a `Docker image` job that builds the crate's
+production image and publishes it to the GitHub Container Registry. The job
+only runs once every check of its workflow has passed (fmt, clippy, tests, and
+the WASM build for the frontend), so an image is never built from failing code:
+
+| Image | Built from | Workflow |
+| --- | --- | --- |
+| `ghcr.io/holobion/toron-frontend` | `toron_frontend/Dockerfile` (WASM bundle served by Nginx) | [Frontend CI](.github/workflows/frontend.yml) |
+| `ghcr.io/holobion/toron-backend` | `toron_backend/Dockerfile` (placeholder binary for now) | [Backend CI](.github/workflows/backend.yml) |
+
+| Event | Result |
+| --- | --- |
+| Push to `main` | Images pushed with tags `latest` and `sha-<short sha>` |
+| Tag `vX.Y.Z` | Images pushed with tags `X.Y.Z` and `X.Y` |
+| Pull request | Images built only, nothing pushed |
+| Push to another branch | Checks only, no image |
+
+A push or pull request only starts the workflow of a crate whose files
+(`toron_frontend/**` or `toron_backend/**`) or workflow file changed; a
+documentation-only change runs nothing. Version tags always run both
+workflows.
+
+The workflows can also be started by hand from the Actions tab. Pull an image
+with:
+
+```bash
+docker pull ghcr.io/holobion/toron-frontend:latest
+```
+
+New packages are private by default; change their visibility in the
+package settings on GitHub if they should be public. The frontend image's Nginx
+proxies `/api/` and `/powersync/` to the `backend` and `powersync` hosts, so it
+is meant to run inside the Compose network, next to those services.
+
 ## Development
 
 Run the checks from `toron_frontend/` or `toron_backend/`. CI runs the same
-commands on every push and pull request, one workflow per crate
-([frontend.yml](.github/workflows/frontend.yml),
+commands on pushes and pull requests that touch the crate, one workflow per
+crate ([frontend.yml](.github/workflows/frontend.yml),
 [backend.yml](.github/workflows/backend.yml)):
 
 ```bash
@@ -125,7 +161,7 @@ dx build --platform web
 
 ```text
 .
-├── .github/workflows/ CI workflows (frontend, backend)
+├── .github/workflows/ CI and image publishing (frontend, backend)
 ├── doc/              About, roadmap and technical documentation
 ├── toron_frontend/   Dioxus app: models, services, repositories, components, views
 ├── toron_backend/    Axum backend (placeholder)

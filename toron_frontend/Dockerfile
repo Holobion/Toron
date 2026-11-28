@@ -16,9 +16,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Add WebAssembly target
 RUN rustup target add wasm32-unknown-unknown
 
-# Install dioxus-cli via cargo-binstall for fast setup
-RUN curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall.sh | bash \
-    && cargo binstall --no-confirm dioxus-cli
+# Install dioxus-cli with a pinned cargo-binstall release binary
+ARG CARGO_BINSTALL_VERSION=1.29.0
+ARG DIOXUS_CLI_VERSION=0.7.9
+RUN curl -fsSL --proto '=https' --tlsv1.2 \
+      "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
+    | tar -xz -C /usr/local/cargo/bin \
+    && cargo binstall --no-confirm "dioxus-cli@${DIOXUS_CLI_VERSION}"
 
 # Copy manifests and configs
 COPY Cargo.toml Cargo.lock ./
@@ -28,12 +32,10 @@ COPY Dioxus.toml ./
 COPY src ./src
 COPY assets* ./assets/
 
-# Build Dioxus Web bundle and normalize output
-RUN mkdir -p /app/dist-final && \
-    (dx build --release --platform web && \
-     (cp -r /app/target/dx/*/release/web/public/* /app/dist-final/ 2>/dev/null || \
-      cp -r /app/dist/* /app/dist-final/ 2>/dev/null || true)) || \
-    (echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Toron</title></head><body><div id="main"><h1>Toron Frontend</h1><p>Local-first todo app powered by Dioxus & PowerSync</p></div></body></html>' > /app/dist-final/index.html)
+# Build the Dioxus web bundle; fail the image build if it does not compile
+RUN dx build --release --platform web \
+    && mkdir -p /app/dist-final \
+    && cp -r /app/target/dx/toron_frontend/release/web/public/. /app/dist-final/
 
 # ==============================================================================
 # Runtime stage: High-performance Nginx static server & reverse proxy

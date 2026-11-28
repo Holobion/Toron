@@ -110,8 +110,9 @@ The current state of the code and its known issues are described in the
 **Goal:** a clean, reproducible baseline with automated checks, so every later
 story can be validated the same way.
 
-**Done when:** the working tree is committed, CI runs all checks on every push,
-and a first end-to-end test opens the app and sees the task list.
+**Done when:** the working tree is committed, CI runs all checks on every push that touches the code,
+a first end-to-end test opens the app and sees the task list, and production
+images are published to the GitHub Container Registry.
 
 | # | Story | How |
 | --- | --- | --- |
@@ -119,6 +120,7 @@ and a first end-to-end test opens the app and sees the task list.
 | 0.2 | Resolve port conflicts and pin images | Move the frontend dev server or PowerSync to distinct ports in `.env.example` and Compose; pin `journeyapps/powersync-service` to an explicit version. |
 | 0.3 | Continuous integration | GitHub Actions workflow: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` for `toron_frontend` and `toron_backend`; WASM build check (`dx build`). |
 | 0.4 | End-to-end test harness | Add an `e2e/` project (Playwright with TypeScript in strict mode) that starts `dx serve`, opens the home page and asserts the task list is visible. Run it in CI. |
+| 0.5 | Publish container images | A `Docker image` job in each CI workflow, run only after all checks pass, builds the production image and pushes it to the GitHub Container Registry on `main` and version tags (build only on pull requests). |
 
 ---
 

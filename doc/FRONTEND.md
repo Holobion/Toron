@@ -69,9 +69,10 @@ dx build --platform web
 ```
 
 The Frontend CI workflow (`.github/workflows/frontend.yml`) runs the same
-checks on every push and pull request, with Dioxus CLI `0.7.9` installed
-through `cargo-binstall`. Keep `DIOXUS_CLI_VERSION` in the workflow aligned
-with the `dioxus` crate version.
+checks on pushes and pull requests that change `toron_frontend/` or the
+workflow file, with Dioxus CLI `0.7.9` installed through `cargo-binstall`.
+Keep `DIOXUS_CLI_VERSION` in the workflow aligned with the `dioxus` crate
+version.
 
 The task service tests use the in-memory repository and do not require the
 backend, PostgreSQL or PowerSync services.
@@ -110,6 +111,10 @@ Start the production stack:
 ```bash
 docker compose up -d
 ```
+
+The image build fails if `dx build --release` fails, so a broken bundle is
+never shipped. Published images are described in the
+[README](../README.md#container-images).
 
 The Nginx-served frontend is available at `http://localhost:8000`. Nginx also
 proxies `/api/` to the backend and `/powersync/` to the PowerSync service.

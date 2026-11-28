@@ -106,7 +106,10 @@ docker compose up -d postgres
 
 `toron_backend/Dockerfile` builds a release binary and runs it as a non-root
 user on `debian:bookworm-slim`. `toron_backend/Dockerfile.dev` runs
-`cargo watch -x run` for automatic recompilation.
+`cargo watch -x run` for automatic recompilation. The production image is
+published to `ghcr.io/holobion/toron-backend` (see the
+[README](../README.md#container-images)); until the API exists it only prints a
+message and exits.
 
 In the development Compose file, `toron_backend/src` is synced into the
 container, and changes to `Cargo.toml`, `Cargo.lock` or `Dockerfile.dev`
@@ -132,8 +135,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The same commands run in CI on every push and pull request
-through the Backend CI workflow (`.github/workflows/backend.yml`).
+The same commands run in CI on pushes and pull requests that change
+`toron_backend/` or the workflow file, through the Backend CI workflow
+(`.github/workflows/backend.yml`).
 
 Integration tests against a real PostgreSQL instance arrive with the database
 schema (story 2.3).
