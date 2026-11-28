@@ -16,3 +16,45 @@ body {
     text-decoration: none;
     font-weight: 600;
 }
+
+.task-item {
+    cursor: pointer;
+    margin: 8px 0;
+    padding: 8px;
+    border-radius: 6px;
+}
+
+.task-item:hover,
+.task-item:focus-visible {
+    background-color: #1b202b;
+    outline: 2px solid #6ea8fe;
+}
+
+.task-detail-view {
+    min-height: calc(100vh - 100px);
+    padding: 24px;
+    background-color: #171b24;
+}
+
+.task-detail-back {
+    border: 1px solid #3c4658;
+    border-radius: 6px;
+    padding: 10px 14px;
+    color: #ffffff;
+    cursor: pointer;
+    background-color: #1b202b;
+}
+
+.task-detail-card {
+    max-width: 760px;
+    margin: 48px auto;
+    padding: 32px;
+    border: 1px solid #3c4658;
+    border-radius: 12px;
+    background-color: #0f1116;
+}
+
+.task-detail-card h2 {
+    margin-top: 0;
+    font-size: 2rem;
+}

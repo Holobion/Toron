@@ -3,5 +3,26 @@
 mod navbar;
 pub use navbar::Navbar;
 
+mod labels;
+
 mod task_list;
 pub use task_list::TaskList;
+
+mod task_detail;
+pub use task_detail::TaskDetail;
+
+#[allow(
+    dead_code,
+    reason = "vendored dioxus-components library, not every variant is used yet"
+)]
+pub mod badge;
+#[allow(
+    dead_code,
+    reason = "vendored dioxus-components library, not every variant is used yet"
+)]
+pub mod button;
+#[allow(
+    dead_code,
+    reason = "vendored dioxus-components library, not every variant is used yet"
+)]
+pub mod card;

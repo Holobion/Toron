@@ -49,14 +49,23 @@ Prefer the generated component when it satisfies the use case. Create a
 custom component only when no suitable registry component exists or when the
 application-specific behavior cannot be expressed by the generated one.
 
+Generated components live in `src/components/<name>/` (currently `badge`,
+`button` and `card`) and are kept as close to upstream as possible. Their theme
+variables come from `assets/dx-components-theme.css`, which `main.rs` links
+once. Because the library exposes variants the app does not use yet, these
+modules carry `#[allow(dead_code)]` in `components/mod.rs`. The
+`dioxus-primitives` git dependency is pinned to a commit (`rev`) because
+`Cargo.lock` is not committed.
+
 ## Validate frontend changes
 
 Run formatting, unit tests and compilation checks from `toron_frontend`:
 
 ```bash
 cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 cargo test
-cargo check
+dx build --platform web
 ```
 
 The task service tests use the in-memory repository and do not require the
@@ -144,8 +153,11 @@ No backend request is made yet.
 ### Task details
 
 Tasks in the home list are clickable. Selecting a task opens a full-page detail
-view showing its title, completion state and synchronization status. The
-`Retour aux tâches` button returns to the list.
+view showing its title, completion state and synchronization status. Tasks
+can also be opened from the keyboard (Tab to focus, Enter to open). The
+`Retour aux tâches` button returns to the list. French UI labels for completion
+and synchronization status are shared by the list and the detail view through
+`src/components/labels.rs`.
 
 ### PowerSync integration boundary
 
@@ -158,4 +170,5 @@ mutations and expose PowerSync watch results as `Task` values.
 ### Validation
 
 The task service currently has unit tests covering local creation, completion,
-deletion and invalid titles. They run with the frontend Cargo test suite.
+deletion and invalid titles; `components/labels.rs` has unit tests for every
+UI status label. They run with the frontend Cargo test suite.

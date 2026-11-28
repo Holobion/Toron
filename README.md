@@ -17,7 +17,7 @@ the foundation), on the way to v0.1, a local MVP.
 
 | Area | What exists today |
 | --- | --- |
-| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks come from an in-memory mock repository with seed data. Task list with read-only checkboxes; task detail view in progress. |
+| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks come from an in-memory mock repository with seed data. Task list with read-only checkboxes; clicking a task (or pressing Enter) opens a detail view with its title, completion and sync status. |
 | Domain | `Task` (title, `completed` flag, timestamps, sync status) and `NewTask`; `TaskService` can list, create, rename, complete and delete tasks (unit tested, not yet wired to the UI). |
 | Backend | Rust crate with Axum, SQLx and Tokio dependencies; `main.rs` is still a placeholder, there is no API yet. |
 | Database and sync | PostgreSQL and PowerSync services are declared in Docker Compose, but their configuration (`powersync/`, `init-db/`) does not exist yet. |
