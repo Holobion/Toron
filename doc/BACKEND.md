@@ -108,7 +108,7 @@ docker compose up -d postgres
 user on `debian:bookworm-slim`. `toron_backend/Dockerfile.dev` runs
 `cargo watch -x run` for automatic recompilation. The production image is
 published to `ghcr.io/holobion/toron-backend` (see the
-[README](../README.md#container-images)); until the API exists it only prints a
+[DevOps guide](DEVOPS.md#container-images)); until the API exists it only prints a
 message and exits.
 
 In the development Compose file, `toron_backend/src` is synced into the

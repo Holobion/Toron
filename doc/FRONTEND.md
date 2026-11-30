@@ -70,12 +70,60 @@ dx build --platform web
 
 The Frontend CI workflow (`.github/workflows/frontend.yml`) runs the same
 checks on pushes and pull requests that change `toron_frontend/` or the
-workflow file, with Dioxus CLI `0.7.9` installed through `cargo-binstall`.
-Keep `DIOXUS_CLI_VERSION` in the workflow aligned with the `dioxus` crate
-version.
+workflow file, with Dioxus CLI `0.7.10` installed through `cargo-binstall`.
+Keep `DIOXUS_CLI_VERSION` in the workflow and the Dockerfiles aligned with the
+`dioxus` version in `Cargo.lock`; `dx` warns when they differ.
 
 The task service tests use the in-memory repository and do not require the
 backend, PostgreSQL or PowerSync services.
+
+## End-to-end tests
+
+`e2e/` is a separate Rust crate that drives Chrome through WebDriver with
+[thirtyfour](https://crates.io/crates/thirtyfour). Requirements: Chrome, a
+`chromedriver` of the same major version, and `dx`. Run it from `e2e/`:
+
+```bash
+cargo test
+```
+
+`TestApp::start()` starts `dx serve` for `toron_frontend` and `chromedriver`,
+opens a headless Chrome session, and stops both processes when the test ends,
+even after a panic. Each process runs in its own process group, and the whole
+group is stopped (SIGTERM, then SIGKILL after 3 seconds), so Chrome and the
+compiler processes never outlive a test. The harness therefore runs on Linux
+and macOS only.
+
+- Before starting a process, the harness checks that its port is free and stops
+  with a `PortInUse` error naming the port otherwise (for example, a leftover
+  `dx serve`).
+- If `dx serve` or chromedriver exits before listening, the run fails at once
+  with `ProcessExited` instead of waiting for the timeout.
+- Only one `TestApp` runs at a time in a test binary; other tests wait for it,
+  so tests never share or fight over ports and build outputs.
+- The first page load is retried, navigation included, until the app has
+  compiled or the startup timeout expires. A selector that never matches
+  therefore fails only after that timeout; lower
+  `TORON_E2E_STARTUP_TIMEOUT_SECS` locally once the app is built.
+- Write tests as `#[tokio::test(flavor = "multi_thread")]`: thirtyfour closes
+  the browser session when the driver is dropped, which blocks on the default
+  single-threaded test runtime.
+
+Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
+`process`, `readiness`, `dev_server`, `browser`, `page`, `app`).
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TORON_E2E_FRONTEND_URL` | unset | Test an already running frontend instead of starting `dx serve` |
+| `TORON_E2E_FRONTEND_PORT` | `8090` | Port of the `dx serve` started by the tests |
+| `CHROMEDRIVER` | `chromedriver` | Path of the chromedriver binary |
+| `TORON_E2E_CHROMEDRIVER_PORT` | `9515` | Port chromedriver listens on |
+| `TORON_E2E_HEADLESS` | `true` | Set to `false` to watch the browser |
+| `TORON_E2E_STARTUP_TIMEOUT_SECS` | `600` | How long to wait for the first build |
+
+Invalid values stop the run with an error naming the variable. In CI, the
+`End-to-end tests` job of Frontend CI uses the Chrome and chromedriver
+preinstalled on the GitHub runner, and the Docker image job waits for it.
 
 ## Run the Docker development environment
 
@@ -114,7 +162,7 @@ docker compose up -d
 
 The image build fails if `dx build --release` fails, so a broken bundle is
 never shipped. Published images are described in the
-[README](../README.md#container-images).
+[DevOps guide](DEVOPS.md#container-images).
 
 The Nginx-served frontend is available at `http://localhost:8000`. Nginx also
 proxies `/api/` to the backend and `/powersync/` to the PowerSync service.
