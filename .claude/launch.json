@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "dx",
+      "runtimeArgs": ["serve", "--platform", "web", "--port", "8080", "--open", "false"],
+      "cwd": "toron_frontend",
+      "port": 8080
+    }
+  ]
+}
