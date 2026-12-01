@@ -7,15 +7,16 @@ Start from what you need:
 | Understand what Toron is, why it exists and its philosophy | [About Toron](ABOUT.md) |
 | See what is built today, its known issues, and run it | [Project README](../README.md) |
 | Know what comes next and how it will be built | [Roadmap](ROADMAP.md) |
-| Work on the Dioxus app (run, components, checks, task service) | [Frontend](FRONTEND.md) |
+| Work on the Dioxus app (run, components, checks, task service, end-to-end tests) | [Frontend](FRONTEND.md) |
 | Work on the Axum backend (state, role, endpoints, configuration) | [Backend](BACKEND.md) |
 | Run the whole stack with Docker | [Project README · Getting started](../README.md#getting-started) |
+| Understand CI, container images, Compose, pinned versions and releases | [DevOps](DEVOPS.md) |
 
 ## Conventions
 
 - Documentation is written in English, in `doc/`.
 - Each document has one purpose: product (`ABOUT.md`), plan (`ROADMAP.md`),
   current state and setup (`README.md`), technical guides (`FRONTEND.md`,
-  `BACKEND.md`).
+  `BACKEND.md`, `DEVOPS.md`).
 - When a story changes behavior, setup or a decision, the matching document is
   updated in the same change.

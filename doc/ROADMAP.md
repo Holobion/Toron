@@ -119,7 +119,7 @@ images are published to the GitHub Container Registry.
 | 0.1 | Finish and commit the task detail view | Run fmt, clippy and tests; manual checklist (open a task, see title, completion and sync status, go back); commit. |
 | 0.2 | Resolve port conflicts and pin images | Move the frontend dev server or PowerSync to distinct ports in `.env.example` and Compose; pin `journeyapps/powersync-service` to an explicit version. |
 | 0.3 | Continuous integration | GitHub Actions workflow: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` for `toron_frontend` and `toron_backend`; WASM build check (`dx build`). |
-| 0.4 | End-to-end test harness | Add an `e2e/` project (Playwright with TypeScript in strict mode) that starts `dx serve`, opens the home page and asserts the task list is visible. Run it in CI. |
+| 0.4 | End-to-end test harness | Add an `e2e/` Rust crate ([thirtyfour](https://crates.io/crates/thirtyfour) over WebDriver and chromedriver) that starts `dx serve`, opens the home page and asserts the task list is visible. Run it in CI. |
 | 0.5 | Publish container images | A `Docker image` job in each CI workflow, run only after all checks pass, builds the production image and pushes it to the GitHub Container Registry on `main` and version tags (build only on pull requests). |
 
 ---
@@ -364,15 +364,16 @@ is done in that phase, not postponed to Phase 12.
 | --- | --- | --- |
 | Unit | Domain types, services, validation, progress roll-up, scheduling rules, repository contracts with in-memory implementations | `cargo test` |
 | Integration | Backend routes, SQLx repositories, migrations against real PostgreSQL | `cargo test` + PostgreSQL container |
-| End-to-end | User flows in a real browser, including offline and multi-device sync | Playwright (TypeScript, strict mode) in `e2e/` |
+| End-to-end | User flows in a real browser, including offline and multi-device sync | Rust crate `e2e/` with thirtyfour (WebDriver, Chrome); offline via Chrome DevTools network conditions, multi-device via several sessions |
 | Manual | Visual and UX validation of each UI story | Checklist provided at the end of the story |
 
 ## Open decisions
 
 These choices should be confirmed before the phase that needs them:
 
-1. **End-to-end tool** (Phase 0): Playwright is proposed; alternatives are
-   WebDriver-based Rust tools.
+1. **End-to-end tool** (Phase 0) — decided: a Rust crate using thirtyfour
+   (WebDriver), to keep a single language and strong typing in tests. Playwright
+   was the alternative.
 2. **Local persistence before sync** (Phase 1): localStorage (simplest) or
    IndexedDB (larger capacity, asynchronous).
 3. **Authentication model** (Phase 3): own accounts with email and password, or

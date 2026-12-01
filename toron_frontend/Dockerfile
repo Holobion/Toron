@@ -18,7 +18,7 @@ RUN rustup target add wasm32-unknown-unknown
 
 # Install dioxus-cli with a pinned cargo-binstall release binary
 ARG CARGO_BINSTALL_VERSION=1.29.0
-ARG DIOXUS_CLI_VERSION=0.7.9
+ARG DIOXUS_CLI_VERSION=0.7.10
 RUN curl -fsSL --proto '=https' --tlsv1.2 \
       "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
     | tar -xz -C /usr/local/cargo/bin \
