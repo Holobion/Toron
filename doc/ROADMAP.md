@@ -38,6 +38,8 @@ synchronized entity carries `id`, `owner_id`, `created_at`, `updated_at` and
 
 ### Core (MVP)
 
+Fields, types and validation rules: [DATA_MODEL.md](DATA_MODEL.md).
+
 | Entity | Fields |
 | --- | --- |
 | `User` | id, timestamps |
