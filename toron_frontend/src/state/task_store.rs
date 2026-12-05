@@ -75,12 +75,15 @@ impl TaskStore {
         self.last_error.read().clone()
     }
 
-    /// Creates a `Todo` task with `title`.
+    /// Creates a `Backlog` task with `title` and switches the home list to the backlog, so the new task is visible.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn add_task(&self, title: TaskTitle) {
         let mut tasks = self.tasks;
         let outcome = tasks.write().create(NewTask::titled(title));
+        if outcome.is_ok() {
+            self.set_filter(TaskFilter::Backlog);
+        }
         self.record(outcome);
     }
 

@@ -37,13 +37,13 @@ Credentials and profile data are added in Phase 3.
 | `owner_id` | UUID | References `User` |
 | `title` | text | Trimmed; 1 to 200 characters |
 | `description` | text | Trimmed; 0 to 5000 characters; empty means none |
-| `status` | `TaskStatus` | Default `Todo` for captured tasks |
+| `status` | `TaskStatus` | Default `Backlog` for captured tasks |
 | `created_at`, `updated_at` | timestamp | |
 | `deleted_at` | timestamp, nullable | Soft delete |
 
 `TaskStatus` is an enum: `Backlog` (draft), `Todo`, `Doing`, `Done`. A task
-moves forward `Todo` → `Doing` → `Done`; any status can be set directly from
-the detail view. Stored as lowercase text (`backlog`, `todo`, `doing`,
+is captured in the `Backlog`, then moves forward `Backlog` → `Todo` → `Doing` →
+`Done` (and back to `Todo` when reopened). Stored as lowercase text (`backlog`, `todo`, `doing`,
 `done`).
 
 ### `Contribution` (activity entry)

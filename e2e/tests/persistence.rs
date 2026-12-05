@@ -1,6 +1,9 @@
 use std::time::Duration;
 use thirtyfour::{By, Key, WebDriver, prelude::ElementQueryable};
-use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+use toron_e2e::{
+    E2eError, TestApp,
+    page::{open_and_wait_for, select_filter},
+};
 
 async fn reload_and_wait_for(driver: &WebDriver, css: &str) -> Result<(), E2eError> {
     driver.refresh().await?;
@@ -44,11 +47,13 @@ async fn tasks_and_entries_are_still_there_after_a_reload() -> Result<(), E2eErr
         .await?
         .click()
         .await?;
-    app.driver
-        .find(By::Css(".task-detail-advance"))
-        .await?
-        .click()
-        .await?;
+    for _ in 0..2 {
+        app.driver
+            .find(By::Css(".task-detail-advance"))
+            .await?
+            .click()
+            .await?;
+    }
     let url_before = app.driver.current_url().await?;
 
     reload_and_wait_for(&app.driver, ".activity-entry").await?;
@@ -66,6 +71,7 @@ async fn tasks_and_entries_are_still_there_after_a_reload() -> Result<(), E2eErr
         .await?
         .click()
         .await?;
+    select_filter(&app.driver, "À faire et en cours").await?;
     let titles = app.driver.find_all(By::Css("#tasks .task-item")).await?;
     assert_eq!(titles.len(), 2, "the sample task and the new one");
 

@@ -1,5 +1,8 @@
 use thirtyfour::{By, Key};
-use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+use toron_e2e::{
+    E2eError, TestApp,
+    page::{open_and_wait_for, select_filter},
+};
 
 const ADD_BUTTON: &str = ".quick-capture-button";
 const INPUT: &str = ".quick-capture-input";
@@ -22,12 +25,18 @@ async fn a_captured_task_appears_in_the_list() -> Result<(), E2eError> {
     input.send_keys("Écrire le rapport" + Key::Enter).await?;
 
     let tasks = app.driver.find_all(By::Css(TASK_ITEMS)).await?;
-    assert_eq!(tasks.len(), initial_count + 1);
+    assert_eq!(tasks.len(), 1, "the backlog shows the new task");
     let titles = task_texts(&tasks).await?;
+    assert!(titles[0].contains("Écrire le rapport"));
     assert!(
-        titles
-            .iter()
-            .any(|title| title.contains("Écrire le rapport"))
+        titles[0].contains("Backlog"),
+        "captured tasks start in the backlog"
+    );
+    select_filter(&app.driver, "À faire et en cours").await?;
+    assert_eq!(
+        app.driver.find_all(By::Css(TASK_ITEMS)).await?.len(),
+        initial_count,
+        "the active list is unchanged"
     );
     assert!(
         app.driver.find_all(By::Css(INPUT)).await?.is_empty(),

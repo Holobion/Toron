@@ -37,14 +37,14 @@ where
             .collect())
     }
 
-    /// Creates a `Todo` task with a new id and the current time.
+    /// Creates a `Backlog` task with a new id and the current time.
     pub fn create(&mut self, input: NewTask) -> Result<Task, TaskRepositoryError> {
         let now = self.clock.now();
         self.repository.insert(Task {
             id: self.ids.next_task_id(),
             title: input.title,
             description: input.description,
-            status: TaskStatus::Todo,
+            status: TaskStatus::Backlog,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -153,14 +153,14 @@ mod tests {
     }
 
     #[test]
-    fn creates_todo_tasks_with_generated_id_and_clock_time() {
+    fn creates_backlog_tasks_with_generated_id_and_clock_time() {
         let mut service = service();
 
         let first = create(&mut service, "Acheter du pain");
         let second = create(&mut service, "Lire");
 
         assert_eq!(first.title.as_str(), "Acheter du pain");
-        assert_eq!(first.status, TaskStatus::Todo);
+        assert_eq!(first.status, TaskStatus::Backlog);
         assert_eq!(first.sync_status, SyncStatus::Pending);
         assert_eq!(first.created_at, Timestamp::from_millis(100));
         assert_eq!(first.updated_at, first.created_at);

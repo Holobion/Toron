@@ -24,14 +24,12 @@ async fn the_home_list_puts_doing_tasks_first_and_filters_by_status() -> Result<
         .send_keys("Deuxième tâche" + Key::Enter)
         .await?;
 
-    let items = app.driver.find_all(By::Css(TASK_ITEM)).await?;
-    assert!(
-        items[0]
-            .text()
-            .await?
-            .contains("Préparer la première tâche")
-    );
-    items[1].click().await?;
+    let captured = app.driver.find(By::Css(TASK_ITEM)).await?;
+    assert!(captured.text().await?.contains("Deuxième tâche"));
+    captured.click().await?;
+    let advance = app.driver.find(By::Css(".task-detail-advance")).await?;
+    assert_eq!(advance.text().await?, "Planifier");
+    advance.click().await?;
     app.driver
         .find(By::Css(".task-detail-advance"))
         .await?
@@ -42,6 +40,7 @@ async fn the_home_list_puts_doing_tasks_first_and_filters_by_status() -> Result<
         .await?
         .click()
         .await?;
+    select_filter(&app.driver, "À faire et en cours").await?;
 
     let items = app.driver.find_all(By::Css(TASK_ITEM)).await?;
     assert_eq!(items.len(), 2, "doing and todo tasks are both active");

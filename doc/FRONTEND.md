@@ -325,8 +325,10 @@ directly. Covered by `e2e/tests/status_change.rs`.
 
 `components/quick_capture.rs` renders a floating "+" button (bottom right) on
 the list view. It opens a one-field form: Enter or `Ajouter` parses the input
-into a `TaskTitle` and calls the store's `add_task`, which creates a `Todo`
-task; an empty or too long title keeps the form open with a French message
+into a `TaskTitle` and calls the store's `add_task`, which creates a `Backlog`
+task and switches the home list to the `Backlog` filter so the new task is
+visible (the detail view's `Planifier` action then moves it to `À faire`); an
+empty or too long title keeps the form open with a French message
 (`task_title_error_label`); Escape closes the form.
 
 ### PowerSync integration boundary
