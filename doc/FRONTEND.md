@@ -227,10 +227,14 @@ No backend request is made yet.
 
 ### Task details
 
-Tasks in the home list are clickable. Selecting a task opens a full-page detail
-view showing its title, status and synchronization status. Tasks
-can also be opened from the keyboard (Tab to focus, Enter to open). The
-`Retour aux tâches` button returns to the list. French UI labels for task status
+Tasks in the home list are clickable. Selecting a task navigates to its own
+page, `/tasks/:id` (`views/task_page.rs`), a full-page detail view showing its
+title, status and synchronization status. Tasks can also be opened from the
+keyboard (Tab to focus, Enter to open), and the browser back button returns to
+the list. The `<` button returns to the list too. An unknown or deleted id shows
+a "Tâche introuvable" page with a link back. The production Nginx falls back to
+`index.html`, so these URLs also work when opened directly. Covered by
+`e2e/tests/routing.rs`. French UI labels for task status
 and synchronization status are shared by the list and the detail view through
 `src/components/labels.rs`.
 
@@ -240,8 +244,7 @@ and synchronization status are shared by the list and the detail view through
 `App` component and read by every view through `use_task_store()`. It wraps the
 `TaskService` in a Dioxus signal, so a view that reads `store.tasks()`
 re-renders after any change, and the list and the detail view always agree.
-The home view keeps only the id of the selected task and looks the task up in
-the store. A failed action is kept in `store.last_error()` and shown as an
+The task page gets the id from the URL and looks the task up in the store. A failed action is kept in `store.last_error()` and shown as an
 alert. Writes today: the list checkbox, which toggles a task between `Done` and
 `Todo` (clicking it does not open the detail view), the status action of the
 detail view, and quick capture; the other actions arrive with the next stories.

@@ -1,0 +1,72 @@
+use thirtyfour::By;
+use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+
+const TASK_ITEM: &str = "#tasks .task-item";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_detail_view_has_its_own_url_and_the_back_button_works() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    open_and_wait_for(
+        &app.driver,
+        &app.url("/"),
+        By::Css(TASK_ITEM),
+        app.startup_timeout(),
+    )
+    .await?
+    .click()
+    .await?;
+
+    let detail = app.driver.find(By::Css(".task-detail-card")).await?;
+    assert!(detail.text().await?.contains("Préparer la première tâche"));
+    assert_eq!(app.driver.current_url().await?.path(), "/tasks/mock-1");
+
+    app.driver.back().await?;
+    let list_item = app.driver.find(By::Css(TASK_ITEM)).await?;
+    assert!(list_item.is_displayed().await?);
+    assert_eq!(app.driver.current_url().await?.path(), "/");
+
+    app.shutdown().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_url_opens_the_detail_view_directly() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    let card = open_and_wait_for(
+        &app.driver,
+        &app.url("/tasks/mock-1"),
+        By::Css(".task-detail-card"),
+        app.startup_timeout(),
+    )
+    .await?;
+    assert!(card.text().await?.contains("Préparer la première tâche"));
+
+    app.shutdown().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unknown_task_shows_a_not_found_page() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    let heading = open_and_wait_for(
+        &app.driver,
+        &app.url("/tasks/does-not-exist"),
+        By::Css(".task-not-found h2"),
+        app.startup_timeout(),
+    )
+    .await?;
+    assert_eq!(heading.text().await?, "Tâche introuvable");
+
+    app.driver
+        .find(By::Css(".task-not-found a"))
+        .await?
+        .click()
+        .await?;
+    assert!(
+        app.driver
+            .find(By::Css(TASK_ITEM))
+            .await?
+            .is_displayed()
+            .await?
+    );
+
+    app.shutdown().await
+}

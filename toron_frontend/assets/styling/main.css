@@ -187,3 +187,13 @@ body {
 .task-delete {
     margin: 0 0 12px 8px;
 }
+
+
+.task-not-found {
+    max-width: 480px;
+    margin: 48px auto;
+}
+
+.task-not-found a {
+    color: #6ea8fe;
+}
