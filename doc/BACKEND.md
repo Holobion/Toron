@@ -20,7 +20,7 @@ Phase 2 (backend foundation) is done:
   `contributions`; they run at startup, before the server listens. SQLx
   repositories implement the persistence traits, and the health endpoint
   checks the database.
-- **Replication setup** (story 2.4): `init-db/` creates the PowerSync
+- **Replication setup** (story 2.4): `db/` creates the PowerSync
   replication role, and a migration maintains the `powersync` publication on
   the synchronized tables.
 - **Write API** (story 2.5): `PUT`, `PATCH` and `DELETE` for tasks and
@@ -206,10 +206,10 @@ prepare the database for it:
 
 | Piece | Where | When it runs |
 | --- | --- | --- |
-| Replication role (`POWERSYNC_DB_USER`, default `powersync_role`) with `LOGIN REPLICATION BYPASSRLS` (as in the [PowerSync database setup guide](https://docs.powersync.com/installation/database-setup)), `CONNECT`, `USAGE` on `public` and `SELECT` on current and future tables | `init-db/01-powersync-role.sh` | By the postgres image, on the first start of an empty data volume |
+| Replication role (`POWERSYNC_DB_USER`, default `powersync_role`) with `LOGIN REPLICATION BYPASSRLS` (as in the [PowerSync database setup guide](https://docs.powersync.com/installation/database-setup)), `CONNECT`, `USAGE` on `public` and `SELECT` on current and future tables | `db/01-powersync-role.sh` | By the postgres image, on the first start of an empty data volume |
 | `powersync` publication on `users`, `tasks` and `contributions` | migration `20261205000002_powersync_publication.sql` | By the backend at startup, after the tables exist |
 
-The split is deliberate: `init-db/` runs before the backend has created any
+The split is deliberate: `db/` runs before the backend has created any
 table, so it cannot name them, while a migration runs right after the tables it
 publishes and stays versioned with the schema. A later migration that adds a
 synchronized table also adds it to the publication (`ALTER PUBLICATION

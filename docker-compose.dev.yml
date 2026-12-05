@@ -6,7 +6,7 @@ services:
     develop:
       watch:
         - action: sync+restart
-          path: ./init-db
+          path: ./db
           target: /docker-entrypoint-initdb.d
 
   # ============================================================================

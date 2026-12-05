@@ -21,7 +21,7 @@ backend yet (Phases 3 and 4).
 | Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are saved in the browser's `localStorage` (validated again when read) and survive a reload; the first launch has one sample task. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
 | Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `Contribution` (activity entry); `TaskService` and `ContributionService` (with an injected `IdGenerator` and `Clock`) can list, create, edit, change the status of and delete tasks, and add activity entries (unit tested, used by the UI through a shared store). Rules: [data model](doc/DATA_MODEL.md). |
 | Backend | Axum server layered like the frontend (`domain` → `services` → `repositories` → `routes`), with a typed configuration read from the environment (fails fast), `GET /api/health` (checks the database) and structured `tracing` logs. SQLx migrations create the `users`, `tasks` and `contributions` tables at startup. Write API: `PUT`, `PATCH` and `DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`, with every request validated (no authentication yet). See [doc/BACKEND.md](doc/BACKEND.md). |
-| Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `init-db/` creates the PowerSync replication role. The PowerSync configuration (`powersync/`) is Phase 4. |
+| Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `db/` creates the PowerSync replication role. The PowerSync configuration (`powersync/`) is Phase 4. |
 | Tooling | GitHub Actions: one workflow per crate (fmt, clippy, tests, WASM build, end-to-end tests with thirtyfour), then the Docker image published to GHCR once checks pass. See [doc/DEVOPS.md](doc/DEVOPS.md). |
 
 ### Known issues
@@ -85,7 +85,7 @@ In development mode:
 - `toron_frontend/src` and `toron_frontend/Dioxus.toml` are synced into the
   Dioxus dev server;
 - `toron_backend/src` is synced and recompiled with `cargo-watch`;
-- `powersync/` and `init-db/` changes restart their containers;
+- `powersync/` and `db/` changes restart their containers;
 - `Cargo.toml`, `Cargo.lock` and `Dockerfile.dev` changes rebuild the image.
 
 ### Services and ports

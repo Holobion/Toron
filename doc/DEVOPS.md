@@ -51,7 +51,7 @@ the Chrome and chromedriver preinstalled on the GitHub `ubuntu-latest` runner
 
 | Event | Frontend CI | Backend CI |
 | --- | --- | --- |
-| Push to any branch | if `toron_frontend/**`, `e2e/**` or `frontend.yml` changed | if `toron_backend/**`, `init-db/**`, `docker-compose.yml` or `backend.yml` changed |
+| Push to any branch | if `toron_frontend/**`, `e2e/**` or `frontend.yml` changed | if `toron_backend/**`, `db/**`, `docker-compose.yml` or `backend.yml` changed |
 | Pull request | same path filter | same path filter |
 | Tag `vX.Y.Z` | always | always |
 | Manual (Actions tab, "Run workflow") | always | always |
@@ -145,7 +145,7 @@ and `powersync/sync_rules.yaml`, planned for Phase 4 of the
 [roadmap](ROADMAP.md). Until then, do not start `powersync` (nor `frontend`,
 which depends on it): its configuration files are missing, and Docker would
 create empty directories in their place in the working tree.
-PostgreSQL mounts `init-db/`, which creates the PowerSync replication role on
+PostgreSQL mounts `db/`, which creates the PowerSync replication role on
 the first start of the data volume (see
 [BACKEND.md](BACKEND.md#replication)).
 

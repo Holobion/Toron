@@ -11,14 +11,14 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-toron}
-      # Replication role created by init-db/01-powersync-role.sh on the first start
+      # Replication role created by db/01-powersync-role.sh on the first start
       POWERSYNC_DB_USER: ${POWERSYNC_DB_USER:-powersync_role}
       POWERSYNC_DB_PASSWORD: ${POWERSYNC_DB_PASSWORD:-powersync}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./init-db:/docker-entrypoint-initdb.d:ro
+      - ./db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-toron}"]
       interval: 5s

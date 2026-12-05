@@ -7,13 +7,13 @@ on:
     paths:
       - "toron_backend/**"
       - ".github/workflows/backend.yml"
-      - "init-db/**"
+      - "db/**"
       - "docker-compose.yml"
   pull_request:
     paths:
       - "toron_backend/**"
       - ".github/workflows/backend.yml"
-      - "init-db/**"
+      - "db/**"
       - "docker-compose.yml"
   workflow_dispatch:
 
