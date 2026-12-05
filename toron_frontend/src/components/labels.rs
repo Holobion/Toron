@@ -22,6 +22,16 @@ pub fn task_status_label(status: TaskStatus) -> &'static str {
     }
 }
 
+/// Returns the French label of the action that moves a task out of `status`.
+pub fn status_action_label(status: TaskStatus) -> &'static str {
+    match status {
+        TaskStatus::Backlog => "Planifier",
+        TaskStatus::Todo => "Commencer",
+        TaskStatus::Doing => "Terminer",
+        TaskStatus::Done => "Rouvrir",
+    }
+}
+
 /// Returns the French message shown to the user when a task title is rejected.
 pub fn task_title_error_label(error: &TaskTitleError) -> String {
     match error {
@@ -83,5 +93,13 @@ mod tests {
             task_title_error_label(&TaskTitleError::TooLong { max: 200 }),
             "Le titre ne peut pas dépasser 200 caractères."
         );
+    }
+
+    #[test]
+    fn labels_every_status_action() {
+        assert_eq!(status_action_label(TaskStatus::Backlog), "Planifier");
+        assert_eq!(status_action_label(TaskStatus::Todo), "Commencer");
+        assert_eq!(status_action_label(TaskStatus::Doing), "Terminer");
+        assert_eq!(status_action_label(TaskStatus::Done), "Rouvrir");
     }
 }

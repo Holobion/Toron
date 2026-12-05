@@ -20,7 +20,11 @@ pub fn Home() -> Element {
                 p { role: "alert", class: "error", "{repository_error_label(&error)}" }
             }
             if let Some(task) = selected_task {
-                TaskDetail { task, on_back: move |_| selected_id.set(None) }
+                TaskDetail {
+                    task: task.clone(),
+                    on_back: move |_| selected_id.set(None),
+                    on_advance: move |_| store.advance(&task.id),
+                }
             } else {
                 h2 { "Mes tâches" }
                 TaskList {

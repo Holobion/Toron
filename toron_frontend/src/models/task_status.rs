@@ -9,6 +9,17 @@ pub enum TaskStatus {
 }
 
 impl TaskStatus {
+    /// Returns the status that follows `self`: `Backlog` → `Todo` → `Doing` → `Done`,
+    /// and back to `Todo` after `Done` (reopening the task).
+    pub fn next_step(self) -> Self {
+        match self {
+            Self::Backlog => Self::Todo,
+            Self::Todo => Self::Doing,
+            Self::Doing => Self::Done,
+            Self::Done => Self::Todo,
+        }
+    }
+
     /// Returns `Todo` when `self` is `Done`, and `Done` for every other status.
     pub fn toggled_done(self) -> Self {
         if self.is_done() {
@@ -42,5 +53,13 @@ mod tests {
         assert_eq!(TaskStatus::Doing.toggled_done(), TaskStatus::Done);
         assert_eq!(TaskStatus::Backlog.toggled_done(), TaskStatus::Done);
         assert_eq!(TaskStatus::Done.toggled_done(), TaskStatus::Todo);
+    }
+
+    #[test]
+    fn steps_forward_and_reopens_after_done() {
+        assert_eq!(TaskStatus::Backlog.next_step(), TaskStatus::Todo);
+        assert_eq!(TaskStatus::Todo.next_step(), TaskStatus::Doing);
+        assert_eq!(TaskStatus::Doing.next_step(), TaskStatus::Done);
+        assert_eq!(TaskStatus::Done.next_step(), TaskStatus::Todo);
     }
 }

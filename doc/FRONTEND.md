@@ -243,8 +243,18 @@ re-renders after any change, and the list and the detail view always agree.
 The home view keeps only the id of the selected task and looks the task up in
 the store. A failed action is kept in `store.last_error()` and shown as an
 alert. Writes today: the list checkbox, which toggles a task between `Done` and
-`Todo` (clicking it does not open the detail view), and quick capture; the other
-actions arrive with the next stories.
+`Todo` (clicking it does not open the detail view), the status action of the
+detail view, and quick capture; the other actions arrive with the next stories.
+
+### Task status
+
+Every task shows its status as a badge (`TaskStatusBadge`: `Backlog`, `À faire`,
+`En cours`, `Terminée`) in the list and in the detail view. Done tasks are also
+struck through and greyed in the list. The detail view has one action button
+that moves the task to its next status (`TaskStatus::next_step`): `Planifier`
+(`Backlog` → `Todo`), `Commencer` (`Todo` → `Doing`), `Terminer` (`Doing` →
+`Done`) and `Rouvrir` (`Done` → `Todo`). The list checkbox marks a task done
+directly. Covered by `e2e/tests/status_change.rs`.
 
 ### Quick capture
 

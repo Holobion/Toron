@@ -1,5 +1,5 @@
 use crate::{
-    models::{NewTask, Task, TaskId, TaskTitle},
+    models::{NewTask, Task, TaskId, TaskStatus, TaskTitle},
     repositories::{MockTaskRepository, TaskRepositoryError},
     services::{SequentialIdGenerator, SystemClock, TaskService},
 };
@@ -59,6 +59,17 @@ impl TaskStore {
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn toggle_done(&self, id: &TaskId) {
+        self.change_status(id, TaskStatus::toggled_done);
+    }
+
+    /// Moves the task `id` to its next status (`Todo` → `Doing` → `Done`, then back to `Todo`).
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn advance(&self, id: &TaskId) {
+        self.change_status(id, TaskStatus::next_step);
+    }
+
+    fn change_status(&self, id: &TaskId, next: fn(TaskStatus) -> TaskStatus) {
         let mut service = self.service;
         let mut last_error = self.last_error;
         let outcome = (|| {
@@ -68,9 +79,7 @@ impl TaskStore {
                 .into_iter()
                 .find(|task| &task.id == id)
                 .ok_or_else(|| TaskRepositoryError::NotFound(id.clone()))?;
-            service
-                .write()
-                .set_status(id, current.status.toggled_done())
+            service.write().set_status(id, next(current.status))
         })();
         last_error.set(outcome.err());
     }

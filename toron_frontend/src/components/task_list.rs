@@ -1,4 +1,7 @@
-use crate::{components::labels::sync_status_label, models::Task};
+use crate::{
+    components::{labels::sync_status_label, TaskStatusBadge},
+    models::Task,
+};
 use dioxus::prelude::*;
 
 /// Renders the task list; selecting a task (click or Enter) calls `on_select` with it,
@@ -45,7 +48,8 @@ pub fn TaskList(
                             },
                             onkeydown: |event: KeyboardEvent| event.stop_propagation(),
                         }
-                        span { " {task.title.as_str()}" }
+                        span { class: if task.status.is_done() { "task-title task-done" } else { "task-title" }, " {task.title.as_str()}" }
+                        TaskStatusBadge { status: task.status }
                         small { " — {sync_status_label(&task.sync_status)}" }
                     }
                 }

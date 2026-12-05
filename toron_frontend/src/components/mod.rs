@@ -8,6 +8,9 @@ pub mod labels;
 mod task_list;
 pub use task_list::TaskList;
 
+mod task_status_badge;
+pub use task_status_badge::TaskStatusBadge;
+
 mod quick_capture;
 pub use quick_capture::QuickCapture;
 
