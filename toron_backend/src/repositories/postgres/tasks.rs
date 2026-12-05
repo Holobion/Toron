@@ -1,0 +1,112 @@
+use async_trait::async_trait;
+use sqlx::{PgPool, postgres::PgQueryResult};
+
+use super::rows::TaskRow;
+use crate::{
+    domain::{Task, TaskId, Timestamp},
+    repositories::{RepositoryError, TaskRepository, WriteOutcome},
+};
+
+/// [`TaskRepository`] backed by the `tasks` table.
+#[derive(Clone, Debug)]
+pub struct PgTaskRepository {
+    pool: PgPool,
+}
+
+impl PgTaskRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+/// Maps the number of affected rows of a single-row write to a [`WriteOutcome`].
+pub(super) fn outcome(result: &PgQueryResult) -> WriteOutcome {
+    if result.rows_affected() == 1 {
+        WriteOutcome::Applied
+    } else {
+        WriteOutcome::Skipped
+    }
+}
+
+#[async_trait]
+impl TaskRepository for PgTaskRepository {
+    async fn find(&self, id: TaskId) -> Result<Option<Task>, RepositoryError> {
+        sqlx::query_as::<_, TaskRow>(
+            "SELECT id, owner_id, title, description, status::text AS status,
+                    created_at, updated_at, deleted_at
+             FROM tasks WHERE id = $1",
+        )
+        .bind(id.as_uuid())
+        .fetch_optional(&self.pool)
+        .await?
+        .map(Task::try_from)
+        .transpose()
+    }
+
+    async fn upsert(&self, task: &Task) -> Result<WriteOutcome, RepositoryError> {
+        let result = sqlx::query(
+            "INSERT INTO tasks (id, owner_id, title, description, status, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5::task_status, $6, $7)
+             ON CONFLICT (id) DO UPDATE SET
+                 title = EXCLUDED.title,
+                 description = EXCLUDED.description,
+                 status = EXCLUDED.status,
+                 updated_at = EXCLUDED.updated_at
+             WHERE tasks.owner_id = EXCLUDED.owner_id AND tasks.deleted_at IS NULL",
+        )
+        .bind(task.id.as_uuid())
+        .bind(task.owner_id.as_uuid())
+        .bind(task.title.as_str())
+        .bind(task.description.as_str())
+        .bind(task.status.as_str())
+        .bind(task.created_at.as_datetime())
+        .bind(task.updated_at.as_datetime())
+        .execute(&self.pool)
+        .await?;
+        Ok(outcome(&result))
+    }
+
+    async fn update(&self, task: &Task) -> Result<WriteOutcome, RepositoryError> {
+        let result = sqlx::query(
+            "UPDATE tasks
+             SET title = $2, description = $3, status = $4::task_status, updated_at = $5
+             WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(task.id.as_uuid())
+        .bind(task.title.as_str())
+        .bind(task.description.as_str())
+        .bind(task.status.as_str())
+        .bind(task.updated_at.as_datetime())
+        .execute(&self.pool)
+        .await?;
+        Ok(outcome(&result))
+    }
+
+    async fn soft_delete(
+        &self,
+        id: TaskId,
+        at: Timestamp,
+    ) -> Result<WriteOutcome, RepositoryError> {
+        let mut transaction = self.pool.begin().await?;
+        let result = sqlx::query(
+            "UPDATE tasks SET deleted_at = $2, updated_at = GREATEST(updated_at, $2)
+             WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(id.as_uuid())
+        .bind(at.as_datetime())
+        .execute(&mut *transaction)
+        .await?;
+        if outcome(&result) == WriteOutcome::Applied {
+            sqlx::query(
+                "UPDATE contributions SET deleted_at = $2, updated_at = GREATEST(updated_at, $2)
+                 WHERE task_id = $1 AND deleted_at IS NULL",
+            )
+            .bind(id.as_uuid())
+            .bind(at.as_datetime())
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(outcome(&result))
+    }
+}

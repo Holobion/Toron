@@ -16,7 +16,9 @@ COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs
 RUN cargo build --release && rm -rf src
 
-# Copy real source code and build final binary
+# Copy real source code and migrations (embedded at compile time) and build the final binary
+COPY build.rs ./
+COPY migrations ./migrations
 COPY src ./src
 RUN touch src/main.rs && cargo build --release
 

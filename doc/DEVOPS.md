@@ -36,7 +36,7 @@ the pipeline stops at the registry.
 
 | Job | Runs in | Commands |
 | --- | --- | --- |
-| Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` |
+| Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
 | WASM build | `toron_frontend/` | `dx build --platform web` |
 | End-to-end tests | `e2e/` | fmt, clippy, then `cargo test --locked` (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
 | Docker image | repository root | Build the crate's `Dockerfile`, push to GHCR (see [Container images](#container-images)) |

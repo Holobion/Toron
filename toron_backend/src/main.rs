@@ -1,9 +1,14 @@
-use std::process::ExitCode;
+use std::{process::ExitCode, sync::Arc};
 
+use thiserror::Error;
 use tokio::{net::TcpListener, signal};
 use toron_backend::{
     config::{Config, Port},
-    healthcheck, routes, telemetry,
+    healthcheck,
+    repositories::{RepositoryError, postgres},
+    routes::{self, AppState},
+    services::SystemClock,
+    telemetry,
 };
 
 const HEALTHCHECK_COMMAND: &str = "healthcheck";
@@ -33,16 +38,33 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn serve(config: &Config) -> std::io::Result<()> {
+/// Reason the server could not start or stopped with an error.
+#[derive(Debug, Error)]
+enum StartupError {
+    #[error("cannot connect to the database: {0}")]
+    Database(#[from] RepositoryError),
+    #[error("cannot apply migrations: {0}")]
+    Migration(#[from] sqlx::migrate::MigrateError),
+    #[error("server error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+async fn serve(config: &Config) -> Result<(), StartupError> {
+    let pool = postgres::connect(&config.database_url).await?;
+    postgres::migrate(&pool).await?;
+    tracing::info!("database migrations applied");
+
+    let state = AppState::postgres(pool, Arc::new(SystemClock));
     let listener = TcpListener::bind(("0.0.0.0", config.port.get())).await?;
     tracing::info!(
         port = config.port.get(),
         version = env!("CARGO_PKG_VERSION"),
         "listening"
     );
-    axum::serve(listener, routes::router())
+    axum::serve(listener, routes::router(state))
         .with_graceful_shutdown(shutdown_signal())
-        .await
+        .await?;
+    Ok(())
 }
 
 async fn shutdown_signal() {

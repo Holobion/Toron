@@ -165,7 +165,7 @@ ready for synchronization. The frontend is not connected yet.
 **Done when:** `docker compose up` starts all services healthy, the backend
 answers a health check, and migrations create the core tables.
 
-**Progress:** 2.1 and 2.2 done.
+**Progress:** 2.1 to 2.3 done.
 
 | # | Story | How |
 | --- | --- | --- |

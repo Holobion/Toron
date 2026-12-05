@@ -1,5 +1,6 @@
-//! Fixtures shared by the integration tests.
+//! Fixtures and helpers shared by the integration tests.
 
 #![allow(dead_code, reason = "each test binary uses a different subset")]
 
+pub mod app;
 pub mod fixtures;

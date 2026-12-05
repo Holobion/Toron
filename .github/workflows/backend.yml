@@ -31,6 +31,19 @@ jobs:
   rust-checks:
     name: Format, lint and test
     runs-on: ubuntu-latest
+    services:
+      # Database for the integration tests (#[sqlx::test] creates one database per test)
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v6
 
@@ -48,8 +61,10 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Test
-        run: cargo test --locked
+      - name: Test (unit, integration and PostgreSQL tests)
+        run: cargo test --locked -- --include-ignored
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
 
   image:
     name: Docker image

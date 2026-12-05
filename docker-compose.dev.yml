@@ -40,6 +40,9 @@ services:
         - action: sync
           path: ./toron_backend/src
           target: /app/src
+        - action: sync
+          path: ./toron_backend/migrations
+          target: /app/migrations
         - action: rebuild
           path: ./toron_backend/Cargo.toml
         - action: rebuild

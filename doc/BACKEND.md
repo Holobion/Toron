@@ -16,6 +16,10 @@ Phase 2 (backend foundation) is in progress:
 - **Layers** mirror the frontend (story 2.2): validated domain types,
   write use cases (`TaskService`, `ContributionService`), repository traits with
   an in-memory implementation, and a typed `ApiError` mapped to HTTP responses.
+- **Database schema** (story 2.3): SQLx migrations create `users`, `tasks` and
+  `contributions`; they run at startup, before the server listens. SQLx
+  repositories implement the persistence traits, and the health endpoint
+  checks the database.
 
 There is no authentication yet (Phase 3).
 
@@ -109,7 +113,7 @@ Rules that apply to every story:
 
 | Method and path | Purpose | Story |
 | --- | --- | --- |
-| `GET /api/health` | Status and version: `{"status": "ok", "version": "0.1.0"}` | 2.1 (done) |
+| `GET /api/health` | `200` `{"status": "ok", "version": "0.1.0", "database": "up"}`, or `503` with `"status": "unavailable", "database": "down"` | 2.1, 2.3 (done) |
 | `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change | 2.5 |
 | `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change | 2.5 |
 | `POST /api/auth/register` | Create an account (Argon2 password hashing) | 3.2 |
@@ -128,6 +132,41 @@ reads directly from `backend:3000`.
 
 The previous `proxy_pass http://backend:3000/;` stripped the prefix, so a
 request to `/api/health` reached the backend as `/health`.
+
+## Database
+
+### Schema
+
+Migrations live in `toron_backend/migrations/` and follow
+[DATA_MODEL.md](DATA_MODEL.md). They are embedded in the binary
+(`sqlx::migrate!`) and applied by `main` at startup; SQLx records them in
+`_sqlx_migrations`, so each runs once. A failed migration stops the process.
+
+| Table | Columns | Constraints and indexes |
+| --- | --- | --- |
+| `users` | `id uuid` PK, `created_at`, `updated_at` | `updated_at >= created_at` |
+| `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
+| `contributions` | `id uuid` PK, `task_id`, `owner_id` → `users`, `content`, `created_at`, `updated_at`, `deleted_at` (nullable) | `(task_id, owner_id)` → `tasks (id, owner_id)` so an entry always has its task's owner, content 1–5000 characters, `updated_at >= created_at`, indexes on `(task_id, created_at)` and `owner_id` |
+
+`task_status` is a PostgreSQL enum (`backlog`, `todo`, `doing`, `done`). All
+timestamps are `timestamptz`. The checks repeat the domain rules so that data
+written outside the backend cannot break them either; rows read back are still
+validated into domain types (an invalid row is reported as `CorruptRow`).
+
+Add a migration with a new timestamped file, for example
+`migrations/20270101000000_add_priority.sql`; never edit an applied one (SQLx
+refuses to start when a checksum changes).
+
+### Repositories
+
+`repositories/postgres/` implements the traits with runtime-checked SQLx
+queries (`sqlx::query`, no `DATABASE_URL` needed to compile). Writes are
+guarded in SQL: an upsert only replaces an active row of the same owner (and
+task, for contributions), and deleting a task also marks its contributions as
+deleted in the same transaction.
+
+The connection has no TLS support yet: it targets the Compose network.
+Production hardening is Phase 12.
 
 ## Configuration
 
@@ -218,12 +257,24 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+`cargo test` runs the unit tests and the integration tests that use the
+in-memory store. Tests that need PostgreSQL are marked `#[ignore]`: each uses
+`#[sqlx::test]`, which creates a fresh database, applies the migrations and
+drops it afterwards. Run them against any PostgreSQL where the user may create
+databases, for example a throwaway container:
+
+```bash
+docker run -d --rm --name toron-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16-alpine
+```
+
+```bash
+DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres cargo test -- --include-ignored
+```
+
 The same commands run in CI on pushes and pull requests that change
 `toron_backend/` or the workflow file, through the Backend CI workflow
-(`.github/workflows/backend.yml`).
-
-Integration tests against a real PostgreSQL instance arrive with the database
-schema (story 2.3).
+(`.github/workflows/backend.yml`); CI starts a `postgres:16-alpine` service
+container and always runs the ignored tests too.
 
 ## Open points
 

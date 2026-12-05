@@ -6,7 +6,8 @@ use std::{
 use async_trait::async_trait;
 
 use super::{
-    ContributionRepository, RepositoryError, TaskRepository, UserRepository, WriteOutcome,
+    ContributionRepository, DatabaseProbe, RepositoryError, TaskRepository, UserRepository,
+    WriteOutcome,
 };
 use crate::domain::{Contribution, ContributionId, Task, TaskId, Timestamp, UserId};
 
@@ -83,13 +84,13 @@ impl TaskRepository for MemoryStore {
             return Ok(WriteOutcome::Skipped);
         };
         task.deleted_at = Some(at);
-        task.updated_at = at;
+        task.updated_at = task.updated_at.max(at);
         for contribution in lock(&self.contributions)
             .values_mut()
             .filter(|contribution| contribution.task_id == id && !contribution.is_deleted())
         {
             contribution.deleted_at = Some(at);
-            contribution.updated_at = at;
+            contribution.updated_at = contribution.updated_at.max(at);
         }
         Ok(WriteOutcome::Applied)
     }
@@ -136,7 +137,14 @@ impl ContributionRepository for MemoryStore {
             return Ok(WriteOutcome::Skipped);
         };
         contribution.deleted_at = Some(at);
-        contribution.updated_at = at;
+        contribution.updated_at = contribution.updated_at.max(at);
         Ok(WriteOutcome::Applied)
+    }
+}
+
+#[async_trait]
+impl DatabaseProbe for MemoryStore {
+    async fn ping(&self) -> Result<(), RepositoryError> {
+        Ok(())
     }
 }
