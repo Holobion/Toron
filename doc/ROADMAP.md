@@ -376,8 +376,9 @@ These choices should be confirmed before the phase that needs them:
 1. **End-to-end tool** (Phase 0) — decided: a Rust crate using thirtyfour
    (WebDriver), to keep a single language and strong typing in tests. Playwright
    was the alternative.
-2. **Local persistence before sync** (Phase 1): localStorage (simplest) or
-   IndexedDB (larger capacity, asynchronous).
+2. **Local persistence before sync** (Phase 1) — decided: localStorage (simple
+   and synchronous, so the repository traits stay unchanged). IndexedDB was the
+   alternative; PowerSync replaces this storage in Phase 4.
 3. **Authentication model** (Phase 3): own accounts with email and password, or
    an external identity provider.
 4. **PowerSync client integration** (Phase 4): decided by spike 4.1, taking the

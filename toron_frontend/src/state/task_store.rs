@@ -4,14 +4,17 @@ use crate::{
         Contribution, ContributionContent, NewTask, Task, TaskDescription, TaskId, TaskStatus,
         TaskTitle,
     },
-    repositories::{MockContributionRepository, MockTaskRepository, TaskRepositoryError},
-    services::{ContributionService, SequentialIdGenerator, SystemClock, TaskService},
+    repositories::{
+        seed_tasks, StoredContributionRepository, StoredTaskRepository, TaskRepositoryError,
+    },
+    services::{ContributionService, SystemClock, TaskService, UuidGenerator},
+    storage::{default_storage, AppStorage},
 };
 use dioxus::prelude::*;
 
-type AppTaskService = TaskService<MockTaskRepository, SequentialIdGenerator, SystemClock>;
+type AppTaskService = TaskService<StoredTaskRepository<AppStorage>, UuidGenerator, SystemClock>;
 type AppContributionService =
-    ContributionService<MockContributionRepository, SequentialIdGenerator, SystemClock>;
+    ContributionService<StoredContributionRepository<AppStorage>, UuidGenerator, SystemClock>;
 
 /// The single task state of the app: views read it and write through it, and every
 /// view that read it re-renders after a change. It is `Copy`, so it can be moved into event handlers.
@@ -24,20 +27,21 @@ pub struct TaskStore {
 
 impl TaskStore {
     fn new() -> Self {
-        let tasks = TaskService::new(
-            MockTaskRepository::with_seed_data(),
-            SequentialIdGenerator::default(),
-            SystemClock,
-        );
+        let mut task_repository = StoredTaskRepository::new(default_storage());
+        let startup_error = task_repository
+            .seed_if_empty(&seed_tasks())
+            .err()
+            .map(StoreError::from);
+        let tasks = TaskService::new(task_repository, UuidGenerator, SystemClock);
         let contributions = ContributionService::new(
-            MockContributionRepository::new(),
-            SequentialIdGenerator::default(),
+            StoredContributionRepository::new(default_storage()),
+            UuidGenerator,
             SystemClock,
         );
         Self {
             tasks: Signal::new(tasks),
             contributions: Signal::new(contributions),
-            last_error: Signal::new(None),
+            last_error: Signal::new(startup_error),
         }
     }
 

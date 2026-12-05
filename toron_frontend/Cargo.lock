@@ -5493,6 +5493,9 @@ dependencies = [
  "dioxus-icons",
  "dioxus-primitives",
  "js-sys",
+ "serde",
+ "serde_json",
+ "web-sys",
 ]
 
 [[package]]

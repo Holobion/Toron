@@ -216,14 +216,32 @@ two injected ports, `IdGenerator` and `Clock` (`SequentialIdGenerator` and
 port where a PowerSync adapter will be added later without changing the
 service or views.
 
-### Mock behavior
+### Local persistence
 
-`MockTaskRepository` in
-`toron_frontend/src/repositories/mock_task_repository.rs` is currently used by
-the task store. Reads come from its in-memory local store, and writes are
-immediately visible locally. The service marks new and changed tasks `Pending`,
-which represents the write queue that PowerSync will own in the production adapter.
-No backend request is made yet.
+Tasks and activity entries are stored in the browser's `localStorage`, so they
+survive a reload (decision: localStorage rather than IndexedDB, see the
+[roadmap](ROADMAP.md#open-decisions)). The layers:
+
+- `storage/` defines `KeyValueStorage` (`get`/`set` on strings) with the browser
+  implementation (`BrowserStorage`, WASM only) and an in-memory one for tests
+  and native builds; failures are a typed `StorageError` (`Unavailable`,
+  `Corrupted`, `WriteFailed`).
+- `StoredTaskRepository` and `StoredContributionRepository` implement the
+  repository ports on top of it. Each collection is one JSON array under a
+  versioned key (`toron.tasks.v1`, `toron.contributions.v1`). The JSON shape is a
+  plain DTO (`StoredTask`, `StoredContribution`); every record is validated
+  again with the domain `parse` rules when read, so corrupted or hand-edited data
+  is reported (`Les données enregistrées sont illisibles.`) and never trusted.
+- Ids are random UUID v4 (`UuidGenerator`), unique across sessions.
+- On the very first launch (no `toron.tasks.v1` key), the repository is seeded
+  with a sample task; a deleted sample task does not come back.
+- The in-memory `MockTaskRepository`, `MockContributionRepository` and
+  `SequentialIdGenerator` remain, for unit tests only.
+
+No backend request is made yet; the `Pending` sync status represents the write
+queue that PowerSync will own in the production adapter. Covered by
+`e2e/tests/persistence.rs` (reload keeps tasks, status and entries; a deleted
+sample stays deleted; corrupted data is reported).
 
 ### Task details
 

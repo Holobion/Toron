@@ -1,10 +1,20 @@
-use crate::models::{Task, TaskId};
+use crate::{
+    models::{Task, TaskId},
+    storage::StorageError,
+};
 
 /// Reason a repository operation failed.
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum TaskRepositoryError {
     NotFound(TaskId),
+    Storage(StorageError),
+}
+
+impl From<StorageError> for TaskRepositoryError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
+    }
 }
 
 /// Persistence port for tasks. Implementations store tasks exactly as given, deleted ones included.

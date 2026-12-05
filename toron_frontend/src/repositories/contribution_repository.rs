@@ -1,9 +1,19 @@
-use crate::models::{Contribution, ContributionId};
+use crate::{
+    models::{Contribution, ContributionId},
+    storage::StorageError,
+};
 
 /// Reason a contribution repository operation failed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContributionRepositoryError {
     NotFound(ContributionId),
+    Storage(StorageError),
+}
+
+impl From<StorageError> for ContributionRepositoryError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
+    }
 }
 
 /// Persistence port for contributions. Implementations store them exactly as given, deleted ones included.

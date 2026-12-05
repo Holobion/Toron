@@ -1,4 +1,4 @@
-use crate::models::{SyncStatus, Task, TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp};
+use crate::models::Task;
 
 use super::{TaskRepository, TaskRepositoryError};
 
@@ -12,23 +12,6 @@ impl MockTaskRepository {
     #[allow(dead_code, reason = "used by tests and future story wiring")]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Builds a repository holding one synchronized sample task.
-    pub fn with_seed_data() -> Self {
-        let seeded_at = Timestamp::from_millis(1);
-        Self {
-            tasks: vec![Task {
-                id: TaskId::parse("mock-1").expect("seed id is valid"),
-                title: TaskTitle::parse("Préparer la première tâche").expect("seed title is valid"),
-                description: TaskDescription::default(),
-                status: TaskStatus::Todo,
-                created_at: seeded_at,
-                updated_at: seeded_at,
-                deleted_at: None,
-                sync_status: SyncStatus::Synced,
-            }],
-        }
     }
 }
 

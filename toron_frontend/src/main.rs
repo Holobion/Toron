@@ -17,6 +17,8 @@ mod repositories;
 mod services;
 /// Define the state shared by all views.
 mod state;
+/// Define the key-value storage used to persist data locally.
+mod storage;
 /// Define the views module that contains the application routes.
 mod views;
 

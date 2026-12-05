@@ -4,6 +4,7 @@ use crate::{
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     state::StoreError,
+    storage::StorageError,
 };
 
 /// Returns the French UI label describing a task's synchronization status.
@@ -64,12 +65,27 @@ pub fn contribution_content_error_label(error: &ContributionContentError) -> Str
     }
 }
 
+/// Returns the French message shown to the user when local storage fails.
+pub fn storage_error_label(error: &StorageError) -> &'static str {
+    match error {
+        StorageError::Unavailable => "Le stockage du navigateur est indisponible.",
+        StorageError::Corrupted { .. } => "Les données enregistrées sont illisibles.",
+        StorageError::WriteFailed { .. } => {
+            "Impossible d'enregistrer les données (stockage plein ?)."
+        }
+    }
+}
+
 /// Returns the French message shown to the user for a failed store action.
 pub fn store_error_label(error: &StoreError) -> &'static str {
     match error {
         StoreError::Task(TaskRepositoryError::NotFound(_)) => "Cette tâche est introuvable.",
         StoreError::Contribution(ContributionRepositoryError::NotFound(_)) => {
             "Cette entrée est introuvable."
+        }
+        StoreError::Task(TaskRepositoryError::Storage(error))
+        | StoreError::Contribution(ContributionRepositoryError::Storage(error)) => {
+            storage_error_label(error)
         }
     }
 }
@@ -145,6 +161,18 @@ mod tests {
         assert_eq!(
             contribution_content_error_label(&ContributionContentError::TooLong { max: 5000 }),
             "L'entrée ne peut pas dépasser 5000 caractères."
+        );
+    }
+
+    #[test]
+    fn labels_storage_errors() {
+        assert_eq!(
+            storage_error_label(&StorageError::Corrupted { key: "k".into() }),
+            "Les données enregistrées sont illisibles."
+        );
+        assert_eq!(
+            storage_error_label(&StorageError::Unavailable),
+            "Le stockage du navigateur est indisponible."
         );
     }
 }
