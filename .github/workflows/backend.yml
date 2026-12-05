@@ -7,10 +7,14 @@ on:
     paths:
       - "toron_backend/**"
       - ".github/workflows/backend.yml"
+      - "init-db/**"
+      - "docker-compose.yml"
   pull_request:
     paths:
       - "toron_backend/**"
       - ".github/workflows/backend.yml"
+      - "init-db/**"
+      - "docker-compose.yml"
   workflow_dispatch:
 
 permissions:
@@ -66,9 +70,40 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
 
+  compose:
+    name: Compose stack
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Start postgres and backend
+        run: docker compose up -d --build --wait --wait-timeout 300 postgres backend
+
+      - name: Health check answers through the published port
+        run: curl -fsS http://localhost:3000/api/health
+
+      - name: Replication role and publication exist
+        run: |
+          docker compose exec -T postgres psql -U postgres -d toron -v ON_ERROR_STOP=1 -tAc \
+            "SELECT 1 FROM pg_roles WHERE rolname = 'powersync_role' AND rolreplication" | grep -qx 1
+          docker compose exec -T postgres psql -U postgres -d toron -v ON_ERROR_STOP=1 -tAc \
+            "SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_publication_tables WHERE pubname = 'powersync'" \
+            | grep -qx 'contributions,tasks,users'
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs postgres backend
+
+      - name: Stop
+        if: always()
+        run: docker compose down -v
+
   image:
     name: Docker image
-    needs: [rust-checks]
+    needs: [rust-checks, compose]
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

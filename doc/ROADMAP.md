@@ -165,14 +165,14 @@ ready for synchronization. The frontend is not connected yet.
 **Done when:** `docker compose up` starts all services healthy, the backend
 answers a health check, and migrations create the core tables.
 
-**Progress:** 2.1 to 2.3 done.
+**Progress:** 2.1 to 2.4 done.
 
 | # | Story | How |
 | --- | --- | --- |
 | 2.1 | Typed configuration and health endpoint | Parse environment variables into a `Config` struct at startup (fail fast on invalid values); `GET /api/health` returns status and version; structured logging with `tracing`. Unit test for config parsing, integration test for the endpoint. |
 | 2.2 | Backend layering | Mirror the frontend structure: `domain` (validated types shared conceptually with the frontend), `services`, `repositories` (SQLx), `routes` (Axum handlers); typed error enum mapped to HTTP responses. |
 | 2.3 | Database schema | SQLx migrations for `users`, `tasks` and `contributions` following `doc/DATA_MODEL.md` (uuid ids, `owner_id`, status enum, timestamps, `deleted_at`); migrations run at startup. Integration tests against a real PostgreSQL instance. |
-| 2.4 | Database initialization for replication | Create `init-db/` with the PowerSync replication role and the `powersync` publication on the synchronized tables. |
+| 2.4 | Database initialization for replication | Create `init-db/` with the PowerSync replication role and the `powersync` publication on the synchronized tables (the publication is kept in a backend migration, since `init-db/` runs before the tables exist; see [BACKEND.md](BACKEND.md#replication)). |
 | 2.5 | Write API | `PUT`, `PATCH`, `DELETE` endpoints for tasks and contributions with request validation (the endpoint PowerSync clients upload local changes to). Integration tests for success and validation failures. |
 
 ---

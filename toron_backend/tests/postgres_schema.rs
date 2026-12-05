@@ -198,3 +198,17 @@ async fn health_reports_the_database_up(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["database"], "up");
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn powersync_publication_lists_the_synchronized_tables(pool: PgPool) {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT tablename::text FROM pg_publication_tables
+         WHERE pubname = 'powersync' ORDER BY tablename",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("publication tables");
+
+    assert_eq!(tables, ["contributions", "tasks", "users"]);
+}

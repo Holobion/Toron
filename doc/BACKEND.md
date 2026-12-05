@@ -20,6 +20,9 @@ Phase 2 (backend foundation) is in progress:
   `contributions`; they run at startup, before the server listens. SQLx
   repositories implement the persistence traits, and the health endpoint
   checks the database.
+- **Replication setup** (story 2.4): `init-db/` creates the PowerSync
+  replication role, and a migration maintains the `powersync` publication on
+  the synchronized tables.
 
 There is no authentication yet (Phase 3).
 
@@ -156,6 +159,40 @@ validated into domain types (an invalid row is reported as `CorruptRow`).
 Add a migration with a new timestamped file, for example
 `migrations/20270101000000_add_priority.sql`; never edit an applied one (SQLx
 refuses to start when a checksum changes).
+
+### Replication
+
+PowerSync reads changes through PostgreSQL logical replication
+(`wal_level=logical`, set by the Compose `postgres` command). Two pieces
+prepare the database for it:
+
+| Piece | Where | When it runs |
+| --- | --- | --- |
+| Replication role (`POWERSYNC_DB_USER`, default `powersync_role`) with `LOGIN REPLICATION`, `CONNECT`, `USAGE` on `public` and `SELECT` on current and future tables | `init-db/01-powersync-role.sh` | By the postgres image, on the first start of an empty data volume |
+| `powersync` publication on `users`, `tasks` and `contributions` | migration `20261205000002_powersync_publication.sql` | By the backend at startup, after the tables exist |
+
+The split is deliberate: `init-db/` runs before the backend has created any
+table, so it cannot name them, while a migration runs right after the tables it
+publishes and stays versioned with the schema. A later migration that adds a
+synchronized table also adds it to the publication (`ALTER PUBLICATION
+powersync SET TABLE …`). The publication lists tables explicitly rather than
+`FOR ALL TABLES`, so `_sqlx_migrations` and future server-only tables are never
+streamed to clients.
+
+The role's password comes from `POWERSYNC_DB_PASSWORD` (default `powersync`;
+set your own in `.env`), and Compose gives PowerSync
+`PS_DATA_SOURCE_URI` with that role. The script is idempotent; to apply it to a
+volume that already existed before it was added:
+
+```bash
+docker compose exec postgres /docker-entrypoint-initdb.d/01-powersync-role.sh
+```
+
+Check the result:
+
+```bash
+docker compose exec postgres psql -U postgres -d toron -c '\du powersync_role' -c '\dRp+ powersync'
+```
 
 ### Repositories
 

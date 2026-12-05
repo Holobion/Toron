@@ -30,7 +30,7 @@ the pipeline stops at the registry.
 | Workflow | File | Jobs |
 | --- | --- | --- |
 | Frontend CI | [`.github/workflows/frontend.yml`](../.github/workflows/frontend.yml) | `Format, lint and test`, `WASM build`, `End-to-end tests`, `Docker image` |
-| Backend CI | [`.github/workflows/backend.yml`](../.github/workflows/backend.yml) | `Format, lint and test`, `Docker image` |
+| Backend CI | [`.github/workflows/backend.yml`](../.github/workflows/backend.yml) | `Format, lint and test`, `Compose stack`, `Docker image` |
 
 ### Jobs
 
@@ -39,6 +39,7 @@ the pipeline stops at the registry.
 | Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
 | WASM build | `toron_frontend/` | `dx build --platform web` |
 | End-to-end tests | `e2e/` | fmt, clippy, then `cargo test --locked` (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
+| Compose stack | repository root | `docker compose up --build --wait postgres backend`, then check `/api/health`, the replication role and the `powersync` publication |
 | Docker image | repository root | Build the crate's `Dockerfile`, push to GHCR (see [Container images](#container-images)) |
 
 The `Docker image` job declares `needs:` on every other job of its workflow, so
@@ -50,12 +51,12 @@ the Chrome and chromedriver preinstalled on the GitHub `ubuntu-latest` runner
 
 | Event | Frontend CI | Backend CI |
 | --- | --- | --- |
-| Push to any branch | if `toron_frontend/**`, `e2e/**` or `frontend.yml` changed | if `toron_backend/**` or `backend.yml` changed |
+| Push to any branch | if `toron_frontend/**`, `e2e/**` or `frontend.yml` changed | if `toron_backend/**`, `init-db/**`, `docker-compose.yml` or `backend.yml` changed |
 | Pull request | same path filter | same path filter |
 | Tag `vX.Y.Z` | always | always |
 | Manual (Actions tab, "Run workflow") | always | always |
 
-A change that only touches documentation, Compose files or `.env.example` runs
+A change that only touches documentation, `docker-compose.dev.yml` or `.env.example` runs
 no workflow. GitHub does not apply path filters to tag pushes, so a release tag
 always runs both workflows.
 
@@ -132,9 +133,20 @@ never packaged.
 | [`docker-compose.yml`](../docker-compose.yml) | Production-like stack: PostgreSQL, PowerSync, backend, frontend (Nginx) |
 | [`docker-compose.dev.yml`](../docker-compose.dev.yml) | Override for development: dev Dockerfiles, `docker compose watch` sync and rebuild rules |
 
+`postgres` and `backend` start healthy (the backend applies its migrations at
+startup):
+
+```bash
+docker compose up -d --build --wait postgres backend
+```
+
 The full stack does not start yet: PowerSync needs `powersync/powersync.yaml`
-and `powersync/sync_rules.yaml`, and PostgreSQL mounts `init-db/`; both are
-planned for Phase 4 of the [roadmap](ROADMAP.md).
+and `powersync/sync_rules.yaml`, planned for Phase 4 of the
+[roadmap](ROADMAP.md); until then the `powersync` container fails to start
+(missing configuration file), and the `frontend` container waits on it.
+PostgreSQL mounts `init-db/`, which creates the PowerSync replication role on
+the first start of the data volume (see
+[BACKEND.md](BACKEND.md#replication)).
 
 ### Ports
 
