@@ -1,4 +1,4 @@
-use crate::models::SyncStatus;
+use crate::models::{SyncStatus, TaskStatus};
 
 /// Returns the French UI label describing a task's synchronization status.
 pub fn sync_status_label(status: &SyncStatus) -> &'static str {
@@ -9,12 +9,13 @@ pub fn sync_status_label(status: &SyncStatus) -> &'static str {
     }
 }
 
-/// Returns the French UI label describing whether a task is completed.
-pub fn completion_label(completed: bool) -> &'static str {
-    if completed {
-        "Terminée"
-    } else {
-        "À faire"
+/// Returns the French UI label describing a task's status.
+pub fn task_status_label(status: TaskStatus) -> &'static str {
+    match status {
+        TaskStatus::Backlog => "Backlog",
+        TaskStatus::Todo => "À faire",
+        TaskStatus::Doing => "En cours",
+        TaskStatus::Done => "Terminée",
     }
 }
 
@@ -36,8 +37,10 @@ mod tests {
     }
 
     #[test]
-    fn labels_completion_state() {
-        assert_eq!(completion_label(true), "Terminée");
-        assert_eq!(completion_label(false), "À faire");
+    fn labels_every_task_status() {
+        assert_eq!(task_status_label(TaskStatus::Backlog), "Backlog");
+        assert_eq!(task_status_label(TaskStatus::Todo), "À faire");
+        assert_eq!(task_status_label(TaskStatus::Doing), "En cours");
+        assert_eq!(task_status_label(TaskStatus::Done), "Terminée");
     }
 }

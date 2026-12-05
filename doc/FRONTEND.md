@@ -189,14 +189,29 @@ Mock repository   PowerSync repository (future)
 
 ### Domain
 
-`toron_frontend/src/models/task.rs` contains the `Task` entity, the `NewTask`
-command and the `SyncStatus` state. The task carries a stable identifier and
-timestamps so a PowerSync-backed implementation can map it to a local table.
+`toron_frontend/src/models/` contains the `Task` entity, the `NewTask` command
+and the `SyncStatus` state. Task fields are typed values, parsed once at the
+boundary and never trusted as raw strings afterwards (rules in
+[DATA_MODEL.md](DATA_MODEL.md)):
+
+| Type | Rule |
+| --- | --- |
+| `TaskId` | Non-empty identifier |
+| `TaskTitle` | Trimmed, 1 to 200 characters (`parse` returns `TaskTitleError`) |
+| `TaskDescription` | Trimmed, 0 to 5000 characters |
+| `TaskStatus` | `Backlog`, `Todo`, `Doing`, `Done` |
+| `Timestamp` | UTC milliseconds since the Unix epoch |
+
+A task also carries `deleted_at` (soft delete, so a PowerSync-backed
+implementation can synchronize deletions) and its `SyncStatus`.
 
 ### Service and repository boundary
 
 `toron_frontend/src/services/task_service.rs` contains task use cases and does
-not depend on Dioxus, HTTP or a database SDK. `TaskRepository` is defined in
+not depend on Dioxus, HTTP or a database SDK. Identifiers and times come from
+two injected ports, `IdGenerator` and `Clock` (`SequentialIdGenerator` and
+`SystemClock` today, deterministic doubles in tests). Deleting a task only sets
+`deleted_at`; `list` hides deleted tasks. `TaskRepository` is defined in
 `toron_frontend/src/repositories/task_repository.rs`; it is the persistence
 port where a PowerSync adapter will be added later without changing the
 service or views.
@@ -206,16 +221,16 @@ service or views.
 `MockTaskRepository` in
 `toron_frontend/src/repositories/mock_task_repository.rs` is currently used by
 the home view. Reads come from its in-memory local store, and writes are
-immediately visible locally. New and updated tasks are marked `Pending`, which
-represents the write queue that PowerSync will own in the production adapter.
+immediately visible locally. The service marks new and changed tasks `Pending`,
+which represents the write queue that PowerSync will own in the production adapter.
 No backend request is made yet.
 
 ### Task details
 
 Tasks in the home list are clickable. Selecting a task opens a full-page detail
-view showing its title, completion state and synchronization status. Tasks
+view showing its title, status and synchronization status. Tasks
 can also be opened from the keyboard (Tab to focus, Enter to open). The
-`Retour aux tâches` button returns to the list. French UI labels for completion
+`Retour aux tâches` button returns to the list. French UI labels for task status
 and synchronization status are shared by the list and the detail view through
 `src/components/labels.rs`.
 
@@ -229,6 +244,8 @@ mutations and expose PowerSync watch results as `Task` values.
 
 ### Validation
 
-The task service currently has unit tests covering local creation, completion,
-deletion and invalid titles; `components/labels.rs` has unit tests for every
+The domain values have unit tests for every validation rule (trimming, empty
+and too-long titles and descriptions, empty ids); the task service tests cover
+creation with a fake clock and id generator, status changes, renaming,
+describing and soft deletion; `components/labels.rs` has unit tests for every
 UI status label. They run with the frontend Cargo test suite.

@@ -29,10 +29,10 @@ pub fn TaskList(tasks: Vec<Task>, on_select: EventHandler<Task>) -> Element {
                         },
                         input {
                             r#type: "checkbox",
-                            checked: task.completed,
+                            checked: task.status.is_done(),
                             disabled: true,
                         }
-                        span { " {task.title}" }
+                        span { " {task.title.as_str()}" }
                         small { " — {sync_status_label(&task.sync_status)}" }
                     }
                 }

@@ -1,128 +1,218 @@
 use crate::{
-    models::{NewTask, SyncStatus, Task},
+    models::{NewTask, SyncStatus, Task, TaskDescription, TaskId, TaskStatus, TaskTitle},
     repositories::{TaskRepository, TaskRepositoryError},
 };
 
-pub struct TaskService<R> {
+use super::{Clock, IdGenerator};
+
+/// Task use cases. Identifiers and timestamps come from the injected generator and clock,
+/// and every change marks the task as waiting for synchronization.
+pub struct TaskService<R, I, C> {
     repository: R,
+    ids: I,
+    clock: C,
 }
 
 #[allow(dead_code)]
-impl<R> TaskService<R>
+impl<R, I, C> TaskService<R, I, C>
 where
     R: TaskRepository,
+    I: IdGenerator,
+    C: Clock,
 {
-    pub fn new(repository: R) -> Self {
-        Self { repository }
+    pub fn new(repository: R, ids: I, clock: C) -> Self {
+        Self {
+            repository,
+            ids,
+            clock,
+        }
     }
 
+    /// Returns the tasks that have not been deleted.
     pub fn list(&self) -> Result<Vec<Task>, TaskRepositoryError> {
-        self.repository.list()
+        let tasks = self.repository.list()?;
+        Ok(tasks
+            .into_iter()
+            .filter(|task| !task.is_deleted())
+            .collect())
     }
 
+    /// Creates a `Todo` task with a new id and the current time.
     pub fn create(&mut self, input: NewTask) -> Result<Task, TaskRepositoryError> {
+        let now = self.clock.now();
         self.repository.insert(Task {
-            id: String::new(),
+            id: self.ids.next_task_id(),
             title: input.title,
-            completed: false,
-            created_at: 0,
-            updated_at: 0,
+            description: input.description,
+            status: TaskStatus::Todo,
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
             sync_status: SyncStatus::Pending,
         })
     }
 
-    pub fn set_completed(
+    /// Sets the status of the task `id`.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn set_status(
         &mut self,
-        id: &str,
-        completed: bool,
+        id: &TaskId,
+        status: TaskStatus,
+    ) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| task.status = status)
+    }
+
+    /// Replaces the title of the task `id`.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn rename(&mut self, id: &TaskId, title: TaskTitle) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| task.title = title)
+    }
+
+    /// Replaces the description of the task `id`.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn describe(
+        &mut self,
+        id: &TaskId,
+        description: TaskDescription,
+    ) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| task.description = description)
+    }
+
+    /// Soft deletes the task `id`: it stays stored with `deleted_at` set and leaves [`Self::list`].
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was already deleted.
+    pub fn delete(&mut self, id: &TaskId) -> Result<(), TaskRepositoryError> {
+        let deleted_at = self.clock.now();
+        self.change(id, |task| task.deleted_at = Some(deleted_at))
+            .map(drop)
+    }
+
+    fn change(
+        &mut self,
+        id: &TaskId,
+        apply: impl FnOnce(&mut Task),
     ) -> Result<Task, TaskRepositoryError> {
         let mut task = self
             .repository
             .list()?
             .into_iter()
-            .find(|task| task.id == id)
-            .ok_or_else(|| TaskRepositoryError::NotFound(id.to_string()))?;
-        task.completed = completed;
+            .find(|task| &task.id == id && !task.is_deleted())
+            .ok_or_else(|| TaskRepositoryError::NotFound(id.clone()))?;
+        apply(&mut task);
+        task.updated_at = self.clock.now();
+        task.sync_status = SyncStatus::Pending;
         self.repository.update(task)
-    }
-
-    pub fn rename(
-        &mut self,
-        id: &str,
-        title: impl Into<String>,
-    ) -> Result<Task, TaskRepositoryError> {
-        let mut task = self
-            .repository
-            .list()?
-            .into_iter()
-            .find(|task| task.id == id)
-            .ok_or_else(|| TaskRepositoryError::NotFound(id.to_string()))?;
-        task.title = title.into();
-        self.repository.update(task)
-    }
-
-    pub fn delete(&mut self, id: &str) -> Result<(), TaskRepositoryError> {
-        self.repository.delete(id)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repositories::MockTaskRepository;
+    use crate::{
+        models::Timestamp,
+        repositories::MockTaskRepository,
+        services::{SequentialIdGenerator, StepClock},
+    };
 
-    #[test]
-    fn creates_tasks_locally_and_marks_them_pending() {
-        let mut service = TaskService::new(MockTaskRepository::new());
+    type TestService = TaskService<MockTaskRepository, SequentialIdGenerator, StepClock>;
 
-        let task = service
-            .create(NewTask::new("Acheter du pain"))
-            .expect("task should be created");
+    fn service() -> TestService {
+        TaskService::new(
+            MockTaskRepository::new(),
+            SequentialIdGenerator::default(),
+            StepClock::starting_at(100),
+        )
+    }
 
-        assert_eq!(task.title, "Acheter du pain");
-        assert_eq!(task.sync_status, SyncStatus::Pending);
-        assert_eq!(service.list().expect("tasks should be listed").len(), 1);
+    fn title(raw: &str) -> TaskTitle {
+        TaskTitle::parse(raw).expect("valid title")
+    }
+
+    fn create(service: &mut TestService, raw: &str) -> Task {
+        service
+            .create(NewTask::titled(title(raw)))
+            .expect("task should be created")
     }
 
     #[test]
-    fn updates_and_deletes_tasks_through_the_repository() {
-        let mut service = TaskService::new(MockTaskRepository::new());
-        let task = service
-            .create(NewTask::new("Lire"))
-            .expect("task should be created");
+    fn creates_todo_tasks_with_generated_id_and_clock_time() {
+        let mut service = service();
+
+        let first = create(&mut service, "Acheter du pain");
+        let second = create(&mut service, "Lire");
+
+        assert_eq!(first.title.as_str(), "Acheter du pain");
+        assert_eq!(first.status, TaskStatus::Todo);
+        assert_eq!(first.sync_status, SyncStatus::Pending);
+        assert_eq!(first.created_at, Timestamp::from_millis(100));
+        assert_eq!(first.updated_at, first.created_at);
+        assert_ne!(first.id, second.id);
+        assert_eq!(service.list().expect("tasks should be listed").len(), 2);
+    }
+
+    #[test]
+    fn changes_status_and_refreshes_the_update_time() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
 
         let updated = service
-            .set_completed(&task.id, true)
+            .set_status(&task.id, TaskStatus::Done)
             .expect("task should be updated");
-        assert!(updated.completed);
+
+        assert_eq!(updated.status, TaskStatus::Done);
+        assert!(updated.updated_at > updated.created_at);
         assert_eq!(updated.sync_status, SyncStatus::Pending);
+    }
+
+    #[test]
+    fn renames_and_describes_tasks() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+
+        service
+            .rename(&task.id, title("Lire un chapitre"))
+            .expect("task should be renamed");
+        let described = service
+            .describe(
+                &task.id,
+                TaskDescription::parse("Chapitre 3").expect("valid description"),
+            )
+            .expect("task should be described");
+
+        assert_eq!(described.title.as_str(), "Lire un chapitre");
+        assert_eq!(described.description.as_str(), "Chapitre 3");
+    }
+
+    #[test]
+    fn deleting_is_soft_and_hides_the_task() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
 
         service.delete(&task.id).expect("task should be deleted");
+
         assert!(service.list().expect("tasks should be listed").is_empty());
+        let stored = service.repository.list().expect("stored tasks");
+        assert_eq!(stored.len(), 1);
+        assert!(stored[0].deleted_at.is_some());
+        assert_eq!(stored[0].sync_status, SyncStatus::Pending);
     }
 
     #[test]
-    fn renames_tasks_through_the_service() {
-        let mut service = TaskService::new(MockTaskRepository::new());
-        let task = service
-            .create(NewTask::new("Lire"))
-            .expect("task should be created");
-
-        let renamed = service
-            .rename(&task.id, "Lire un chapitre")
-            .expect("task should be renamed");
-
-        assert_eq!(renamed.title, "Lire un chapitre");
-        assert!(renamed.updated_at > renamed.created_at);
-    }
-
-    #[test]
-    fn rejects_empty_titles() {
-        let mut service = TaskService::new(MockTaskRepository::new());
+    fn reports_unknown_and_deleted_tasks_as_not_found() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+        service.delete(&task.id).expect("task should be deleted");
 
         assert_eq!(
-            service.create(NewTask::new("  ")),
-            Err(TaskRepositoryError::InvalidTitle)
+            service.set_status(&task.id, TaskStatus::Doing),
+            Err(TaskRepositoryError::NotFound(task.id.clone()))
+        );
+        assert_eq!(
+            service.delete(&task.id),
+            Err(TaskRepositoryError::NotFound(task.id))
         );
     }
 }

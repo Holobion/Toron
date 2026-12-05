@@ -1,16 +1,23 @@
-use crate::models::Task;
+use crate::models::{Task, TaskId};
 
+/// Reason a repository operation failed.
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum TaskRepositoryError {
-    InvalidTitle,
-    NotFound(String),
+    NotFound(TaskId),
 }
 
+/// Persistence port for tasks. Implementations store tasks exactly as given, deleted ones included.
 #[allow(dead_code)]
 pub trait TaskRepository {
+    /// Returns every stored task, soft-deleted ones included.
     fn list(&self) -> Result<Vec<Task>, TaskRepositoryError>;
+
+    /// Stores a new task.
     fn insert(&mut self, task: Task) -> Result<Task, TaskRepositoryError>;
+
+    /// Replaces the stored task that has the same id.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when no stored task has that id.
     fn update(&mut self, task: Task) -> Result<Task, TaskRepositoryError>;
-    fn delete(&mut self, id: &str) -> Result<(), TaskRepositoryError>;
 }

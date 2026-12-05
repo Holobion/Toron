@@ -17,8 +17,8 @@ the foundation), on the way to v0.1, a local MVP.
 
 | Area | What exists today |
 | --- | --- |
-| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks come from an in-memory mock repository with seed data. Task list with read-only checkboxes; clicking a task (or pressing Enter) opens a detail view with its title, completion and sync status. |
-| Domain | `Task` (title, `completed` flag, timestamps, sync status) and `NewTask`; `TaskService` can list, create, rename, complete and delete tasks (unit tested, not yet wired to the UI). |
+| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks come from an in-memory mock repository with seed data. Task list with read-only checkboxes; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
+| Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `TaskService` (with an injected `IdGenerator` and `Clock`) can list, create, rename, describe, change the status of and delete tasks (unit tested, not yet wired to the UI). Rules: [data model](doc/DATA_MODEL.md). |
 | Backend | Rust crate with Axum, SQLx and Tokio dependencies; `main.rs` is still a placeholder, there is no API yet. |
 | Database and sync | PostgreSQL and PowerSync services are declared in Docker Compose, but their configuration (`powersync/`, `init-db/`) does not exist yet. |
 | Tooling | GitHub Actions: one workflow per crate (fmt, clippy, tests, WASM build, end-to-end tests with thirtyfour), then the Docker image published to GHCR once checks pass. See [doc/DEVOPS.md](doc/DEVOPS.md). |

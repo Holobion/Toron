@@ -1,3 +1,5 @@
+use super::{TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp};
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SyncStatus {
     Pending,
@@ -6,27 +8,41 @@ pub enum SyncStatus {
     Failed,
 }
 
+/// A task as stored and shown; `deleted_at` is set once the task is soft deleted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Task {
-    pub id: String,
-    pub title: String,
-    pub completed: bool,
-    pub created_at: u64,
-    pub updated_at: u64,
+    pub id: TaskId,
+    pub title: TaskTitle,
+    pub description: TaskDescription,
+    pub status: TaskStatus,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub deleted_at: Option<Timestamp>,
     pub sync_status: SyncStatus,
 }
 
+impl Task {
+    /// Returns whether the task has been soft deleted.
+    pub fn is_deleted(&self) -> bool {
+        self.deleted_at.is_some()
+    }
+}
+
+/// The validated input needed to create a task.
 #[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewTask {
-    pub title: String,
+    pub title: TaskTitle,
+    pub description: TaskDescription,
 }
 
 #[allow(dead_code)]
 impl NewTask {
-    pub fn new(title: impl Into<String>) -> Self {
+    /// Builds a [`NewTask`] with an empty description.
+    pub fn titled(title: TaskTitle) -> Self {
         Self {
-            title: title.into(),
+            title,
+            description: TaskDescription::default(),
         }
     }
 }

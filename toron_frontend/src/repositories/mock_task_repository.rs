@@ -1,42 +1,34 @@
-use crate::models::{SyncStatus, Task};
+use crate::models::{SyncStatus, Task, TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp};
 
 use super::{TaskRepository, TaskRepositoryError};
 
+/// An in-memory repository used until browser storage and PowerSync exist.
 #[derive(Clone, Debug, Default)]
 pub struct MockTaskRepository {
     tasks: Vec<Task>,
-    next_id: u64,
-    clock: u64,
 }
 
 impl MockTaskRepository {
+    #[allow(dead_code, reason = "used by tests and future story wiring")]
     pub fn new() -> Self {
-        Self {
-            tasks: Vec::new(),
-            next_id: 1,
-            clock: 1,
-        }
+        Self::default()
     }
 
+    /// Builds a repository holding one synchronized sample task.
     pub fn with_seed_data() -> Self {
-        let mut repository = Self::new();
-        repository
-            .insert(Task {
-                id: "mock-1".to_string(),
-                title: "Préparer la première tâche".to_string(),
-                completed: false,
-                created_at: 1,
-                updated_at: 1,
+        let seeded_at = Timestamp::from_millis(1);
+        Self {
+            tasks: vec![Task {
+                id: TaskId::parse("mock-1").expect("seed id is valid"),
+                title: TaskTitle::parse("Préparer la première tâche").expect("seed title is valid"),
+                description: TaskDescription::default(),
+                status: TaskStatus::Todo,
+                created_at: seeded_at,
+                updated_at: seeded_at,
+                deleted_at: None,
                 sync_status: SyncStatus::Synced,
-            })
-            .expect("seed data should be valid");
-        repository.tasks[0].sync_status = SyncStatus::Synced;
-        repository
-    }
-
-    fn next_timestamp(&mut self) -> u64 {
-        self.clock += 1;
-        self.clock
+            }],
+        }
     }
 }
 
@@ -45,50 +37,18 @@ impl TaskRepository for MockTaskRepository {
         Ok(self.tasks.clone())
     }
 
-    fn insert(&mut self, mut task: Task) -> Result<Task, TaskRepositoryError> {
-        if task.title.trim().is_empty() {
-            return Err(TaskRepositoryError::InvalidTitle);
-        }
-
-        if task.id.is_empty() {
-            task.id = format!("mock-{}", self.next_id);
-            self.next_id += 1;
-        }
-
-        if task.created_at == 0 {
-            task.created_at = self.next_timestamp();
-            task.updated_at = task.created_at;
-        }
-        task.sync_status = SyncStatus::Pending;
+    fn insert(&mut self, task: Task) -> Result<Task, TaskRepositoryError> {
         self.tasks.push(task.clone());
         Ok(task)
     }
 
-    fn update(&mut self, mut task: Task) -> Result<Task, TaskRepositoryError> {
-        if task.title.trim().is_empty() {
-            return Err(TaskRepositoryError::InvalidTitle);
-        }
-
-        let position = self
+    fn update(&mut self, task: Task) -> Result<Task, TaskRepositoryError> {
+        let stored = self
             .tasks
-            .iter()
-            .position(|stored| stored.id == task.id)
+            .iter_mut()
+            .find(|stored| stored.id == task.id)
             .ok_or_else(|| TaskRepositoryError::NotFound(task.id.clone()))?;
-
-        task.updated_at = self.next_timestamp();
-        task.sync_status = SyncStatus::Pending;
-        self.tasks[position] = task.clone();
+        *stored = task.clone();
         Ok(task)
-    }
-
-    fn delete(&mut self, id: &str) -> Result<(), TaskRepositoryError> {
-        let position = self
-            .tasks
-            .iter()
-            .position(|task| task.id == id)
-            .ok_or_else(|| TaskRepositoryError::NotFound(id.to_string()))?;
-
-        self.tasks.remove(position);
-        Ok(())
     }
 }

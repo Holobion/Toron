@@ -3,13 +3,13 @@ use crate::{
         badge::Badge,
         button::{Button, ButtonSize, ButtonVariant},
         card::{Card, CardContent, CardHeader, CardTitle},
-        labels::{completion_label, sync_status_label},
+        labels::{sync_status_label, task_status_label},
     },
     models::Task,
 };
 use dioxus::prelude::*;
 
-/// Renders the detail view of `task` (title, completion, sync status) with a back button that calls `on_back`.
+/// Renders the detail view of `task` (title, status, sync status) with a back button that calls `on_back`.
 #[component]
 pub fn TaskDetail(task: Task, on_back: EventHandler<()>) -> Element {
     rsx! {
@@ -24,12 +24,12 @@ pub fn TaskDetail(task: Task, on_back: EventHandler<()>) -> Element {
             }
             Card { class: "task-detail-card",
                 CardHeader {
-                    CardTitle { "{task.title}" }
+                    CardTitle { "{task.title.as_str()}" }
                 }
                 CardContent {
                     p {
                         strong { "État : " }
-                        "{completion_label(task.completed)}"
+                        "{task_status_label(task.status)}"
                     }
                     p {
                         strong { "Synchronisation : " }
