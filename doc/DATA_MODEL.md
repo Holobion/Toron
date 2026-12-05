@@ -76,7 +76,8 @@ erDiagram
 | --- | --- | --- |
 | `User` | `users` | |
 | `Task` | `tasks` | `status` is a PostgreSQL enum, index on `owner_id` |
-| `Contribution` | `contributions` | Index on `(task_id, created_at)` |
+| `Contribution` | `contributions` | Index on `(task_id, created_at)`; `(task_id, owner_id)` references `tasks (id, owner_id)`, so an entry always has its task's owner |
 
-Migrations (Phase 2.3) and the PowerSync sync rules (Phase 4.2) follow this
-document.
+Migrations (`toron_backend/migrations/`, Phase 2.3) and the PowerSync sync
+rules (Phase 4.2) follow this document; the
+[backend guide](BACKEND.md#schema) lists the exact columns and constraints.

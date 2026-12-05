@@ -1,0 +1,85 @@
+use std::fmt::Display;
+
+use crate::services::FieldError;
+
+/// Collects every invalid field of a request body, so one response lists them all.
+#[derive(Debug, Default)]
+pub struct FieldErrors(Vec<FieldError>);
+
+impl FieldErrors {
+    /// Parses the required field `name`; records "is required" when it is absent.
+    pub fn required<T, E: Display>(
+        &mut self,
+        name: &'static str,
+        raw: Option<&str>,
+        parse: impl FnOnce(&str) -> Result<T, E>,
+    ) -> Option<T> {
+        match raw {
+            Some(raw) => self.optional(name, Some(raw), parse),
+            None => {
+                self.0.push(FieldError::new(name, "is required"));
+                None
+            }
+        }
+    }
+
+    /// Parses the field `name` when it is present; records the reason when it is invalid.
+    pub fn optional<T, E: Display>(
+        &mut self,
+        name: &'static str,
+        raw: Option<&str>,
+        parse: impl FnOnce(&str) -> Result<T, E>,
+    ) -> Option<T> {
+        match parse(raw?) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                self.0.push(FieldError::new(name, error));
+                None
+            }
+        }
+    }
+
+    /// Returns `value` when no error was recorded, the collected errors otherwise.
+    /// `value` is `None` only when a field failed, so its error is already recorded.
+    pub fn finish<T>(self, value: Option<T>) -> Result<T, Vec<FieldError>> {
+        match value {
+            Some(value) if self.0.is_empty() => Ok(value),
+            _ => Err(self.0),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::TaskTitle;
+
+    #[test]
+    fn collects_missing_and_invalid_fields() {
+        let mut errors = FieldErrors::default();
+        assert!(errors.required("title", None, TaskTitle::parse).is_none());
+        assert!(
+            errors
+                .required("name", Some(" "), TaskTitle::parse)
+                .is_none()
+        );
+        assert!(errors.optional("other", None, TaskTitle::parse).is_none());
+        assert_eq!(
+            errors.finish(Some(())),
+            Err(vec![
+                FieldError::new("title", "is required"),
+                FieldError::new("name", "must not be empty"),
+            ])
+        );
+    }
+
+    #[test]
+    fn keeps_valid_values() {
+        let mut errors = FieldErrors::default();
+        let title = errors.required("title", Some(" Write "), TaskTitle::parse);
+        assert_eq!(
+            errors.finish(title).map(|title| title.as_str().to_owned()),
+            Ok("Write".to_owned())
+        );
+    }
+}

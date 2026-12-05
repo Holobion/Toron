@@ -165,7 +165,9 @@ ready for synchronization. The frontend is not connected yet.
 **Done when:** `docker compose up` starts all services healthy, the backend
 answers a health check, and migrations create the core tables.
 
-**Progress:** 2.1 to 2.4 done.
+**Progress:** done. `docker compose up postgres backend` starts both services
+healthy; the `powersync` service still fails until its configuration exists
+(story 4.2).
 
 | # | Story | How |
 | --- | --- | --- |

@@ -1,0 +1,32 @@
+//! Write API over HTTP on PostgreSQL: the same scenarios as `write_api.rs`.
+//!
+//! Ignored by default: run with `DATABASE_URL` and `cargo test -- --include-ignored`.
+
+mod support;
+
+use sqlx::PgPool;
+use support::{app::postgres_app, scenarios};
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn task_lifecycle(pool: PgPool) {
+    scenarios::task_lifecycle(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn task_of_another_owner_is_refused(pool: PgPool) {
+    scenarios::task_of_another_owner_is_refused(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn contribution_lifecycle(pool: PgPool) {
+    scenarios::contribution_lifecycle(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn contribution_needs_a_task_of_its_owner(pool: PgPool) {
+    scenarios::contribution_needs_a_task_of_its_owner(&postgres_app(pool)).await;
+}

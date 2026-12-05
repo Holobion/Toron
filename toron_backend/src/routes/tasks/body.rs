@@ -1,0 +1,111 @@
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    domain::{Task, TaskChanges, TaskDescription, TaskTitle, Timestamp, UserId},
+    routes::fields::FieldErrors,
+    services::{FieldError, TaskDraft},
+};
+
+/// Body of `PUT /api/tasks/{id}`: the complete task. Every field is checked, and all invalid
+/// fields are reported together; `description` may be omitted (no description).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PutTaskRequest {
+    owner_id: Option<String>,
+    title: Option<String>,
+    description: Option<String>,
+    status: Option<String>,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+}
+
+/// Body of `PATCH /api/tasks/{id}`: the fields to change, and optionally when they changed.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatchTaskRequest {
+    title: Option<String>,
+    description: Option<String>,
+    status: Option<String>,
+    updated_at: Option<String>,
+}
+
+/// A task as returned by the API.
+#[derive(Debug, Serialize)]
+pub struct TaskResponse {
+    id: String,
+    owner_id: String,
+    title: String,
+    description: String,
+    status: &'static str,
+    created_at: String,
+    updated_at: String,
+    deleted_at: Option<String>,
+}
+
+impl TryFrom<PutTaskRequest> for TaskDraft {
+    type Error = Vec<FieldError>;
+
+    /// Validates every field of the body.
+    fn try_from(body: PutTaskRequest) -> Result<Self, Self::Error> {
+        let mut errors = FieldErrors::default();
+        let owner_id = errors.required("owner_id", body.owner_id.as_deref(), UserId::parse);
+        let title = errors.required("title", body.title.as_deref(), TaskTitle::parse);
+        let description = errors.optional(
+            "description",
+            body.description.as_deref(),
+            TaskDescription::parse,
+        );
+        let status = errors.required("status", body.status.as_deref(), str::parse);
+        let created_at =
+            errors.required("created_at", body.created_at.as_deref(), Timestamp::parse);
+        let updated_at =
+            errors.required("updated_at", body.updated_at.as_deref(), Timestamp::parse);
+        let draft = (|| {
+            Some(Self {
+                owner_id: owner_id?,
+                title: title?,
+                description: description.unwrap_or_default(),
+                status: status?,
+                created_at: created_at?,
+                updated_at: updated_at?,
+            })
+        })();
+        errors.finish(draft)
+    }
+}
+
+impl PatchTaskRequest {
+    /// Validates the body into the changes and the optional update time.
+    ///
+    /// Returns every invalid field.
+    pub fn into_changes(self) -> Result<(TaskChanges, Option<Timestamp>), Vec<FieldError>> {
+        let mut errors = FieldErrors::default();
+        let changes = TaskChanges {
+            title: errors.optional("title", self.title.as_deref(), TaskTitle::parse),
+            description: errors.optional(
+                "description",
+                self.description.as_deref(),
+                TaskDescription::parse,
+            ),
+            status: errors.optional("status", self.status.as_deref(), str::parse),
+        };
+        let updated_at =
+            errors.optional("updated_at", self.updated_at.as_deref(), Timestamp::parse);
+        errors.finish(Some((changes, updated_at)))
+    }
+}
+
+impl From<Task> for TaskResponse {
+    fn from(task: Task) -> Self {
+        Self {
+            id: task.id.to_string(),
+            owner_id: task.owner_id.to_string(),
+            title: task.title.as_str().to_owned(),
+            description: task.description.as_str().to_owned(),
+            status: task.status.as_str(),
+            created_at: task.created_at.to_string(),
+            updated_at: task.updated_at.to_string(),
+            deleted_at: task.deleted_at.map(|at| at.to_string()),
+        }
+    }
+}

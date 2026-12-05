@@ -142,8 +142,9 @@ docker compose up -d --build --wait postgres backend
 
 The full stack does not start yet: PowerSync needs `powersync/powersync.yaml`
 and `powersync/sync_rules.yaml`, planned for Phase 4 of the
-[roadmap](ROADMAP.md); until then the `powersync` container fails to start
-(missing configuration file), and the `frontend` container waits on it.
+[roadmap](ROADMAP.md). Until then, do not start `powersync` (nor `frontend`,
+which depends on it): its configuration files are missing, and Docker would
+create empty directories in their place in the working tree.
 PostgreSQL mounts `init-db/`, which creates the PowerSync replication role on
 the first start of the data volume (see
 [BACKEND.md](BACKEND.md#replication)).
