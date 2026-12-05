@@ -1,5 +1,5 @@
 use crate::{
-    models::{SyncStatus, TaskStatus, TaskTitleError},
+    models::{SyncStatus, TaskDescriptionError, TaskStatus, TaskTitleError},
     repositories::TaskRepositoryError,
 };
 
@@ -38,6 +38,15 @@ pub fn task_title_error_label(error: &TaskTitleError) -> String {
         TaskTitleError::Empty => "Le titre ne peut pas être vide.".to_owned(),
         TaskTitleError::TooLong { max } => {
             format!("Le titre ne peut pas dépasser {max} caractères.")
+        }
+    }
+}
+
+/// Returns the French message shown to the user when a task description is rejected.
+pub fn task_description_error_label(error: &TaskDescriptionError) -> String {
+    match error {
+        TaskDescriptionError::TooLong { max } => {
+            format!("La description ne peut pas dépasser {max} caractères.")
         }
     }
 }
@@ -101,5 +110,13 @@ mod tests {
         assert_eq!(status_action_label(TaskStatus::Todo), "Commencer");
         assert_eq!(status_action_label(TaskStatus::Doing), "Terminer");
         assert_eq!(status_action_label(TaskStatus::Done), "Rouvrir");
+    }
+
+    #[test]
+    fn labels_description_errors() {
+        assert_eq!(
+            task_description_error_label(&TaskDescriptionError::TooLong { max: 5000 }),
+            "La description ne peut pas dépasser 5000 caractères."
+        );
     }
 }

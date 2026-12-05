@@ -246,6 +246,16 @@ alert. Writes today: the list checkbox, which toggles a task between `Done` and
 `Todo` (clicking it does not open the detail view), the status action of the
 detail view, and quick capture; the other actions arrive with the next stories.
 
+### Editing a task
+
+The detail view shows the description (when there is one) and a `Modifier`
+button that swaps the card for `TaskEditForm`, pre-filled with the title and the
+description. `Enregistrer` parses both values with the same rules as creation
+(`TaskTitle`, `TaskDescription`) and calls the store's `edit_task`, which updates
+both in a single change; an invalid value keeps the form open with a French
+message, and `Annuler` leaves the task untouched. Covered by
+`e2e/tests/edit_task.rs`.
+
 ### Task status
 
 Every task shows its status as a badge (`TaskStatusBadge`: `Backlog`, `À faire`,

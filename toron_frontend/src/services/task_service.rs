@@ -81,6 +81,21 @@ where
         self.change(id, |task| task.description = description)
     }
 
+    /// Replaces the title and the description of the task `id` in one change.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn edit(
+        &mut self,
+        id: &TaskId,
+        title: TaskTitle,
+        description: TaskDescription,
+    ) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| {
+            task.title = title;
+            task.description = description;
+        })
+    }
+
     /// Soft deletes the task `id`: it stays stored with `deleted_at` set and leaves [`Self::list`].
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was already deleted.
@@ -184,6 +199,24 @@ mod tests {
 
         assert_eq!(described.title.as_str(), "Lire un chapitre");
         assert_eq!(described.description.as_str(), "Chapitre 3");
+    }
+
+    #[test]
+    fn edits_title_and_description_in_one_change() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+
+        let edited = service
+            .edit(
+                &task.id,
+                title("Lire un livre"),
+                TaskDescription::parse("Roman").expect("valid description"),
+            )
+            .expect("task should be edited");
+
+        assert_eq!(edited.title.as_str(), "Lire un livre");
+        assert_eq!(edited.description.as_str(), "Roman");
+        assert_eq!(edited.updated_at, Timestamp::from_millis(101));
     }
 
     #[test]

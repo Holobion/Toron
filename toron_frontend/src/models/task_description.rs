@@ -1,5 +1,3 @@
-#![allow(dead_code, reason = "wired to the UI by the edit story")]
-
 /// Longest accepted description, in characters.
 pub const MAX_DESCRIPTION_LENGTH: usize = 5000;
 

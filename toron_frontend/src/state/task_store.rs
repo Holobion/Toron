@@ -1,5 +1,5 @@
 use crate::{
-    models::{NewTask, Task, TaskId, TaskStatus, TaskTitle},
+    models::{NewTask, Task, TaskDescription, TaskId, TaskStatus, TaskTitle},
     repositories::{MockTaskRepository, TaskRepositoryError},
     services::{SequentialIdGenerator, SystemClock, TaskService},
 };
@@ -52,6 +52,16 @@ impl TaskStore {
         let mut service = self.service;
         let mut last_error = self.last_error;
         let outcome = service.write().create(NewTask::titled(title));
+        last_error.set(outcome.err());
+    }
+
+    /// Replaces the title and the description of the task `id`.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn edit_task(&self, id: &TaskId, title: TaskTitle, description: TaskDescription) {
+        let mut service = self.service;
+        let mut last_error = self.last_error;
+        let outcome = service.write().edit(id, title, description);
         last_error.set(outcome.err());
     }
 

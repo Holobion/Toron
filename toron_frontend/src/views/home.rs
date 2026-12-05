@@ -23,7 +23,14 @@ pub fn Home() -> Element {
                 TaskDetail {
                     task: task.clone(),
                     on_back: move |_| selected_id.set(None),
-                    on_advance: move |_| store.advance(&task.id),
+                    on_advance: {
+                        let id = task.id.clone();
+                        move |_| store.advance(&id)
+                    },
+                    on_edit: {
+                        let id = task.id.clone();
+                        move |(title, description)| store.edit_task(&id, title, description)
+                    },
                 }
             } else {
                 h2 { "Mes tâches" }

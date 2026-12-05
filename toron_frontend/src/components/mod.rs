@@ -11,6 +11,9 @@ pub use task_list::TaskList;
 mod task_status_badge;
 pub use task_status_badge::TaskStatusBadge;
 
+mod task_edit_form;
+pub use task_edit_form::TaskEditForm;
+
 mod quick_capture;
 pub use quick_capture::QuickCapture;
 
