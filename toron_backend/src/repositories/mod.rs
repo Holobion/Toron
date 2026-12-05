@@ -1,0 +1,14 @@
+//! Persistence traits and their implementations.
+
+mod contribution_repository;
+mod error;
+pub mod memory;
+mod task_repository;
+mod user_repository;
+mod write_outcome;
+
+pub use contribution_repository::ContributionRepository;
+pub use error::RepositoryError;
+pub use task_repository::TaskRepository;
+pub use user_repository::UserRepository;
+pub use write_outcome::WriteOutcome;

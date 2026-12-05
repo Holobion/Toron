@@ -1,0 +1,123 @@
+use thiserror::Error;
+
+use super::{TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp, UserId};
+
+/// A task as stored on the server; `deleted_at` is set once it is soft deleted.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Task {
+    pub id: TaskId,
+    pub owner_id: UserId,
+    pub title: TaskTitle,
+    pub description: TaskDescription,
+    pub status: TaskStatus,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub deleted_at: Option<Timestamp>,
+}
+
+/// Reason a change would leave a record with inconsistent timestamps.
+#[derive(Clone, Copy, Debug, Error, Eq, PartialEq)]
+#[error("must not be earlier than created_at")]
+pub struct UpdatedBeforeCreated;
+
+/// A partial change to a task: only the fields that are `Some` change.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TaskChanges {
+    pub title: Option<TaskTitle>,
+    pub description: Option<TaskDescription>,
+    pub status: Option<TaskStatus>,
+}
+
+impl Task {
+    /// Returns whether the task has been soft deleted.
+    pub fn is_deleted(&self) -> bool {
+        self.deleted_at.is_some()
+    }
+
+    /// Returns the task with `changes` applied and `updated_at` set.
+    ///
+    /// Returns [`UpdatedBeforeCreated`] when `updated_at` is earlier than `created_at`.
+    pub fn with_changes(
+        mut self,
+        changes: TaskChanges,
+        updated_at: Timestamp,
+    ) -> Result<Self, UpdatedBeforeCreated> {
+        if updated_at < self.created_at {
+            return Err(UpdatedBeforeCreated);
+        }
+        if let Some(title) = changes.title {
+            self.title = title;
+        }
+        if let Some(description) = changes.description {
+            self.description = description;
+        }
+        if let Some(status) = changes.status {
+            self.status = status;
+        }
+        self.updated_at = updated_at;
+        Ok(self)
+    }
+}
+
+impl TaskChanges {
+    /// Returns whether no field would change.
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none() && self.description.is_none() && self.status.is_none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(raw: &str) -> Timestamp {
+        Timestamp::parse(raw).expect("timestamp")
+    }
+
+    fn task() -> Task {
+        Task {
+            id: TaskId::parse("6f1c9a5e-7a43-4c1e-9d55-0d3c6f2a8b11").expect("id"),
+            owner_id: UserId::parse("0f8e4d2c-3b1a-4e5f-8a7b-9c6d5e4f3a21").expect("id"),
+            title: TaskTitle::parse("Write").expect("title"),
+            description: TaskDescription::default(),
+            status: TaskStatus::Backlog,
+            created_at: at("2026-01-01T10:00:00Z"),
+            updated_at: at("2026-01-01T10:00:00Z"),
+            deleted_at: None,
+        }
+    }
+
+    #[test]
+    fn applies_only_the_given_changes() {
+        let changes = TaskChanges {
+            status: Some(TaskStatus::Doing),
+            ..TaskChanges::default()
+        };
+        let changed = task()
+            .with_changes(changes, at("2026-01-02T10:00:00Z"))
+            .expect("valid change");
+        assert_eq!(changed.status, TaskStatus::Doing);
+        assert_eq!(changed.title.as_str(), "Write");
+        assert_eq!(changed.updated_at, at("2026-01-02T10:00:00Z"));
+    }
+
+    #[test]
+    fn refuses_an_update_before_creation() {
+        assert_eq!(
+            task().with_changes(TaskChanges::default(), at("2025-12-31T10:00:00Z")),
+            Err(UpdatedBeforeCreated)
+        );
+    }
+
+    #[test]
+    fn empty_changes_are_detected() {
+        assert!(TaskChanges::default().is_empty());
+        assert!(
+            !TaskChanges {
+                title: Some(TaskTitle::parse("x").expect("title")),
+                ..TaskChanges::default()
+            }
+            .is_empty()
+        );
+    }
+}

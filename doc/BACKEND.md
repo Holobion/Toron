@@ -13,6 +13,9 @@ Phase 2 (backend foundation) is in progress:
   message (story 2.1).
 - **`GET /api/health`** answers with the status and the crate version; every
   request is logged through `tracing` (story 2.1).
+- **Layers** mirror the frontend (story 2.2): validated domain types,
+  write use cases (`TaskService`, `ContributionService`), repository traits with
+  an in-memory implementation, and a typed `ApiError` mapped to HTTP responses.
 
 There is no authentication yet (Phase 3).
 
@@ -34,24 +37,64 @@ Client (local DB) ──upload──► Backend (Axum) ──SQL──► Postgr
                                     └──────────── JWKS (token verification) ─────────┘
 ```
 
-## Planned structure
+## Structure
 
-The backend mirrors the frontend layering so both sides stay easy to compare
-(story 2.2):
+The backend mirrors the frontend layering so both sides stay easy to compare:
 
 ```text
 toron_backend/src/
 ├── main.rs          Startup: load config, run migrations, start the server
 ├── lib.rs           Library root, so integration tests reach every module
 ├── config/          Typed `Config` parsed from the environment (fails fast)
+├── domain/          Validated types and enums (`TaskId`, `TaskTitle`, `TaskStatus`, `Timestamp`, …)
+├── services/        Write use cases, independent of HTTP and SQL; injected `Clock`
+├── repositories/    Persistence traits, in-memory store (`memory`), SQLx implementations
+├── routes/          Axum handlers and request/response bodies
+├── error.rs         `ApiError`, mapped to an HTTP status and a JSON body
 ├── telemetry.rs     `tracing` subscriber setup
-├── healthcheck.rs   `toron_backend healthcheck`, used by the container health check
-├── domain/          Validated types and enums (`TaskId`, `TaskTitle`, `TaskStatus`, …)
-├── services/        Use cases, independent of HTTP and SQL
-├── repositories/    SQLx implementations of the persistence traits
-├── routes/          Axum handlers and extractors (`AuthenticatedUser`)
-└── error.rs         Typed error enum mapped to HTTP responses
+└── healthcheck.rs   `toron_backend healthcheck`, used by the container health check
 ```
+
+Dependencies point inwards: `routes` → `services` → `repositories` →
+`domain`. Services hold their repositories as trait objects
+(`Arc<dyn TaskRepository>`), so the same use cases run on PostgreSQL in
+production and on `repositories::memory::MemoryStore` in tests.
+
+### Domain types
+
+| Type | Rule |
+| --- | --- |
+| `UserId`, `TaskId`, `ContributionId` | UUID, not nil |
+| `TaskTitle` | Trimmed, 1 to 200 characters |
+| `TaskDescription` | Trimmed, 0 to 5000 characters |
+| `ContributionContent` | Trimmed, 1 to 5000 characters |
+| `TaskStatus` | `backlog`, `todo`, `doing` or `done` (exact lowercase) |
+| `Timestamp` | RFC 3339 with any offset, stored in UTC with microsecond precision (as `timestamptz`) |
+
+The frontend still uses text ids and millisecond timestamps for its local
+storage; the API expects UUIDs and RFC 3339 text, as described in
+[DATA_MODEL.md](DATA_MODEL.md). The frontend converts when it starts uploading
+(Phase 4).
+
+### Errors
+
+Every error response has the same JSON shape:
+
+```json
+{
+  "error": "validation_failed",
+  "message": "the request contains invalid fields",
+  "fields": [{ "field": "title", "message": "must not be empty" }]
+}
+```
+
+| `error` | Status | When |
+| --- | --- | --- |
+| `malformed_request` | 400 | The body is not JSON of the expected shape, or the path id is not a UUID |
+| `validation_failed` | 422 | One or more fields break a domain rule (`fields` lists them all) |
+| `not_found` | 404 | No active record has that id |
+| `conflict` | 409 | The id is used by a deleted record, or one with another owner or task |
+| `internal` | 500 | Database failure; the cause is logged, never returned |
 
 Rules that apply to every story:
 
