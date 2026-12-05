@@ -206,7 +206,7 @@ prepare the database for it:
 
 | Piece | Where | When it runs |
 | --- | --- | --- |
-| Replication role (`POWERSYNC_DB_USER`, default `powersync_role`) with `LOGIN REPLICATION`, `CONNECT`, `USAGE` on `public` and `SELECT` on current and future tables | `init-db/01-powersync-role.sh` | By the postgres image, on the first start of an empty data volume |
+| Replication role (`POWERSYNC_DB_USER`, default `powersync_role`) with `LOGIN REPLICATION BYPASSRLS` (as in the [PowerSync database setup guide](https://docs.powersync.com/installation/database-setup)), `CONNECT`, `USAGE` on `public` and `SELECT` on current and future tables | `init-db/01-powersync-role.sh` | By the postgres image, on the first start of an empty data volume |
 | `powersync` publication on `users`, `tasks` and `contributions` | migration `20261205000002_powersync_publication.sql` | By the backend at startup, after the tables exist |
 
 The split is deliberate: `init-db/` runs before the backend has created any
@@ -219,8 +219,12 @@ streamed to clients.
 
 The role's password comes from `POWERSYNC_DB_PASSWORD` (default `powersync`;
 set your own in `.env`), and Compose gives PowerSync
-`PS_DATA_SOURCE_URI` with that role. The script is idempotent; to apply it to a
-volume that already existed before it was added:
+`PS_DATA_SOURCE_URI` with that role. PowerSync does not create the role or the
+publication itself; its setup guide gives plain SQL. The script wraps that SQL
+in `sh` only so the password comes from the environment instead of being
+committed in a `.sql` file. It is idempotent, and running it again also applies
+a changed `POWERSYNC_DB_PASSWORD`. To apply it to a volume that already existed
+before it was added:
 
 ```bash
 docker compose exec postgres /docker-entrypoint-initdb.d/01-powersync-role.sh
