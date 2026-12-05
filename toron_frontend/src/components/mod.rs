@@ -17,6 +17,9 @@ pub use task_edit_form::TaskEditForm;
 mod activity_log;
 pub use activity_log::ActivityLog;
 
+mod task_filter_bar;
+pub use task_filter_bar::TaskFilterBar;
+
 mod quick_capture;
 pub use quick_capture::QuickCapture;
 

@@ -243,3 +243,15 @@ body {
     margin: 0;
     color: #ff8a80;
 }
+
+
+.task-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+
+.task-list-empty {
+    color: #8b93a3;
+}

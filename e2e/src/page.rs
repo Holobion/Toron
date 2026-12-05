@@ -39,3 +39,17 @@ async fn find_after_navigation(
         .await?;
     Ok(element)
 }
+
+/// Presses the home list filter button labelled `label` (for example `Terminées`).
+///
+/// Returns an [`E2eError::WebDriver`] if no such button exists or it cannot be clicked.
+pub async fn select_filter(driver: &WebDriver, label: &str) -> Result<(), E2eError> {
+    driver
+        .find(By::XPath(format!(
+            "//button[contains(@class, 'task-filter') and normalize-space(.)='{label}']"
+        )))
+        .await?
+        .click()
+        .await?;
+    Ok(())
+}

@@ -1,8 +1,8 @@
 use super::StoreError;
 use crate::{
     models::{
-        Contribution, ContributionContent, NewTask, Task, TaskDescription, TaskId, TaskStatus,
-        TaskTitle,
+        Contribution, ContributionContent, NewTask, Task, TaskDescription, TaskFilter, TaskId,
+        TaskStatus, TaskTitle,
     },
     repositories::{
         seed_tasks, StoredContributionRepository, StoredTaskRepository, TaskRepositoryError,
@@ -22,6 +22,7 @@ type AppContributionService =
 pub struct TaskStore {
     tasks: Signal<AppTaskService>,
     contributions: Signal<AppContributionService>,
+    filter: Signal<TaskFilter>,
     last_error: Signal<Option<StoreError>>,
 }
 
@@ -41,6 +42,7 @@ impl TaskStore {
         Self {
             tasks: Signal::new(tasks),
             contributions: Signal::new(contributions),
+            filter: Signal::new(TaskFilter::default()),
             last_error: Signal::new(startup_error),
         }
     }
@@ -55,6 +57,17 @@ impl TaskStore {
     pub fn contributions_for(&self, id: &TaskId) -> Vec<Contribution> {
         let outcome = self.contributions.read().list_for_task(id);
         self.read_or_empty(outcome)
+    }
+
+    /// Returns the filter of the home list; it is kept while navigating between pages.
+    pub fn filter(&self) -> TaskFilter {
+        *self.filter.read()
+    }
+
+    /// Chooses which tasks the home list shows.
+    pub fn set_filter(&self, filter: TaskFilter) {
+        let mut current = self.filter;
+        current.set(filter);
     }
 
     /// Returns the error of the latest failed action, if any.

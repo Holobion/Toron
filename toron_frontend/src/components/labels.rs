@@ -1,6 +1,7 @@
 use crate::{
     models::{
-        ContributionContentError, SyncStatus, TaskDescriptionError, TaskStatus, TaskTitleError,
+        ContributionContentError, SyncStatus, TaskDescriptionError, TaskFilter, TaskStatus,
+        TaskTitleError,
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     state::StoreError,
@@ -33,6 +34,24 @@ pub fn status_action_label(status: TaskStatus) -> &'static str {
         TaskStatus::Todo => "Commencer",
         TaskStatus::Doing => "Terminer",
         TaskStatus::Done => "Rouvrir",
+    }
+}
+
+/// Returns the French label of a home list filter.
+pub fn task_filter_label(filter: TaskFilter) -> &'static str {
+    match filter {
+        TaskFilter::Active => "À faire et en cours",
+        TaskFilter::Backlog => "Backlog",
+        TaskFilter::Done => "Terminées",
+    }
+}
+
+/// Returns the friendly French message shown when the list for `filter` is empty.
+pub fn empty_list_label(filter: TaskFilter) -> &'static str {
+    match filter {
+        TaskFilter::Active => "Rien à faire pour le moment. Ajoute une tâche avec le bouton +.",
+        TaskFilter::Backlog => "Le backlog est vide.",
+        TaskFilter::Done => "Aucune tâche terminée pour le moment.",
     }
 }
 
@@ -174,5 +193,14 @@ mod tests {
             storage_error_label(&StorageError::Unavailable),
             "Le stockage du navigateur est indisponible."
         );
+    }
+
+    #[test]
+    fn labels_filters_and_their_empty_lists() {
+        for filter in TaskFilter::ALL {
+            assert!(!task_filter_label(filter).is_empty());
+            assert!(!empty_list_label(filter).is_empty());
+        }
+        assert_eq!(task_filter_label(TaskFilter::Done), "Terminées");
     }
 }

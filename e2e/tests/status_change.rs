@@ -1,5 +1,8 @@
 use thirtyfour::{By, WebDriver};
-use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+use toron_e2e::{
+    E2eError, TestApp,
+    page::{open_and_wait_for, select_filter},
+};
 
 const TASK_ITEM: &str = "#tasks .task-item";
 const ADVANCE: &str = ".task-detail-advance";
@@ -47,6 +50,11 @@ async fn a_task_moves_through_its_statuses() -> Result<(), E2eError> {
         .await?
         .click()
         .await?;
+    assert!(
+        app.driver.find_all(By::Css(TASK_ITEM)).await?.is_empty(),
+        "a done task is not in the active list"
+    );
+    select_filter(&app.driver, "Terminées").await?;
     let task = app.driver.find(By::Css(TASK_ITEM)).await?;
     assert!(
         !task.find_all(By::Css(".task-done")).await?.is_empty(),

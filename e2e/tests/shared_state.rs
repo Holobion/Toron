@@ -1,5 +1,8 @@
 use thirtyfour::By;
-use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+use toron_e2e::{
+    E2eError, TestApp,
+    page::{open_and_wait_for, select_filter},
+};
 
 const CHECKBOX: &str = "#tasks .task-item input[type=checkbox]";
 
@@ -16,17 +19,25 @@ async fn a_change_made_in_the_list_is_seen_by_the_detail_view_and_back() -> Resu
     assert!(!checkbox.is_selected().await?);
 
     checkbox.click().await?;
-    let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
-    assert!(
-        checkbox.is_selected().await?,
-        "the list shows the task as done"
-    );
     assert!(
         app.driver
             .find_all(By::Css(".task-detail-view"))
             .await?
             .is_empty(),
         "toggling must not open the detail view"
+    );
+    assert!(
+        app.driver.find_all(By::Css(CHECKBOX)).await?.is_empty(),
+        "a done task leaves the active list"
+    );
+    let empty = app.driver.find(By::Css(".task-list-empty")).await?;
+    assert!(empty.text().await?.contains("Rien à faire"));
+
+    select_filter(&app.driver, "Terminées").await?;
+    let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
+    assert!(
+        checkbox.is_selected().await?,
+        "the done list shows the task as done"
     );
 
     app.driver
@@ -45,10 +56,12 @@ async fn a_change_made_in_the_list_is_seen_by_the_detail_view_and_back() -> Resu
     let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
     assert!(
         checkbox.is_selected().await?,
-        "the change survives the navigation"
+        "the filter and the change survive the navigation"
     );
 
     checkbox.click().await?;
+    assert!(app.driver.find_all(By::Css(CHECKBOX)).await?.is_empty());
+    select_filter(&app.driver, "À faire et en cours").await?;
     let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
     assert!(
         !checkbox.is_selected().await?,

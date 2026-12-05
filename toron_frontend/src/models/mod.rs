@@ -5,6 +5,7 @@ mod contribution_content;
 mod contribution_id;
 mod task;
 mod task_description;
+mod task_filter;
 mod task_id;
 mod task_status;
 mod task_title;
@@ -18,6 +19,7 @@ pub use contribution_id::ContributionId;
 pub use task::{NewTask, SyncStatus, Task};
 #[allow(unused_imports)]
 pub use task_description::{TaskDescription, TaskDescriptionError, MAX_DESCRIPTION_LENGTH};
+pub use task_filter::TaskFilter;
 pub use task_id::TaskId;
 pub use task_status::TaskStatus;
 #[allow(unused_imports)]

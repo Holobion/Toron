@@ -277,6 +277,19 @@ both in a single change; an invalid value keeps the form open with a French
 message, and `Annuler` leaves the task untouched. Covered by
 `e2e/tests/edit_task.rs`.
 
+### Calm home view
+
+The home list shows only the tasks to work on: `En cours` tasks first, then `À
+faire` ones (`TaskFilter::Active`, the default). Three filter buttons
+(`TaskFilterBar`) switch to `Backlog` or `Terminées`; the chosen filter lives in
+the `TaskStore`, so it is kept when going to a task page and back. A finished
+task therefore leaves the default list as soon as it is checked and is found
+under `Terminées`. An empty list shows a friendly message per filter, storage
+failures are shown as readable French alerts, and the list is keyboard friendly:
+Tab reaches the filters, tasks and the `+` button, Enter or Space opens a task,
+and the up and down arrows move the focus between tasks. Covered by
+`e2e/tests/home_filters.rs`.
+
 ### Activity log
 
 Progress lives on the task: the task page ends with an `Activité` section

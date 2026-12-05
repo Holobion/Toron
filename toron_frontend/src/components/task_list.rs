@@ -4,17 +4,19 @@ use crate::{
 };
 use dioxus::prelude::*;
 
-/// Renders the task list; selecting a task (click or Enter) calls `on_select` with it,
-/// and clicking its checkbox calls `on_toggle` with it instead.
+/// Renders the task list, or `empty_message` when there is none. Selecting a task (click, Enter or Space)
+/// calls `on_select` with it; clicking its checkbox calls `on_toggle` with it instead.
+/// The arrow keys move the focus to the previous or next task.
 #[component]
 pub fn TaskList(
     tasks: Vec<Task>,
+    empty_message: String,
     on_select: EventHandler<Task>,
     on_toggle: EventHandler<Task>,
 ) -> Element {
     rsx! {
         if tasks.is_empty() {
-            p { "Aucune tâche pour le moment." }
+            p { class: "task-list-empty", "{empty_message}" }
         } else {
             ul {
                 for task in tasks {
@@ -30,8 +32,15 @@ pub fn TaskList(
                         onkeydown: {
                             let task = task.clone();
                             move |event: KeyboardEvent| {
-                                if event.key() == Key::Enter {
-                                    on_select.call(task.clone());
+                                match event.key() {
+                                    Key::Enter => on_select.call(task.clone()),
+                                    Key::Character(text) if text == " " => {
+                                        event.prevent_default();
+                                        on_select.call(task.clone());
+                                    }
+                                    Key::ArrowDown => focus_neighbour("next"),
+                                    Key::ArrowUp => focus_neighbour("previous"),
+                                    _ => {}
                                 }
                             }
                         },
@@ -56,4 +65,11 @@ pub fn TaskList(
             }
         }
     }
+}
+
+/// Moves the focus to the `next` or `previous` sibling of the focused element.
+fn focus_neighbour(direction: &str) {
+    document::eval(&format!(
+        "document.activeElement?.{direction}ElementSibling?.focus();"
+    ));
 }

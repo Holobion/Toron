@@ -1,0 +1,71 @@
+use thirtyfour::{By, Key};
+use toron_e2e::{
+    E2eError, TestApp,
+    page::{open_and_wait_for, select_filter},
+};
+
+const TASK_ITEM: &str = "#tasks .task-item";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_home_list_puts_doing_tasks_first_and_filters_by_status() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    open_and_wait_for(
+        &app.driver,
+        &app.url("/"),
+        By::Css(".quick-capture-button"),
+        app.startup_timeout(),
+    )
+    .await?
+    .click()
+    .await?;
+    app.driver
+        .find(By::Css(".quick-capture-input"))
+        .await?
+        .send_keys("Deuxième tâche" + Key::Enter)
+        .await?;
+
+    let items = app.driver.find_all(By::Css(TASK_ITEM)).await?;
+    assert!(
+        items[0]
+            .text()
+            .await?
+            .contains("Préparer la première tâche")
+    );
+    items[1].click().await?;
+    app.driver
+        .find(By::Css(".task-detail-advance"))
+        .await?
+        .click()
+        .await?;
+    app.driver
+        .find(By::Css(".task-detail-back"))
+        .await?
+        .click()
+        .await?;
+
+    let items = app.driver.find_all(By::Css(TASK_ITEM)).await?;
+    assert_eq!(items.len(), 2, "doing and todo tasks are both active");
+    let first = items[0].text().await?;
+    assert!(
+        first.contains("Deuxième tâche") && first.contains("En cours"),
+        "the doing task comes first: {first}"
+    );
+
+    items[0].focus().await?;
+    items[0].send_keys(Key::Down).await?;
+    let focused = app.driver.active_element().await?;
+    assert!(
+        focused.text().await?.contains("Préparer la première tâche"),
+        "the arrow key moves the focus to the next task"
+    );
+
+    select_filter(&app.driver, "Backlog").await?;
+    let empty = app.driver.find(By::Css(".task-list-empty")).await?;
+    assert_eq!(empty.text().await?, "Le backlog est vide.");
+
+    select_filter(&app.driver, "Terminées").await?;
+    let empty = app.driver.find(By::Css(".task-list-empty")).await?;
+    assert_eq!(empty.text().await?, "Aucune tâche terminée pour le moment.");
+
+    app.shutdown().await
+}

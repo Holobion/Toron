@@ -1,5 +1,8 @@
 use crate::{
-    components::{labels::store_error_label, QuickCapture, TaskList},
+    components::{
+        labels::{empty_list_label, store_error_label},
+        QuickCapture, TaskFilterBar, TaskList,
+    },
     models::Task,
     state::use_task_store,
     Route,
@@ -11,7 +14,8 @@ use dioxus::prelude::*;
 pub fn Home() -> Element {
     let store = use_task_store();
     let navigator = use_navigator();
-    let tasks = store.tasks();
+    let filter = store.filter();
+    let tasks = filter.select(store.tasks());
 
     rsx! {
         section { id: "tasks",
@@ -19,8 +23,10 @@ pub fn Home() -> Element {
                 p { role: "alert", class: "error", "{store_error_label(&error)}" }
             }
             h2 { "Mes tâches" }
+            TaskFilterBar { selected: filter, on_select: move |next| store.set_filter(next) }
             TaskList {
                 tasks,
+                empty_message: empty_list_label(filter).to_owned(),
                 on_select: move |task: Task| {
                     navigator.push(Route::TaskPage { id: task.id });
                 },
