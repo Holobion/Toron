@@ -1,5 +1,5 @@
 use crate::{
-    components::{labels::repository_error_label, TaskDetail},
+    components::{labels::store_error_label, ActivityLog, TaskDetail},
     models::TaskId,
     state::use_task_store,
     Route,
@@ -16,7 +16,7 @@ pub fn TaskPage(id: TaskId) -> Element {
     rsx! {
         section { id: "tasks",
             if let Some(error) = store.last_error() {
-                p { role: "alert", class: "error", "{repository_error_label(&error)}" }
+                p { role: "alert", class: "error", "{store_error_label(&error)}" }
             }
             if let Some(task) = task {
                 TaskDetail {
@@ -39,6 +39,13 @@ pub fn TaskPage(id: TaskId) -> Element {
                         let id = id.clone();
                         move |(title, description)| store.edit_task(&id, title, description)
                     },
+                    ActivityLog {
+                        entries: store.contributions_for(&id),
+                        on_add: {
+                            let id = id.clone();
+                            move |content| store.add_contribution(&id, content)
+                        },
+                    }
                 }
             } else {
                 div { class: "task-not-found",

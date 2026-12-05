@@ -1,6 +1,9 @@
 use crate::{
-    models::{SyncStatus, TaskDescriptionError, TaskStatus, TaskTitleError},
-    repositories::TaskRepositoryError,
+    models::{
+        ContributionContentError, SyncStatus, TaskDescriptionError, TaskStatus, TaskTitleError,
+    },
+    repositories::{ContributionRepositoryError, TaskRepositoryError},
+    state::StoreError,
 };
 
 /// Returns the French UI label describing a task's synchronization status.
@@ -51,10 +54,23 @@ pub fn task_description_error_label(error: &TaskDescriptionError) -> String {
     }
 }
 
-/// Returns the French message shown to the user for a repository failure.
-pub fn repository_error_label(error: &TaskRepositoryError) -> &'static str {
+/// Returns the French message shown to the user when a contribution is rejected.
+pub fn contribution_content_error_label(error: &ContributionContentError) -> String {
     match error {
-        TaskRepositoryError::NotFound(_) => "Cette tâche est introuvable.",
+        ContributionContentError::Empty => "L'entrée ne peut pas être vide.".to_owned(),
+        ContributionContentError::TooLong { max } => {
+            format!("L'entrée ne peut pas dépasser {max} caractères.")
+        }
+    }
+}
+
+/// Returns the French message shown to the user for a failed store action.
+pub fn store_error_label(error: &StoreError) -> &'static str {
+    match error {
+        StoreError::Task(TaskRepositoryError::NotFound(_)) => "Cette tâche est introuvable.",
+        StoreError::Contribution(ContributionRepositoryError::NotFound(_)) => {
+            "Cette entrée est introuvable."
+        }
     }
 }
 
@@ -87,7 +103,7 @@ mod tests {
     fn labels_repository_errors() {
         let error = TaskRepositoryError::NotFound(crate::models::TaskId::parse("x").expect("id"));
         assert_eq!(
-            repository_error_label(&error),
+            store_error_label(&StoreError::Task(error)),
             "Cette tâche est introuvable."
         );
     }
@@ -117,6 +133,18 @@ mod tests {
         assert_eq!(
             task_description_error_label(&TaskDescriptionError::TooLong { max: 5000 }),
             "La description ne peut pas dépasser 5000 caractères."
+        );
+    }
+
+    #[test]
+    fn labels_contribution_errors() {
+        assert_eq!(
+            contribution_content_error_label(&ContributionContentError::Empty),
+            "L'entrée ne peut pas être vide."
+        );
+        assert_eq!(
+            contribution_content_error_label(&ContributionContentError::TooLong { max: 5000 }),
+            "L'entrée ne peut pas dépasser 5000 caractères."
         );
     }
 }

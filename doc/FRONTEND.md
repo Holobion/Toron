@@ -259,6 +259,19 @@ both in a single change; an invalid value keeps the form open with a French
 message, and `Annuler` leaves the task untouched. Covered by
 `e2e/tests/edit_task.rs`.
 
+### Activity log
+
+Progress lives on the task: the task page ends with an `Activité` section
+(`components/activity_log.rs`) listing the task's `Contribution` entries, oldest
+first, each with its creation time (formatted in UTC as `DD/MM/YYYY HH:MM UTC`;
+local time is a later improvement). A text area adds an entry: the text is
+parsed into a `ContributionContent` (trimmed, 1 to 5000 characters), an empty or
+too long text shows a French message, and the field is cleared after a
+successful add. `ContributionService` and `MockContributionRepository` mirror
+the task ones (injected `IdGenerator` and `Clock`, soft delete); deleting a task
+also soft deletes its entries. Failures of either service end up in the store's
+`StoreError`. Covered by `e2e/tests/activity_log.rs`.
+
 ### Deleting a task
 
 The detail view has a `Supprimer` button that first asks `Supprimer cette

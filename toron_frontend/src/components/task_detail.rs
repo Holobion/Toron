@@ -12,7 +12,7 @@ use dioxus::prelude::*;
 
 /// Renders the detail view of `task` (title, status, sync status). The back button calls `on_back`,
 /// the action button calls `on_advance` to move the task to its next status, the edit form calls `on_edit`
-/// with the new title and description, and the delete button asks for a confirmation before calling `on_delete`.
+/// with the new title and description, and the delete button asks for a confirmation before calling `on_delete`. `children` are shown at the bottom of the card.
 #[component]
 pub fn TaskDetail(
     task: Task,
@@ -20,6 +20,7 @@ pub fn TaskDetail(
     on_advance: EventHandler<()>,
     on_edit: EventHandler<(TaskTitle, TaskDescription)>,
     on_delete: EventHandler<()>,
+    children: Element,
 ) -> Element {
     let mut is_editing = use_signal(|| false);
     let mut is_confirming_delete = use_signal(|| false);
@@ -96,6 +97,7 @@ pub fn TaskDetail(
                         strong { "Synchronisation : " }
                         Badge { "{sync_status_label(&task.sync_status)}" }
                     }
+                    {children}
                 }
                 }
             }

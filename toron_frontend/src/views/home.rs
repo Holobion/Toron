@@ -1,5 +1,5 @@
 use crate::{
-    components::{labels::repository_error_label, QuickCapture, TaskList},
+    components::{labels::store_error_label, QuickCapture, TaskList},
     models::Task,
     state::use_task_store,
     Route,
@@ -16,7 +16,7 @@ pub fn Home() -> Element {
     rsx! {
         section { id: "tasks",
             if let Some(error) = store.last_error() {
-                p { role: "alert", class: "error", "{repository_error_label(&error)}" }
+                p { role: "alert", class: "error", "{store_error_label(&error)}" }
             }
             h2 { "Mes tâches" }
             TaskList {

@@ -1,47 +1,60 @@
+use super::StoreError;
 use crate::{
-    models::{NewTask, Task, TaskDescription, TaskId, TaskStatus, TaskTitle},
-    repositories::{MockTaskRepository, TaskRepositoryError},
-    services::{SequentialIdGenerator, SystemClock, TaskService},
+    models::{
+        Contribution, ContributionContent, NewTask, Task, TaskDescription, TaskId, TaskStatus,
+        TaskTitle,
+    },
+    repositories::{MockContributionRepository, MockTaskRepository, TaskRepositoryError},
+    services::{ContributionService, SequentialIdGenerator, SystemClock, TaskService},
 };
 use dioxus::prelude::*;
 
 type AppTaskService = TaskService<MockTaskRepository, SequentialIdGenerator, SystemClock>;
+type AppContributionService =
+    ContributionService<MockContributionRepository, SequentialIdGenerator, SystemClock>;
 
 /// The single task state of the app: views read it and write through it, and every
 /// view that read it re-renders after a change. It is `Copy`, so it can be moved into event handlers.
 #[derive(Clone, Copy)]
 pub struct TaskStore {
-    service: Signal<AppTaskService>,
-    last_error: Signal<Option<TaskRepositoryError>>,
+    tasks: Signal<AppTaskService>,
+    contributions: Signal<AppContributionService>,
+    last_error: Signal<Option<StoreError>>,
 }
 
 impl TaskStore {
     fn new() -> Self {
-        let service = TaskService::new(
+        let tasks = TaskService::new(
             MockTaskRepository::with_seed_data(),
             SequentialIdGenerator::default(),
             SystemClock,
         );
+        let contributions = ContributionService::new(
+            MockContributionRepository::new(),
+            SequentialIdGenerator::default(),
+            SystemClock,
+        );
         Self {
-            service: Signal::new(service),
+            tasks: Signal::new(tasks),
+            contributions: Signal::new(contributions),
             last_error: Signal::new(None),
         }
     }
 
     /// Returns the tasks that are not deleted, or an empty list if they cannot be read (the error is then in [`Self::last_error`]).
     pub fn tasks(&self) -> Vec<Task> {
-        match self.service.read().list() {
-            Ok(tasks) => tasks,
-            Err(error) => {
-                let mut last_error = self.last_error;
-                last_error.set(Some(error));
-                Vec::new()
-            }
-        }
+        let outcome = self.tasks.read().list();
+        self.read_or_empty(outcome)
+    }
+
+    /// Returns the activity log of the task `id`, oldest entry first, or an empty list if it cannot be read.
+    pub fn contributions_for(&self, id: &TaskId) -> Vec<Contribution> {
+        let outcome = self.contributions.read().list_for_task(id);
+        self.read_or_empty(outcome)
     }
 
     /// Returns the error of the latest failed action, if any.
-    pub fn last_error(&self) -> Option<TaskRepositoryError> {
+    pub fn last_error(&self) -> Option<StoreError> {
         self.last_error.read().clone()
     }
 
@@ -49,30 +62,41 @@ impl TaskStore {
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn add_task(&self, title: TaskTitle) {
-        let mut service = self.service;
-        let mut last_error = self.last_error;
-        let outcome = service.write().create(NewTask::titled(title));
-        last_error.set(outcome.err());
+        let mut tasks = self.tasks;
+        let outcome = tasks.write().create(NewTask::titled(title));
+        self.record(outcome);
     }
 
     /// Replaces the title and the description of the task `id`.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn edit_task(&self, id: &TaskId, title: TaskTitle, description: TaskDescription) {
-        let mut service = self.service;
-        let mut last_error = self.last_error;
-        let outcome = service.write().edit(id, title, description);
-        last_error.set(outcome.err());
+        let mut tasks = self.tasks;
+        let outcome = tasks.write().edit(id, title, description);
+        self.record(outcome);
     }
 
-    /// Soft deletes the task `id`; it disappears from [`Self::tasks`].
+    /// Soft deletes the task `id` and its activity log; they disappear from the store's reads.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn delete_task(&self, id: &TaskId) {
-        let mut service = self.service;
-        let mut last_error = self.last_error;
-        let outcome = service.write().delete(id);
-        last_error.set(outcome.err());
+        let mut tasks = self.tasks;
+        let mut contributions = self.contributions;
+        let outcome: Result<(), StoreError> = (|| {
+            tasks.write().delete(id)?;
+            contributions.write().delete_for_task(id)?;
+            Ok(())
+        })();
+        self.record(outcome);
+    }
+
+    /// Adds an entry with `content` to the activity log of the task `id`.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn add_contribution(&self, id: &TaskId, content: ContributionContent) {
+        let mut contributions = self.contributions;
+        let outcome = contributions.write().add(id, content);
+        self.record(outcome);
     }
 
     /// Marks the task `id` as done, or back to `Todo` if it already was done.
@@ -90,18 +114,33 @@ impl TaskStore {
     }
 
     fn change_status(&self, id: &TaskId, next: fn(TaskStatus) -> TaskStatus) {
-        let mut service = self.service;
-        let mut last_error = self.last_error;
+        let mut tasks = self.tasks;
         let outcome = (|| {
-            let current = service
+            let current = tasks
                 .read()
                 .list()?
                 .into_iter()
                 .find(|task| &task.id == id)
                 .ok_or_else(|| TaskRepositoryError::NotFound(id.clone()))?;
-            service.write().set_status(id, next(current.status))
+            tasks.write().set_status(id, next(current.status))
         })();
-        last_error.set(outcome.err());
+        self.record(outcome);
+    }
+
+    fn record<T, E: Into<StoreError>>(&self, outcome: Result<T, E>) {
+        let mut last_error = self.last_error;
+        last_error.set(outcome.err().map(Into::into));
+    }
+
+    fn read_or_empty<T, E: Into<StoreError>>(&self, outcome: Result<Vec<T>, E>) -> Vec<T> {
+        match outcome {
+            Ok(items) => items,
+            Err(error) => {
+                let mut last_error = self.last_error;
+                last_error.set(Some(error.into()));
+                Vec::new()
+            }
+        }
     }
 }
 

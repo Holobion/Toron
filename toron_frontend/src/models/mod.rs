@@ -1,5 +1,8 @@
 //! Domain models used across the frontend.
 
+mod contribution;
+mod contribution_content;
+mod contribution_id;
 mod task;
 mod task_description;
 mod task_id;
@@ -7,6 +10,10 @@ mod task_status;
 mod task_title;
 mod timestamp;
 
+pub use contribution::Contribution;
+#[allow(unused_imports)]
+pub use contribution_content::{ContributionContent, ContributionContentError, MAX_CONTENT_LENGTH};
+pub use contribution_id::ContributionId;
 #[allow(unused_imports)]
 pub use task::{NewTask, SyncStatus, Task};
 #[allow(unused_imports)]
