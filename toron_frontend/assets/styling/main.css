@@ -169,3 +169,21 @@ body {
 .task-detail-edit {
     margin-bottom: 12px;
 }
+
+
+.task-delete-confirmation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.task-delete-confirmation p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.task-delete {
+    margin: 0 0 12px 8px;
+}

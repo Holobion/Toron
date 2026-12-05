@@ -27,6 +27,10 @@ pub fn Home() -> Element {
                         let id = task.id.clone();
                         move |_| store.advance(&id)
                     },
+                    on_delete: {
+                        let id = task.id.clone();
+                        move |_| store.delete_task(&id)
+                    },
                     on_edit: {
                         let id = task.id.clone();
                         move |(title, description)| store.edit_task(&id, title, description)

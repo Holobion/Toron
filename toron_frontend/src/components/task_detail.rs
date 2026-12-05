@@ -11,16 +11,18 @@ use crate::{
 use dioxus::prelude::*;
 
 /// Renders the detail view of `task` (title, status, sync status). The back button calls `on_back`,
-/// the action button calls `on_advance` to move the task to its next status, and the edit form calls `on_edit`
-/// with the new title and description.
+/// the action button calls `on_advance` to move the task to its next status, the edit form calls `on_edit`
+/// with the new title and description, and the delete button asks for a confirmation before calling `on_delete`.
 #[component]
 pub fn TaskDetail(
     task: Task,
     on_back: EventHandler<()>,
     on_advance: EventHandler<()>,
     on_edit: EventHandler<(TaskTitle, TaskDescription)>,
+    on_delete: EventHandler<()>,
 ) -> Element {
     let mut is_editing = use_signal(|| false);
+    let mut is_confirming_delete = use_signal(|| false);
     rsx! {
         div { class: "task-detail-view",
             Button {
@@ -65,6 +67,30 @@ pub fn TaskDetail(
                         class: "task-detail-advance",
                         onclick: move |_| on_advance.call(()),
                         "{status_action_label(task.status)}"
+                    }
+                    if is_confirming_delete() {
+                        div { class: "task-delete-confirmation", role: "alertdialog",
+                            p { "Supprimer cette tâche ?" }
+                            Button {
+                                class: "task-delete-confirm",
+                                variant: ButtonVariant::Destructive,
+                                onclick: move |_| on_delete.call(()),
+                                "Confirmer"
+                            }
+                            Button {
+                                class: "task-delete-cancel",
+                                variant: ButtonVariant::Ghost,
+                                onclick: move |_| is_confirming_delete.set(false),
+                                "Annuler"
+                            }
+                        }
+                    } else {
+                        Button {
+                            class: "task-delete",
+                            variant: ButtonVariant::Destructive,
+                            onclick: move |_| is_confirming_delete.set(true),
+                            "Supprimer"
+                        }
                     }
                     p {
                         strong { "Synchronisation : " }

@@ -65,6 +65,16 @@ impl TaskStore {
         last_error.set(outcome.err());
     }
 
+    /// Soft deletes the task `id`; it disappears from [`Self::tasks`].
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn delete_task(&self, id: &TaskId) {
+        let mut service = self.service;
+        let mut last_error = self.last_error;
+        let outcome = service.write().delete(id);
+        last_error.set(outcome.err());
+    }
+
     /// Marks the task `id` as done, or back to `Todo` if it already was done.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.

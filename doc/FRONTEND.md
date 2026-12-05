@@ -256,6 +256,14 @@ both in a single change; an invalid value keeps the form open with a French
 message, and `Annuler` leaves the task untouched. Covered by
 `e2e/tests/edit_task.rs`.
 
+### Deleting a task
+
+The detail view has a `Supprimer` button that first asks `Supprimer cette
+tâche ?` with `Confirmer` and `Annuler`. Confirming calls the store's
+`delete_task`, a soft delete: the task keeps its data with `deleted_at` set (so
+the deletion can be synchronized later) and the view returns to the list, where
+it no longer appears. Covered by `e2e/tests/delete_task.rs`.
+
 ### Task status
 
 Every task shows its status as a badge (`TaskStatusBadge`: `Backlog`, `À faire`,
