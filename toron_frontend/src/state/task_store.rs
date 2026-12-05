@@ -1,5 +1,5 @@
 use crate::{
-    models::{Task, TaskId},
+    models::{NewTask, Task, TaskId, TaskTitle},
     repositories::{MockTaskRepository, TaskRepositoryError},
     services::{SequentialIdGenerator, SystemClock, TaskService},
 };
@@ -43,6 +43,16 @@ impl TaskStore {
     /// Returns the error of the latest failed action, if any.
     pub fn last_error(&self) -> Option<TaskRepositoryError> {
         self.last_error.read().clone()
+    }
+
+    /// Creates a `Todo` task with `title`.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn add_task(&self, title: TaskTitle) {
+        let mut service = self.service;
+        let mut last_error = self.last_error;
+        let outcome = service.write().create(NewTask::titled(title));
+        last_error.set(outcome.err());
     }
 
     /// Marks the task `id` as done, or back to `Todo` if it already was done.

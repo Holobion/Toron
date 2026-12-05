@@ -1,5 +1,5 @@
 use crate::{
-    models::{SyncStatus, TaskStatus},
+    models::{SyncStatus, TaskStatus, TaskTitleError},
     repositories::TaskRepositoryError,
 };
 
@@ -19,6 +19,16 @@ pub fn task_status_label(status: TaskStatus) -> &'static str {
         TaskStatus::Todo => "À faire",
         TaskStatus::Doing => "En cours",
         TaskStatus::Done => "Terminée",
+    }
+}
+
+/// Returns the French message shown to the user when a task title is rejected.
+pub fn task_title_error_label(error: &TaskTitleError) -> String {
+    match error {
+        TaskTitleError::Empty => "Le titre ne peut pas être vide.".to_owned(),
+        TaskTitleError::TooLong { max } => {
+            format!("Le titre ne peut pas dépasser {max} caractères.")
+        }
     }
 }
 
@@ -60,6 +70,18 @@ mod tests {
         assert_eq!(
             repository_error_label(&error),
             "Cette tâche est introuvable."
+        );
+    }
+
+    #[test]
+    fn labels_title_errors() {
+        assert_eq!(
+            task_title_error_label(&TaskTitleError::Empty),
+            "Le titre ne peut pas être vide."
+        );
+        assert_eq!(
+            task_title_error_label(&TaskTitleError::TooLong { max: 200 }),
+            "Le titre ne peut pas dépasser 200 caractères."
         );
     }
 }

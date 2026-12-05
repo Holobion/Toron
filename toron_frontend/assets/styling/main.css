@@ -58,3 +58,45 @@ body {
     margin-top: 0;
     font-size: 2rem;
 }
+
+.quick-capture-button {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    font-size: 1.75rem;
+}
+
+.quick-capture-form {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    left: 24px;
+    max-width: 480px;
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid #3c4658;
+    border-radius: 12px;
+    background-color: #171b24;
+}
+
+.quick-capture-input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #3c4658;
+    border-radius: 6px;
+    color: #ffffff;
+    background-color: #0f1116;
+}
+
+.quick-capture-error {
+    flex-basis: 100%;
+    margin: 0;
+    color: #ff8a80;
+}

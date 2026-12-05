@@ -1,5 +1,5 @@
 use crate::{
-    components::{labels::repository_error_label, TaskDetail, TaskList},
+    components::{labels::repository_error_label, QuickCapture, TaskDetail, TaskList},
     models::TaskId,
     state::use_task_store,
 };
@@ -28,6 +28,7 @@ pub fn Home() -> Element {
                     on_select: move |task: crate::models::Task| selected_id.set(Some(task.id)),
                     on_toggle: move |task: crate::models::Task| store.toggle_done(&task.id),
                 }
+                QuickCapture { on_add: move |title| store.add_task(title) }
             }
         }
     }

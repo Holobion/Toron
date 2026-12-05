@@ -8,6 +8,9 @@ pub mod labels;
 mod task_list;
 pub use task_list::TaskList;
 
+mod quick_capture;
+pub use quick_capture::QuickCapture;
+
 mod task_detail;
 pub use task_detail::TaskDetail;
 

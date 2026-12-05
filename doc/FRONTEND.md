@@ -242,9 +242,17 @@ and synchronization status are shared by the list and the detail view through
 re-renders after any change, and the list and the detail view always agree.
 The home view keeps only the id of the selected task and looks the task up in
 the store. A failed action is kept in `store.last_error()` and shown as an
-alert. Today the only write is the list checkbox, which toggles a task between
-`Done` and `Todo` (clicking it does not open the detail view); the other
+alert. Writes today: the list checkbox, which toggles a task between `Done` and
+`Todo` (clicking it does not open the detail view), and quick capture; the other
 actions arrive with the next stories.
+
+### Quick capture
+
+`components/quick_capture.rs` renders a floating "+" button (bottom right) on
+the list view. It opens a one-field form: Enter or `Ajouter` parses the input
+into a `TaskTitle` and calls the store's `add_task`, which creates a `Todo`
+task; an empty or too long title keeps the form open with a French message
+(`task_title_error_label`); Escape closes the form.
 
 ### PowerSync integration boundary
 
@@ -261,4 +269,4 @@ and too-long titles and descriptions, empty ids); the task service tests cover
 creation with a fake clock and id generator, status changes, renaming,
 describing and soft deletion; `components/labels.rs` has unit tests for every
 UI status label. They run with the frontend Cargo test suite. The shared store is
-covered by the end-to-end tests (`e2e/tests/shared_state.rs`).
+covered by the end-to-end tests (`e2e/tests/shared_state.rs`), and quick capture by `e2e/tests/quick_capture.rs`.
