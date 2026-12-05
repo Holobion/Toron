@@ -1,4 +1,7 @@
-use crate::models::{SyncStatus, TaskStatus};
+use crate::{
+    models::{SyncStatus, TaskStatus},
+    repositories::TaskRepositoryError,
+};
 
 /// Returns the French UI label describing a task's synchronization status.
 pub fn sync_status_label(status: &SyncStatus) -> &'static str {
@@ -16,6 +19,13 @@ pub fn task_status_label(status: TaskStatus) -> &'static str {
         TaskStatus::Todo => "À faire",
         TaskStatus::Doing => "En cours",
         TaskStatus::Done => "Terminée",
+    }
+}
+
+/// Returns the French message shown to the user for a repository failure.
+pub fn repository_error_label(error: &TaskRepositoryError) -> &'static str {
+    match error {
+        TaskRepositoryError::NotFound(_) => "Cette tâche est introuvable.",
     }
 }
 
@@ -42,5 +52,14 @@ mod tests {
         assert_eq!(task_status_label(TaskStatus::Todo), "À faire");
         assert_eq!(task_status_label(TaskStatus::Doing), "En cours");
         assert_eq!(task_status_label(TaskStatus::Done), "Terminée");
+    }
+
+    #[test]
+    fn labels_repository_errors() {
+        let error = TaskRepositoryError::NotFound(crate::models::TaskId::parse("x").expect("id"));
+        assert_eq!(
+            repository_error_label(&error),
+            "Cette tâche est introuvable."
+        );
     }
 }

@@ -3,6 +3,7 @@
 use dioxus::prelude::*;
 
 use components::Navbar;
+use state::provide_task_store;
 use views::Home;
 
 /// Define reusable UI components for the application.
@@ -13,6 +14,8 @@ mod models;
 mod repositories;
 /// Define application use cases.
 mod services;
+/// Define the state shared by all views.
+mod state;
 /// Define the views module that contains the application routes.
 mod views;
 
@@ -42,6 +45,7 @@ fn main() {
 /// The root application component.
 #[component]
 fn App() -> Element {
+    provide_task_store();
     rsx! {
         // we are using the `document::Link` component to add a link to our favicon and main CSS file into the head of our app.
         document::Link { rel: "icon", href: FAVICON }

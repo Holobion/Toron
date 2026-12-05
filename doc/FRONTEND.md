@@ -220,7 +220,7 @@ service or views.
 
 `MockTaskRepository` in
 `toron_frontend/src/repositories/mock_task_repository.rs` is currently used by
-the home view. Reads come from its in-memory local store, and writes are
+the task store. Reads come from its in-memory local store, and writes are
 immediately visible locally. The service marks new and changed tasks `Pending`,
 which represents the write queue that PowerSync will own in the production adapter.
 No backend request is made yet.
@@ -233,6 +233,18 @@ can also be opened from the keyboard (Tab to focus, Enter to open). The
 `Retour aux tâches` button returns to the list. French UI labels for task status
 and synchronization status are shared by the list and the detail view through
 `src/components/labels.rs`.
+
+### Shared state
+
+`toron_frontend/src/state/` holds the `TaskStore`, created once in the root
+`App` component and read by every view through `use_task_store()`. It wraps the
+`TaskService` in a Dioxus signal, so a view that reads `store.tasks()`
+re-renders after any change, and the list and the detail view always agree.
+The home view keeps only the id of the selected task and looks the task up in
+the store. A failed action is kept in `store.last_error()` and shown as an
+alert. Today the only write is the list checkbox, which toggles a task between
+`Done` and `Todo` (clicking it does not open the detail view); the other
+actions arrive with the next stories.
 
 ### PowerSync integration boundary
 
@@ -248,4 +260,5 @@ The domain values have unit tests for every validation rule (trimming, empty
 and too-long titles and descriptions, empty ids); the task service tests cover
 creation with a fake clock and id generator, status changes, renaming,
 describing and soft deletion; `components/labels.rs` has unit tests for every
-UI status label. They run with the frontend Cargo test suite.
+UI status label. They run with the frontend Cargo test suite. The shared store is
+covered by the end-to-end tests (`e2e/tests/shared_state.rs`).

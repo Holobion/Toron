@@ -1,33 +1,32 @@
 use crate::{
-    components::{TaskDetail, TaskList},
-    models::Task,
-    repositories::MockTaskRepository,
-    services::{SequentialIdGenerator, SystemClock, TaskService},
+    components::{labels::repository_error_label, TaskDetail, TaskList},
+    models::TaskId,
+    state::use_task_store,
 };
 use dioxus::prelude::*;
 
 /// The Home page component that will be rendered when the current route is `[Route::Home]`
 #[component]
 pub fn Home() -> Element {
-    let task_service = use_signal(|| {
-        TaskService::new(
-            MockTaskRepository::with_seed_data(),
-            SequentialIdGenerator::default(),
-            SystemClock,
-        )
-    });
-    let tasks = task_service.read().list().unwrap_or_default();
-    let mut selected_task = use_signal(|| None::<Task>);
+    let store = use_task_store();
+    let mut selected_id = use_signal(|| None::<TaskId>);
+    let tasks = store.tasks();
+    let selected_task =
+        selected_id().and_then(|id| tasks.iter().find(|task| task.id == id).cloned());
 
     rsx! {
         section { id: "tasks",
-            if let Some(task) = selected_task() {
-                TaskDetail { task, on_back: move |_| selected_task.set(None) }
+            if let Some(error) = store.last_error() {
+                p { role: "alert", class: "error", "{repository_error_label(&error)}" }
+            }
+            if let Some(task) = selected_task {
+                TaskDetail { task, on_back: move |_| selected_id.set(None) }
             } else {
                 h2 { "Mes tâches" }
                 TaskList {
                     tasks,
-                    on_select: move |task| selected_task.set(Some(task)),
+                    on_select: move |task: crate::models::Task| selected_id.set(Some(task.id)),
+                    on_toggle: move |task: crate::models::Task| store.toggle_done(&task.id),
                 }
             }
         }

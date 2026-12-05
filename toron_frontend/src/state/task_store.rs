@@ -1,0 +1,77 @@
+use crate::{
+    models::{Task, TaskId},
+    repositories::{MockTaskRepository, TaskRepositoryError},
+    services::{SequentialIdGenerator, SystemClock, TaskService},
+};
+use dioxus::prelude::*;
+
+type AppTaskService = TaskService<MockTaskRepository, SequentialIdGenerator, SystemClock>;
+
+/// The single task state of the app: views read it and write through it, and every
+/// view that read it re-renders after a change. It is `Copy`, so it can be moved into event handlers.
+#[derive(Clone, Copy)]
+pub struct TaskStore {
+    service: Signal<AppTaskService>,
+    last_error: Signal<Option<TaskRepositoryError>>,
+}
+
+impl TaskStore {
+    fn new() -> Self {
+        let service = TaskService::new(
+            MockTaskRepository::with_seed_data(),
+            SequentialIdGenerator::default(),
+            SystemClock,
+        );
+        Self {
+            service: Signal::new(service),
+            last_error: Signal::new(None),
+        }
+    }
+
+    /// Returns the tasks that are not deleted, or an empty list if they cannot be read (the error is then in [`Self::last_error`]).
+    pub fn tasks(&self) -> Vec<Task> {
+        match self.service.read().list() {
+            Ok(tasks) => tasks,
+            Err(error) => {
+                let mut last_error = self.last_error;
+                last_error.set(Some(error));
+                Vec::new()
+            }
+        }
+    }
+
+    /// Returns the error of the latest failed action, if any.
+    pub fn last_error(&self) -> Option<TaskRepositoryError> {
+        self.last_error.read().clone()
+    }
+
+    /// Marks the task `id` as done, or back to `Todo` if it already was done.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn toggle_done(&self, id: &TaskId) {
+        let mut service = self.service;
+        let mut last_error = self.last_error;
+        let outcome = (|| {
+            let current = service
+                .read()
+                .list()?
+                .into_iter()
+                .find(|task| &task.id == id)
+                .ok_or_else(|| TaskRepositoryError::NotFound(id.clone()))?;
+            service
+                .write()
+                .set_status(id, current.status.toggled_done())
+        })();
+        last_error.set(outcome.err());
+    }
+}
+
+/// Creates the [`TaskStore`] and makes it available to every descendant of the calling component.
+pub fn provide_task_store() -> TaskStore {
+    use_context_provider(TaskStore::new)
+}
+
+/// Returns the [`TaskStore`] provided by an ancestor; it must have been created with [`provide_task_store`].
+pub fn use_task_store() -> TaskStore {
+    use_context::<TaskStore>()
+}

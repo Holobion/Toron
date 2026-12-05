@@ -1,0 +1,59 @@
+use thirtyfour::By;
+use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+
+const CHECKBOX: &str = "#tasks .task-item input[type=checkbox]";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_made_in_the_list_is_seen_by_the_detail_view_and_back() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    let checkbox = open_and_wait_for(
+        &app.driver,
+        &app.url("/"),
+        By::Css(CHECKBOX),
+        app.startup_timeout(),
+    )
+    .await?;
+    assert!(!checkbox.is_selected().await?);
+
+    checkbox.click().await?;
+    let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
+    assert!(
+        checkbox.is_selected().await?,
+        "the list shows the task as done"
+    );
+    assert!(
+        app.driver
+            .find_all(By::Css(".task-detail-view"))
+            .await?
+            .is_empty(),
+        "toggling must not open the detail view"
+    );
+
+    app.driver
+        .find(By::Css("#tasks .task-item"))
+        .await?
+        .click()
+        .await?;
+    let detail = app.driver.find(By::Css(".task-detail-card")).await?;
+    assert!(detail.text().await?.contains("Terminée"));
+
+    app.driver
+        .find(By::Css(".task-detail-back"))
+        .await?
+        .click()
+        .await?;
+    let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
+    assert!(
+        checkbox.is_selected().await?,
+        "the change survives the navigation"
+    );
+
+    checkbox.click().await?;
+    let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
+    assert!(
+        !checkbox.is_selected().await?,
+        "unchecking sets the task back to todo"
+    );
+
+    app.shutdown().await
+}
