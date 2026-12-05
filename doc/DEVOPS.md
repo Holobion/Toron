@@ -83,7 +83,7 @@ No repository secret is needed. Pull requests never log in and never push.
 | Image | Dockerfile | Content |
 | --- | --- | --- |
 | `ghcr.io/holobion/toron-frontend` | [`toron_frontend/Dockerfile`](../toron_frontend/Dockerfile) | Release WASM bundle served by Nginx (`nginx:alpine`), port `80` |
-| `ghcr.io/holobion/toron-backend` | [`toron_backend/Dockerfile`](../toron_backend/Dockerfile) | Release binary on `debian:bookworm-slim`, non-root user, port `3000`; still a placeholder that prints a message and exits |
+| `ghcr.io/holobion/toron-backend` | [`toron_backend/Dockerfile`](../toron_backend/Dockerfile) | Release binary on `debian:bookworm-slim`, non-root user, port `3000`, `HEALTHCHECK` through `toron_backend healthcheck` |
 
 ### Tags
 
@@ -107,7 +107,7 @@ docker pull ghcr.io/holobion/toron-frontend:latest
 - New packages are private by default. Change their visibility in the package
   settings on GitHub if they should be public; pulling a private package needs
   `docker login ghcr.io` with a token that has `read:packages`.
-- The frontend image's Nginx proxies `/api/` to `backend:3000` and
+- The frontend image's Nginx proxies `/api/` to `backend:3000` (prefix kept) and
   `/powersync/` to `powersync:8080`. Nginx resolves those hosts at startup, so
   the image only starts inside the Compose network (or with matching
   `--add-host` entries).

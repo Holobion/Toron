@@ -6,12 +6,15 @@ The backend lives in `toron_backend/`. It is a Rust crate built on
 
 ## Current state
 
-The backend is a **placeholder**: `src/main.rs` only prints a message and
-exits. There is no HTTP server, no database access and no authentication yet.
-The crate already declares the dependencies the first stories will use:
-`axum`, `sqlx`, `tokio`, `serde`, `serde_json` and `dotenvy`.
+Phase 2 (backend foundation) is in progress:
 
-Work on the backend starts in Phase 2 of the [roadmap](ROADMAP.md).
+- **Configuration** is parsed from the environment into a typed `Config` at
+  startup; an invalid or missing value stops the process with a readable
+  message (story 2.1).
+- **`GET /api/health`** answers with the status and the crate version; every
+  request is logged through `tracing` (story 2.1).
+
+There is no authentication yet (Phase 3).
 
 ## Role in the architecture
 
@@ -39,7 +42,10 @@ The backend mirrors the frontend layering so both sides stay easy to compare
 ```text
 toron_backend/src/
 ├── main.rs          Startup: load config, run migrations, start the server
-├── config.rs        Typed `Config` parsed from the environment (fails fast)
+├── lib.rs           Library root, so integration tests reach every module
+├── config/          Typed `Config` parsed from the environment (fails fast)
+├── telemetry.rs     `tracing` subscriber setup
+├── healthcheck.rs   `toron_backend healthcheck`, used by the container health check
 ├── domain/          Validated types and enums (`TaskId`, `TaskTitle`, `TaskStatus`, …)
 ├── services/        Use cases, independent of HTTP and SQL
 ├── repositories/    SQLx implementations of the persistence traits
@@ -60,30 +66,59 @@ Rules that apply to every story:
 
 | Method and path | Purpose | Story |
 | --- | --- | --- |
-| `GET /api/health` | Status and version | 2.1 |
+| `GET /api/health` | Status and version: `{"status": "ok", "version": "0.1.0"}` | 2.1 (done) |
 | `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change | 2.5 |
 | `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change | 2.5 |
 | `POST /api/auth/register` | Create an account (Argon2 password hashing) | 3.2 |
 | `POST /api/auth/login` | Sign in and receive an access token | 3.2 |
 | `GET /.well-known/jwks.json` | Public signing keys for PowerSync | 3.1 |
 
-In production, Nginx serves the frontend and proxies `/api/` to the backend
-(see `toron_frontend/nginx.conf`).
+### The `/api` prefix
+
+Every API route is served **under `/api` by the backend itself**, and Nginx
+forwards `/api/…` unchanged (`proxy_pass http://backend:3000;`, without a
+trailing URI, in `toron_frontend/nginx.conf`). The same URL therefore works
+through Nginx (`http://localhost:8000/api/health`) and directly against the
+backend (`http://localhost:3000/api/health`), and the backend stays free to
+serve non-API paths such as `/.well-known/jwks.json` (Phase 3), which PowerSync
+reads directly from `backend:3000`.
+
+The previous `proxy_pass http://backend:3000/;` stripped the prefix, so a
+request to `/api/health` reached the backend as `/health`.
 
 ## Configuration
 
-The backend reads its configuration from environment variables, set by Docker
-Compose from `.env` (see `.env.example`):
+The backend reads its configuration from environment variables when it starts
+(`Config::from_env` in `src/config/`). A `.env` file in the working directory is
+loaded first when present. Docker Compose sets the variables from the root
+`.env` (see `.env.example`).
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `DATABASE_URL` | built from `POSTGRES_*` | PostgreSQL connection string |
-| `PORT` | `3000` (`BACKEND_PORT`) | HTTP port the server listens on |
-| `RUST_LOG` | `info` (`debug` in development) | Log level |
+| Variable | Required | Default | Rule |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | yes | (Compose builds it from `POSTGRES_*`) | `postgres://` or `postgresql://` URL with a host; never printed in logs |
+| `PORT` | no | `3000` | Number from 1 to 65535 |
+| `RUST_LOG` | no | `info` (`debug` in the development Compose file) | A valid `tracing` filter, such as `info` or `toron_backend=debug,tower_http=info` |
 
-`BACKEND_PORT` changes the published host port, but the container still
-exposes `3000`; keep `PORT` at `3000` inside the container until the
-configuration is reworked in story 2.1.
+Blank values count as unset. Any invalid value stops the process before it
+listens, with a message such as `invalid configuration: PORT must be a number
+between 1 and 65535, got "eighty"`.
+
+Inside Compose the container always listens on `3000`; `BACKEND_PORT` only
+changes the published host port.
+
+### Logs
+
+Logs are structured `tracing` events (level, target and key-value fields), for
+example `INFO toron_backend: listening port=3000 version="0.1.0"`. Each HTTP
+request gets a span with its method and URI (`tower_http::trace`); set
+`RUST_LOG=toron_backend=debug,tower_http=debug` to see request timings.
+
+### Container health check
+
+The image has no HTTP client. `toron_backend healthcheck` calls
+`GET /api/health` on `127.0.0.1:$PORT` and exits with `0` only on a `200`
+answer; the Dockerfile `HEALTHCHECK` and the Compose `healthcheck` use it. The
+development image (`cargo watch`) checks with `curl` instead.
 
 ## Run the backend
 
@@ -92,7 +127,13 @@ configuration is reworked in story 2.1.
 Requirements: Rust and Cargo (edition 2024).
 
 ```bash
-cd toron_backend && cargo run
+cd toron_backend && DATABASE_URL=postgres://postgres:postgres@localhost:5432/toron cargo run
+```
+
+Then check it answers:
+
+```bash
+curl http://localhost:3000/api/health
 ```
 
 Once the database is used (Phase 2), a local PostgreSQL is needed; the easiest
@@ -108,8 +149,7 @@ docker compose up -d postgres
 user on `debian:bookworm-slim`. `toron_backend/Dockerfile.dev` runs
 `cargo watch -x run` for automatic recompilation. The production image is
 published to `ghcr.io/holobion/toron-backend` (see the
-[DevOps guide](DEVOPS.md#container-images)); until the API exists it only prints a
-message and exits.
+[DevOps guide](DEVOPS.md#container-images)).
 
 In the development Compose file, `toron_backend/src` is synced into the
 container, and changes to `Cargo.toml`, `Cargo.lock` or `Dockerfile.dev`
@@ -144,12 +184,5 @@ schema (story 2.3).
 
 ## Open points
 
-- The data model document referenced by story 2.3 (`doc/DATA_MODEL.md`) does
-  not exist yet; the domain model section of the [roadmap](ROADMAP.md) is the
-  reference until then.
 - The auth model (own accounts or an external provider) is still an open
   decision in the roadmap.
-- `nginx.conf` uses `proxy_pass http://backend:3000/;` with a trailing slash,
-  which strips the `/api/` prefix: a request to `/api/health` reaches the
-  backend as `/health`. Either the routes drop the `/api` prefix or the proxy
-  keeps it; decide in story 2.1.

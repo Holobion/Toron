@@ -165,6 +165,8 @@ ready for synchronization. The frontend is not connected yet.
 **Done when:** `docker compose up` starts all services healthy, the backend
 answers a health check, and migrations create the core tables.
 
+**Progress:** 2.1 done.
+
 | # | Story | How |
 | --- | --- | --- |
 | 2.1 | Typed configuration and health endpoint | Parse environment variables into a `Config` struct at startup (fail fast on invalid values); `GET /api/health` returns status and version; structured logging with `tracing`. Unit test for config parsing, integration test for the endpoint. |

@@ -12,14 +12,14 @@ a calm overview of what is coming.
 
 ## Status
 
-Toron is an **early prototype**. Work is on Phase 0 of the roadmap (stabilize
-the foundation), on the way to v0.1, a local MVP.
+Toron is an **early prototype**. Phase 1 of the roadmap (a local MVP in the
+browser) is done; work is on Phase 2 (backend foundation).
 
 | Area | What exists today |
 | --- | --- |
 | Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are saved in the browser's `localStorage` (validated again when read) and survive a reload; the first launch has one sample task. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
 | Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `Contribution` (activity entry); `TaskService` and `ContributionService` (with an injected `IdGenerator` and `Clock`) can list, create, edit, change the status of and delete tasks, and add activity entries (unit tested, used by the UI through a shared store). Rules: [data model](doc/DATA_MODEL.md). |
-| Backend | Rust crate with Axum, SQLx and Tokio dependencies; `main.rs` is still a placeholder, there is no API yet. |
+| Backend | Axum server with a typed configuration read from the environment (fails fast), `GET /api/health` and structured `tracing` logs. See [doc/BACKEND.md](doc/BACKEND.md). |
 | Database and sync | PostgreSQL and PowerSync services are declared in Docker Compose, but their configuration (`powersync/`, `init-db/`) does not exist yet. |
 | Tooling | GitHub Actions: one workflow per crate (fmt, clippy, tests, WASM build, end-to-end tests with thirtyfour), then the Docker image published to GHCR once checks pass. See [doc/DEVOPS.md](doc/DEVOPS.md). |
 
@@ -90,7 +90,7 @@ In development mode:
 | Service | Technology | Port | Role |
 | --- | --- | --- | --- |
 | `frontend` | Dioxus (Rust, WASM), Nginx in production | `8000` (production), `8081` (development, `FRONTEND_DEV_PORT`) | Web UI |
-| `backend` | Axum (Rust) | `3000` | Planned: write API, authentication, JWKS |
+| `backend` | Axum (Rust) | `3000` | Health check (`/api/health`); planned: write API, authentication, JWKS |
 | `powersync` | PowerSync service `1.29.1` (pinned) | `8080` | Planned: sync stream to clients |
 | `postgres` | PostgreSQL 16 with `wal_level=logical` | `5432` | Source database |
 
@@ -143,7 +143,7 @@ cd e2e && cargo test
 ├── doc/              About, roadmap and technical documentation
 ├── e2e/              End-to-end tests (Rust, thirtyfour)
 ├── toron_frontend/   Dioxus app: models, services, repositories, components, views
-├── toron_backend/    Axum backend (placeholder)
+├── toron_backend/    Axum backend
 ├── docker-compose.yml
 ├── docker-compose.dev.yml
 └── .env.example

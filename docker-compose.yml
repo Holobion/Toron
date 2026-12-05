@@ -59,10 +59,17 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-toron}
-      PORT: ${BACKEND_PORT:-3000}
+      # Port inside the container; BACKEND_PORT only changes the published host port
+      PORT: 3000
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       - "${BACKEND_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "toron_backend", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   # ============================================================================
   # Toron Frontend (Rust / Dioxus Web UI & Nginx Reverse Proxy)

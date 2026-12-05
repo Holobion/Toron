@@ -31,6 +31,10 @@ services:
       dockerfile: Dockerfile.dev
     environment:
       RUST_LOG: ${RUST_LOG:-debug}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/health"]
+      # cargo watch compiles before the server starts
+      start_period: 5m
     develop:
       watch:
         - action: sync
