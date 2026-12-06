@@ -322,7 +322,9 @@ views ─ TaskStore (state/) ─ services ─ repository traits ─ PowerSync re
   bundled with esbuild into `assets/powersync/`) exposing a `ToronDatabase` with
   string-only methods, called from Rust through `wasm-bindgen`. `npm run build`
   produces `bridge.js` and the SDK worker. The Docker images and the CI jobs
-  build it before `dx build`.
+  build it before `dx build`. Tabs share one SQLite worker when the browser lets
+  it start; if that fails (some embedded browsers refuse a shared worker's network
+  requests), `openDatabase` retries with one dedicated worker per tab.
 - `sync/` is the typed side. `LocalDatabase` is the port to the database
   (`execute_batch`, `query_json`); `sync/web/` (WASM only) implements it with the
   bridge, and tests implement it with an in-memory SQLite (`rusqlite`) that has the

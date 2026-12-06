@@ -112,6 +112,9 @@ docker pull ghcr.io/holobion/toron-frontend:latest
   `/powersync/` to `powersync:8080`. Nginx resolves those hosts at startup, so
   the image only starts inside the Compose network (or with matching
   `--add-host` entries).
+- Hashed assets are cached for a year, but `/assets/powersync/` (the bridge and
+  its worker) keeps its file names between releases, so Nginx tells browsers to
+  revalidate it (`Cache-Control: no-cache`).
 
 ### Building locally
 

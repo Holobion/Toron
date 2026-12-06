@@ -212,19 +212,42 @@ export class ToronDatabase {
 }
 
 /**
- * Opens (creating it if needed) a local PowerSync database.
+ * Opens and initializes a PowerSync database.
+ * @param {string} fileName the SQLite file name
+ * @param {string} schemaJson the schema, see {@link buildSchema}
+ * @param {string} workerUrl URL of the PowerSync worker script
+ * @param {boolean} shareAcrossTabs whether one shared worker serves every tab (false: one dedicated worker per tab)
+ * @returns {Promise<PowerSyncDatabase>} the initialized database
+ */
+async function initDatabase(fileName, schemaJson, workerUrl, shareAcrossTabs) {
+  const database = new PowerSyncDatabase({
+    schema: buildSchema(schemaJson),
+    database: { dbFilename: fileName, worker: workerUrl, enableMultiTabs: shareAcrossTabs },
+    sync: { worker: workerUrl },
+    flags: { enableMultiTabs: shareAcrossTabs },
+  });
+  try {
+    await database.init();
+  } catch (error) {
+    await database.close({ disconnect: false }).catch(() => {});
+    throw error;
+  }
+  return database;
+}
+
+/**
+ * Opens (creating it if needed) a local PowerSync database. Tabs share one worker when the browser
+ * lets that worker start; otherwise (some embedded browsers refuse its network requests) each tab
+ * runs its own, so the app still works.
  * @param {string} fileName the SQLite file name, one per user
  * @param {string} schemaJson the schema, see {@link buildSchema}
  * @param {string} workerUrl URL of the PowerSync worker script served with this module
  * @returns {Promise<ToronDatabase>} the opened database
  */
 export async function openDatabase(fileName, schemaJson, workerUrl) {
-  const database = new PowerSyncDatabase({
-    schema: buildSchema(schemaJson),
-    database: { dbFilename: fileName, worker: workerUrl },
-    sync: { worker: workerUrl },
-    flags: { enableMultiTabs: false },
-  });
-  await database.init();
-  return new ToronDatabase(database);
+  try {
+    return new ToronDatabase(await initDatabase(fileName, schemaJson, workerUrl, true));
+  } catch {
+    return new ToronDatabase(await initDatabase(fileName, schemaJson, workerUrl, false));
+  }
 }
