@@ -5,10 +5,11 @@ use crate::{
         TaskStatus, TaskTitle, UserId,
     },
     repositories::{
-        contributions_from_json, tasks_from_json, LoadedRows, PowerSyncContributionRepository,
-        PowerSyncTaskRepository, TaskRepositoryError,
+        contributions_from_json, tasks_from_json, ContributionRepository, LoadedRows,
+        PowerSyncContributionRepository, PowerSyncTaskRepository, TaskRepository,
+        TaskRepositoryError,
     },
-    services::{ContributionService, SystemClock, TaskService, UuidGenerator},
+    services::{ContributionService, LegacyData, SystemClock, TaskService, UuidGenerator},
     storage::StorageError,
     sync::{
         write_queue, ConnectionStatus, DatabaseError, QueueStatus, Snapshot, SyncState, WriteQueue,
@@ -37,6 +38,7 @@ type AppContributionService =
 /// the snapshots right away and to the local database in order, from where PowerSync uploads them.
 #[derive(Clone, Copy)]
 pub struct TaskStore {
+    user: Signal<UserId>,
     tasks: Signal<AppTaskService>,
     contributions: Signal<AppContributionService>,
     task_rows: Signal<Snapshot<Task>>,
@@ -90,6 +92,7 @@ impl TaskStore {
             SystemClock,
         );
         let store = Self {
+            user: Signal::new(user.clone()),
             tasks: Signal::new(tasks),
             contributions: Signal::new(contributions),
             task_rows: Signal::new(task_rows.clone()),
@@ -283,6 +286,47 @@ impl TaskStore {
     pub fn add_contribution(&self, id: &TaskId, content: ContributionContent) {
         let mut contributions = self.contributions;
         let outcome = contributions.write().add(id, content);
+        self.record(outcome);
+    }
+
+    /// Adds the tasks and activity entries of `data`, saved by earlier versions, to the user's
+    /// database; records that are already there are skipped. They keep their ids and dates.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn import_legacy(&self, data: &LegacyData) {
+        let owner = self.user.read().clone();
+        let writes = self.writes.read().clone();
+        let mut tasks = PowerSyncTaskRepository::new(
+            owner.clone(),
+            self.task_rows.read().clone(),
+            writes.clone(),
+        );
+        let mut contributions = PowerSyncContributionRepository::new(
+            owner,
+            self.contribution_rows.read().clone(),
+            writes,
+        );
+        let outcome = (|| -> Result<(), StoreError> {
+            for task in &data.tasks {
+                if !self
+                    .task_rows
+                    .read()
+                    .contains(|stored| stored.id == task.id)
+                {
+                    tasks.insert(task.clone())?;
+                }
+            }
+            for contribution in &data.contributions {
+                if !self
+                    .contribution_rows
+                    .read()
+                    .contains(|stored| stored.id == contribution.id)
+                {
+                    contributions.insert(contribution.clone())?;
+                }
+            }
+            Ok(())
+        })();
         self.record(outcome);
     }
 

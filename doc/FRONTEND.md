@@ -337,7 +337,7 @@ views ─ TaskStore (state/) ─ services ─ repository traits ─ PowerSync re
 - The in-memory `MockTaskRepository`, `MockContributionRepository` and
   `SequentialIdGenerator` remain for unit tests, and the `Stored*` repositories
   over `localStorage` (`storage/`, `ScopedStorage`) are kept only to import data
-  saved by Phase 1 and 3 (story 4.6).
+  saved by earlier versions (see below).
 
 #### Uploading local changes
 
@@ -357,6 +357,23 @@ the user's access token (`HttpWriteApi`). A soft-deleted row is sent as `DELETE`
   succeed: the row is recorded in `upload_failures` (kind and attempts), the
   transaction is completed so the queue moves on, and the row shows "échec de
   synchronisation". A `DELETE` of a row the backend does not know is a success.
+
+#### Importing data saved by earlier versions
+
+Earlier versions kept tasks and entries in `localStorage`: before accounts under
+`toron.tasks.v1` / `toron.contributions.v1`, then per user under
+`toron.user.<user id>.toron.tasks.v1` and so on. On the home page,
+`LegacyImportOffer` asks once per user whether to import what `find_legacy_data`
+(`services/legacy_import.rs`) found: the user's own scoped data plus the unscoped
+data, deleted records left out, every record validated again by the `Stored*`
+repositories (unreadable data finds nothing to offer). "Importer" inserts the
+records into the PowerSync database with their ids and dates
+(`TaskStore::import_legacy`), so they upload like any local change; "Ignorer"
+imports nothing. Either answer is remembered under `toron.user.<id>.toron.import.v1`,
+so the offer is not repeated. The first user who imports the unscoped data also
+marks it taken (`toron.import.claimed.v1`), so another account on the same browser is
+not offered it. The old keys are never deleted. Covered by the unit tests of
+`legacy_import.rs` and `e2e/tests/legacy_import.rs`.
 
 #### Live updates and sync status
 

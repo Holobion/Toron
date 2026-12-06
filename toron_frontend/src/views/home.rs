@@ -1,7 +1,7 @@
 use crate::{
     components::{
         labels::{empty_list_label, store_error_label},
-        QuickCapture, TaskFilterBar, TaskList,
+        LegacyImportOffer, QuickCapture, TaskFilterBar, TaskList,
     },
     models::Task,
     state::use_task_store,
@@ -22,6 +22,7 @@ pub fn Home() -> Element {
             if let Some(error) = store.last_error() {
                 p { role: "alert", class: "error", "{store_error_label(&error)}" }
             }
+            LegacyImportOffer {}
             h2 { "Mes tâches" }
             TaskFilterBar { selected: filter, on_select: move |next| store.set_filter(next) }
             TaskList {

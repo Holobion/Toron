@@ -26,6 +26,9 @@ pub use activity_log::ActivityLog;
 mod task_filter_bar;
 pub use task_filter_bar::TaskFilterBar;
 
+mod legacy_import_offer;
+pub use legacy_import_offer::LegacyImportOffer;
+
 mod quick_capture;
 pub use quick_capture::QuickCapture;
 

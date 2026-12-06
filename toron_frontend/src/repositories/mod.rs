@@ -1,8 +1,4 @@
 //! Persistence ports and repository implementations.
-#![allow(
-    unused_imports,
-    reason = "the browser storage repositories serve the import of old local data (story 4.6)"
-)]
 #![cfg_attr(
     not(target_arch = "wasm32"),
     allow(

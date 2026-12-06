@@ -1,10 +1,6 @@
 use super::{KeyValueStorage, StorageError};
 use crate::models::UserId;
 
-#[allow(
-    dead_code,
-    reason = "used by the import of the browser storage data (story 4.6)"
-)]
 /// A [`KeyValueStorage`] that keeps one user's values apart from everyone else's,
 /// by storing each key under `toron.user.<user id>.` in the wrapped storage.
 #[derive(Clone, Debug)]
@@ -15,10 +11,6 @@ pub struct ScopedStorage<S> {
 
 impl<S: KeyValueStorage> ScopedStorage<S> {
     /// Wraps `inner` so every key is scoped to `user`.
-    #[allow(
-        dead_code,
-        reason = "used by the import of the browser storage data (story 4.6)"
-    )]
     pub fn new(inner: S, user: &UserId) -> Self {
         Self {
             inner,

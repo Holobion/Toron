@@ -8,27 +8,15 @@ use crate::{
     storage::{KeyValueStorage, StorageError},
 };
 
-#[allow(
-    dead_code,
-    reason = "used by the import of the browser storage data (story 4.6)"
-)]
 const CONTRIBUTIONS_KEY: &str = "toron.contributions.v1";
 
 /// A contribution repository that keeps every entry in a [`KeyValueStorage`] as JSON,
 /// validating each record again when it is read.
 #[derive(Clone, Debug)]
-#[allow(
-    dead_code,
-    reason = "used by the import of the browser storage data (story 4.6)"
-)]
 pub struct StoredContributionRepository<S> {
     storage: S,
 }
 
-#[allow(
-    dead_code,
-    reason = "used by the import of the browser storage data (story 4.6)"
-)]
 impl<S: KeyValueStorage> StoredContributionRepository<S> {
     pub fn new(storage: S) -> Self {
         Self { storage }
