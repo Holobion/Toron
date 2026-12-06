@@ -3,6 +3,7 @@ use std::{process::ExitCode, sync::Arc};
 use thiserror::Error;
 use tokio::{net::TcpListener, signal};
 use toron_backend::{
+    auth::{self, KeyError, TokenKey},
     config::{Config, Port},
     healthcheck,
     repositories::{RepositoryError, postgres},
@@ -12,12 +13,15 @@ use toron_backend::{
 };
 
 const HEALTHCHECK_COMMAND: &str = "healthcheck";
+const GENERATE_KEY_COMMAND: &str = "generate-key";
 
 #[tokio::main]
 async fn main() -> ExitCode {
     dotenvy::dotenv().ok();
-    if std::env::args().nth(1).as_deref() == Some(HEALTHCHECK_COMMAND) {
-        return run_healthcheck().await;
+    match std::env::args().nth(1).as_deref() {
+        Some(HEALTHCHECK_COMMAND) => return run_healthcheck().await,
+        Some(GENERATE_KEY_COMMAND) => return print_new_key(),
+        _ => {}
     }
 
     let config = match Config::from_env() {
@@ -41,6 +45,8 @@ async fn main() -> ExitCode {
 /// Reason the server could not start or stopped with an error.
 #[derive(Debug, Error)]
 enum StartupError {
+    #[error("cannot load the token signing key: {0}")]
+    SigningKey(#[from] KeyError),
     #[error("cannot connect to the database: {0}")]
     Database(#[from] RepositoryError),
     #[error("cannot apply migrations: {0}")]
@@ -50,11 +56,13 @@ enum StartupError {
 }
 
 async fn serve(config: &Config) -> Result<(), StartupError> {
+    let token_key = Arc::new(TokenKey::load(&config.signing_key)?);
+    tracing::info!(kid = token_key.key_id(), "token signing key loaded");
     let pool = postgres::connect(&config.database_url).await?;
     postgres::migrate(&pool).await?;
     tracing::info!("database migrations applied");
 
-    let state = AppState::postgres(pool, Arc::new(SystemClock));
+    let state = AppState::postgres(pool, Arc::new(SystemClock), token_key);
     let listener = TcpListener::bind(("0.0.0.0", config.port.get())).await?;
     tracing::info!(
         port = config.port.get(),
@@ -103,6 +111,20 @@ async fn run_healthcheck() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("unhealthy: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Prints a new Ed25519 private key in PKCS#8 PEM format, for `JWT_PRIVATE_KEY_FILE`.
+fn print_new_key() -> ExitCode {
+    match auth::generate_private_key_pem() {
+        Ok(pem) => {
+            print!("{}", pem.as_str());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
             ExitCode::FAILURE
         }
     }

@@ -12,12 +12,14 @@ Start from what you need:
 | Work on the Axum backend (state, role, endpoints, configuration) | [Backend](BACKEND.md) |
 | Run the whole stack with Docker | [Project README · Getting started](../README.md#getting-started) |
 | Understand CI, container images, Compose, pinned versions and releases | [DevOps](DEVOPS.md) |
+| Know why an architecture choice was made | [Architecture decision records](adr/) ([0001: authentication](adr/0001-authentication.md)) |
 
 ## Conventions
 
 - Documentation is written in English, in `doc/`.
 - Each document has one purpose: product (`ABOUT.md`), plan (`ROADMAP.md`),
   current state and setup (`README.md`), technical guides (`FRONTEND.md`,
-  `BACKEND.md`, `DEVOPS.md`) and the shared data model (`DATA_MODEL.md`).
+  `BACKEND.md`, `DEVOPS.md`), the shared data model (`DATA_MODEL.md`) and
+  architecture decision records (`adr/NNNN-title.md`).
 - When a story changes behavior, setup or a decision, the matching document is
   updated in the same change.

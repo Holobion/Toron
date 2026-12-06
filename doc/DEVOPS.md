@@ -39,7 +39,7 @@ the pipeline stops at the registry.
 | Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
 | WASM build | `toron_frontend/` | `dx build --platform web` |
 | End-to-end tests | `e2e/` | fmt, clippy, then `cargo test --locked` (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
-| Compose stack | repository root | `docker compose up --build --wait postgres backend`, then check `/api/health`, the replication role and the `powersync` publication |
+| Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait postgres backend`, then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication |
 | Docker image | repository root | Build the crate's `Dockerfile`, push to GHCR (see [Container images](#container-images)) |
 
 The `Docker image` job declares `needs:` on every other job of its workflow, so
@@ -134,11 +134,21 @@ never packaged.
 | [`docker-compose.dev.yml`](../docker-compose.dev.yml) | Override for development: dev Dockerfiles, `docker compose watch` sync and rebuild rules |
 
 `postgres` and `backend` start healthy (the backend applies its migrations at
-startup):
+startup). The backend needs the token signing key as a Compose secret,
+`secrets/jwt_private_key.pem` by default (`JWT_PRIVATE_KEY_PATH`); generate
+it once, it is never committed (see [BACKEND.md](BACKEND.md#signing-key)):
+
+```bash
+mkdir -p secrets && openssl genpkey -algorithm ed25519 -out secrets/jwt_private_key.pem
+```
 
 ```bash
 docker compose up -d --build --wait postgres backend
 ```
+
+The CI "Compose stack" job generates a throwaway key the same way, makes it
+readable by the container user (`chmod 644`, since the runner is not uid
+`1000`), and also checks that `/.well-known/jwks.json` answers.
 
 The full stack does not start yet: PowerSync needs `powersync/powersync.yaml`
 and `powersync/sync_rules.yaml`, planned for Phase 4 of the

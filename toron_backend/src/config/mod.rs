@@ -4,11 +4,13 @@ mod database_url;
 mod error;
 mod log_filter;
 mod port;
+mod signing_key_source;
 
 pub use database_url::DatabaseUrl;
 pub use error::ConfigError;
 pub use log_filter::LogFilter;
 pub use port::Port;
+pub use signing_key_source::SigningKeySource;
 
 /// Settings the backend needs to start, parsed and validated from the environment.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -16,6 +18,7 @@ pub struct Config {
     pub database_url: DatabaseUrl,
     pub port: Port,
     pub log_filter: LogFilter,
+    pub signing_key: SigningKeySource,
 }
 
 impl Config {
@@ -38,11 +41,14 @@ impl Config {
         })?;
         let port = read("PORT").map_or(Ok(Port::DEFAULT), |raw| Port::parse(&raw))?;
         let log_filter = LogFilter::parse(&read("RUST_LOG").unwrap_or(LogFilter::DEFAULT.into()))?;
+        let signing_key =
+            SigningKeySource::from_values(read("JWT_PRIVATE_KEY_FILE"), read("JWT_PRIVATE_KEY"))?;
 
         Ok(Self {
             database_url: DatabaseUrl::parse(&database_url)?,
             port,
             log_filter,
+            signing_key,
         })
     }
 }
@@ -54,8 +60,23 @@ mod tests {
     use super::*;
 
     const URL: &str = "postgres://postgres:postgres@localhost:5432/toron";
+    const KEY_FILE: &str = "/run/secrets/jwt_private_key";
 
     fn parse(variables: &[(&str, &str)]) -> Result<Config, ConfigError> {
+        let variables: HashMap<String, String> = variables
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        let with_key_file = |name: &str| match name {
+            "JWT_PRIVATE_KEY_FILE" if !variables.contains_key("JWT_PRIVATE_KEY") => {
+                Some(KEY_FILE.to_owned())
+            }
+            _ => variables.get(name).cloned(),
+        };
+        Config::from_lookup(with_key_file)
+    }
+
+    fn parse_exactly(variables: &[(&str, &str)]) -> Result<Config, ConfigError> {
         let variables: HashMap<String, String> = variables
             .iter()
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
@@ -69,6 +90,26 @@ mod tests {
         assert_eq!(config.database_url.expose(), URL);
         assert_eq!(config.port, Port::DEFAULT);
         assert_eq!(config.log_filter.as_str(), "info");
+        assert_eq!(config.signing_key, SigningKeySource::File(KEY_FILE.into()));
+    }
+
+    #[test]
+    fn requires_one_signing_key_source() {
+        assert_eq!(
+            parse_exactly(&[("DATABASE_URL", URL)]),
+            Err(ConfigError::MissingSigningKey)
+        );
+        assert_eq!(
+            parse_exactly(&[
+                ("DATABASE_URL", URL),
+                ("JWT_PRIVATE_KEY_FILE", KEY_FILE),
+                ("JWT_PRIVATE_KEY", "pem"),
+            ]),
+            Err(ConfigError::AmbiguousSigningKey)
+        );
+        let config = parse_exactly(&[("DATABASE_URL", URL), ("JWT_PRIVATE_KEY", "pem")])
+            .expect("valid config");
+        assert_eq!(config.signing_key, SigningKeySource::Inline("pem".into()));
     }
 
     #[test]

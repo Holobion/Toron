@@ -27,9 +27,17 @@ Phase 2 (backend foundation) is done:
   contributions, the endpoints PowerSync clients will upload local changes to
   (Phase 4). Every request body is validated into domain types.
 
-There is no authentication yet (Phase 3): the write API trusts the `owner_id`
-in the request body, so it must not be exposed beyond a trusted network until
-Phase 3 replaces it with the authenticated user.
+Phase 3 (authentication and user isolation) is in progress. Toron uses its
+own accounts (email and password, Argon2), see
+[ADR 0001](adr/0001-authentication.md):
+
+- **Signing key and JWKS** (story 3.1): the Ed25519 key that signs access
+  tokens is loaded at startup (the backend refuses to start without it), and
+  its public part is published at `GET /.well-known/jwks.json` for PowerSync.
+  See [Signing key](#signing-key).
+
+Until story 3.3, the write API still trusts the `owner_id` in the request
+body, so it must not be exposed beyond a trusted network.
 
 ## Role in the architecture
 
@@ -55,9 +63,10 @@ The backend mirrors the frontend layering so both sides stay easy to compare:
 
 ```text
 toron_backend/src/
-├── main.rs          Startup: load config, run migrations, start the server
+├── main.rs          Startup: load config and signing key, run migrations, start the server
 ├── lib.rs           Library root, so integration tests reach every module
 ├── config/          Typed `Config` parsed from the environment (fails fast)
+├── auth/            Token signing key (`TokenKey`) and its public JWKS
 ├── domain/          Validated types and enums (`TaskId`, `TaskTitle`, `TaskStatus`, `Timestamp`, …)
 ├── services/        Write use cases, independent of HTTP and SQL; injected `Clock`
 ├── repositories/    Persistence traits, in-memory store (`memory`), SQLx implementations
@@ -126,7 +135,7 @@ Rules that apply to every story:
 | `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change | 2.5 (done) |
 | `POST /api/auth/register` | Create an account (Argon2 password hashing) | 3.2 |
 | `POST /api/auth/login` | Sign in and receive an access token | 3.2 |
-| `GET /.well-known/jwks.json` | Public signing keys for PowerSync | 3.1 |
+| `GET /.well-known/jwks.json` | Public signing keys for PowerSync (see [Signing key](#signing-key)) | 3.1 (done) |
 
 ## Write API
 
@@ -259,6 +268,8 @@ loaded first when present. Docker Compose sets the variables from the root
 | `DATABASE_URL` | yes | (Compose builds it from `POSTGRES_*`) | `postgres://` or `postgresql://` URL with a host; never printed in logs |
 | `PORT` | no | `3000` | Number from 1 to 65535 |
 | `RUST_LOG` | no | `info` (`debug` in the development Compose file) | A valid `tracing` filter, such as `info` or `toron_backend=debug,tower_http=info` |
+| `JWT_PRIVATE_KEY_FILE` | one of the two | (Compose: `/run/secrets/jwt_private_key`) | Path to the Ed25519 private key, PKCS#8 PEM |
+| `JWT_PRIVATE_KEY` | one of the two | | The same PEM text, for platforms that inject secrets as variables; never printed |
 
 Blank values count as unset. Any invalid value stops the process before it
 listens, with a message such as `invalid configuration: PORT must be a number
@@ -266,6 +277,55 @@ between 1 and 65535, got "eighty"`.
 
 Inside Compose the container always listens on `3000`; `BACKEND_PORT` only
 changes the published host port.
+
+### Signing key
+
+Access tokens are JWTs signed with an **Ed25519** key (`alg: EdDSA`). The
+backend loads the private key at startup from `JWT_PRIVATE_KEY_FILE` (a path)
+or `JWT_PRIVATE_KEY` (the PEM text); exactly one must be set, and a missing,
+unreadable or invalid key stops the process before it listens
+(`invalid configuration: set JWT_PRIVATE_KEY_FILE …` or `cannot load the token
+signing key: …`). The key never appears in logs: only its key id (`kid`) is
+logged.
+
+`GET /.well-known/jwks.json` publishes the public key (`Cache-Control:
+public, max-age=300`):
+
+```json
+{ "keys": [{ "kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+             "kid": "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k", "alg": "EdDSA", "use": "sig" }] }
+```
+
+The `kid` is the [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638)
+thumbprint of the key: every token carries it in its header, and it only
+changes when the key changes. PowerSync reads this URL directly from
+`backend:3000` (`JWKS_URI` in `.env`); it is not under `/api`.
+
+**Never commit a private key.** `secrets/` and `*.pem` are ignored by Git.
+Generate one key per environment, with OpenSSL:
+
+```bash
+mkdir -p secrets && openssl genpkey -algorithm ed25519 -out secrets/jwt_private_key.pem
+```
+
+or with the backend itself (no OpenSSL needed):
+
+```bash
+cd toron_backend && cargo run -- generate-key > ../secrets/jwt_private_key.pem
+```
+
+Docker Compose mounts `secrets/jwt_private_key.pem` (or the file named by
+`JWT_PRIVATE_KEY_PATH` in `.env`) as the `jwt_private_key` secret at
+`/run/secrets/jwt_private_key`. The production image runs as uid `1000`: the
+file must be readable by that user (OpenSSL creates it with mode `600` for its
+owner, which is enough when you are uid `1000`; otherwise `chmod 644` it on a
+development machine, or give it to uid `1000`). In production, provide the key
+through your platform's secret store, never through the image.
+
+Changing the key invalidates every access token already issued (users get a
+new one through their refresh token); PowerSync picks up the new JWKS within
+its cache delay. Publishing an old and a new key side by side for a smooth
+rotation is not supported yet.
 
 ### Logs
 
@@ -357,8 +417,6 @@ container and always runs the ignored tests too.
 
 ## Open points
 
-- The auth model (own accounts or an external provider) is still an open
-  decision in the roadmap.
 - Until Phase 3, `owner_id` comes from the request body and unknown owners are
   created on the fly (`users` has no credentials yet). Phase 3 takes the owner
   from the access token instead and rejects foreign ids.

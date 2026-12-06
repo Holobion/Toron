@@ -11,4 +11,8 @@ pub enum ConfigError {
     InvalidPort { value: String },
     #[error("RUST_LOG is not a valid log filter ({value:?}): {reason}")]
     InvalidLogFilter { value: String, reason: String },
+    #[error("set JWT_PRIVATE_KEY_FILE (path to a PEM file) or JWT_PRIVATE_KEY (PEM text)")]
+    MissingSigningKey,
+    #[error("set only one of JWT_PRIVATE_KEY_FILE and JWT_PRIVATE_KEY")]
+    AmbiguousSigningKey,
 }

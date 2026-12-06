@@ -9,6 +9,7 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::PgPool;
 use toron_backend::{
+    auth::TokenKey,
     repositories::memory::MemoryStore,
     routes::{self, AppState},
     services::FixedClock,
@@ -17,15 +18,33 @@ use tower::ServiceExt;
 
 use super::fixtures::{NOW, at};
 
-/// Router on an in-memory store and a fixed clock.
-pub fn memory_app() -> Router {
-    let clock = Arc::new(FixedClock(at(NOW)));
-    routes::router(AppState::memory(Arc::new(MemoryStore::default()), clock))
+/// A new random token signing key.
+pub fn token_key() -> Arc<TokenKey> {
+    Arc::new(TokenKey::generate().expect("token key"))
 }
 
-/// Router on PostgreSQL and a fixed clock.
+/// Router on an in-memory store, a fixed clock and a new signing key.
+pub fn memory_app() -> Router {
+    memory_app_with_key(token_key())
+}
+
+/// Router on an in-memory store and a fixed clock, signing with `key`.
+pub fn memory_app_with_key(key: Arc<TokenKey>) -> Router {
+    let clock = Arc::new(FixedClock(at(NOW)));
+    routes::router(AppState::memory(
+        Arc::new(MemoryStore::default()),
+        clock,
+        key,
+    ))
+}
+
+/// Router on PostgreSQL, a fixed clock and a new signing key.
 pub fn postgres_app(pool: PgPool) -> Router {
-    routes::router(AppState::postgres(pool, Arc::new(FixedClock(at(NOW)))))
+    routes::router(AppState::postgres(
+        pool,
+        Arc::new(FixedClock(at(NOW))),
+        token_key(),
+    ))
 }
 
 /// Sends a request with an optional JSON body and returns the status and JSON body

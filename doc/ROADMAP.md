@@ -187,6 +187,9 @@ healthy; the `powersync` service still fails until its configuration exists
 calls and sync are rejected without a valid token; data of user A is never
 visible to user B (covered by tests).
 
+**Progress:** 3.1 done. Decision: own accounts
+([ADR 0001](adr/0001-authentication.md)).
+
 | # | Story | How |
 | --- | --- | --- |
 | 3.1 | Signing keys and JWKS | Generate or load an RS256/EdDSA key pair from configuration; expose `GET /.well-known/jwks.json` (consumed by PowerSync via `JWKS_URI`). |
@@ -383,8 +386,10 @@ These choices should be confirmed before the phase that needs them:
 2. **Local persistence before sync** (Phase 1) — decided: localStorage (simple
    and synchronous, so the repository traits stay unchanged). IndexedDB was the
    alternative; PowerSync replaces this storage in Phase 4.
-3. **Authentication model** (Phase 3): own accounts with email and password, or
-   an external identity provider.
+3. **Authentication model** (Phase 3) — decided: Toron's own accounts (email
+   and password hashed with Argon2), with Ed25519-signed access tokens and
+   rotating refresh tokens. An external identity provider was the alternative;
+   see [ADR 0001](adr/0001-authentication.md).
 4. **PowerSync client integration** (Phase 4): decided by spike 4.1, taking the
    desktop and mobile targets into account.
 5. **Tasks without a date** (Phase 5): the notes say both "a task must always

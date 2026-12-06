@@ -66,6 +66,10 @@ services:
       # Port inside the container; BACKEND_PORT only changes the published host port
       PORT: 3000
       RUST_LOG: ${RUST_LOG:-info}
+      # Ed25519 private key signing access tokens (see doc/BACKEND.md#signing-key)
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+    secrets:
+      - jwt_private_key
     ports:
       - "${BACKEND_PORT:-3000}:3000"
     healthcheck:
@@ -93,3 +97,8 @@ services:
 volumes:
   pg_data:
     name: toron_pg_data
+
+secrets:
+  # Never committed: generate it once (doc/BACKEND.md#signing-key)
+  jwt_private_key:
+    file: ${JWT_PRIVATE_KEY_PATH:-./secrets/jwt_private_key.pem}
