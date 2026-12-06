@@ -209,6 +209,9 @@ both are online, without losing changes.
 offline changes are uploaded when connectivity returns; the sync status shown
 to the user reflects reality.
 
+**Progress:** 4.1 done: PowerSync web SDK through a JavaScript bridge
+([ADR 0002](adr/0002-powersync-client.md)).
+
 | # | Story | How |
 | --- | --- | --- |
 | 4.1 | Spike: PowerSync client in Dioxus | Time-boxed investigation: the PowerSync Rust SDK (check WASM/browser support and fit for future desktop and mobile builds), or the PowerSync web SDK through `wasm-bindgen` interop as a fallback. Record the decision as an architecture decision record in `doc/`. |
@@ -390,8 +393,12 @@ These choices should be confirmed before the phase that needs them:
    and password hashed with Argon2), with Ed25519-signed access tokens and
    rotating refresh tokens. An external identity provider was the alternative;
    see [ADR 0001](adr/0001-authentication.md).
-4. **PowerSync client integration** (Phase 4): decided by spike 4.1, taking the
-   desktop and mobile targets into account.
+4. **PowerSync client integration** (Phase 4) — decided by spike 4.1: the
+   PowerSync web SDK through a thin JavaScript bridge called with
+   `wasm-bindgen`, behind a Rust `LocalDatabase` port. The Rust SDK does not
+   compile for the browser; it remains the plan for the desktop and mobile
+   builds, behind the same port. See
+   [ADR 0002](adr/0002-powersync-client.md).
 5. **Tasks without a date** (Phase 5): the notes say both "a task must always
    have a date" and "to do whenever possible (no date)". Proposed resolution:
    `Whenever` is allowed, but such tasks are brought back daily to be planned.

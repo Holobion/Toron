@@ -12,7 +12,7 @@ Start from what you need:
 | Work on the Axum backend (state, role, endpoints, configuration) | [Backend](BACKEND.md) |
 | Run the whole stack with Docker | [Project README · Getting started](../README.md#getting-started) |
 | Understand CI, container images, Compose, pinned versions and releases | [DevOps](DEVOPS.md) |
-| Know why an architecture choice was made | [Architecture decision records](adr/) ([0001: authentication](adr/0001-authentication.md)) |
+| Know why an architecture choice was made | [Architecture decision records](adr/) ([0001: authentication](adr/0001-authentication.md), [0002: PowerSync client](adr/0002-powersync-client.md)) |
 
 ## Conventions
 

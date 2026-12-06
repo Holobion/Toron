@@ -1,0 +1,15 @@
+{
+  "name": "toron-powersync-bridge",
+  "private": true,
+  "description": "Bundles the PowerSync web SDK for the Toron Dioxus app",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@powersync/web": "2.7.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
