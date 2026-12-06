@@ -14,6 +14,8 @@ services:
       # Replication role created by db/01-powersync-role.sh on the first start
       POWERSYNC_DB_USER: ${POWERSYNC_DB_USER:-powersync_role}
       POWERSYNC_DB_PASSWORD: ${POWERSYNC_DB_PASSWORD:-powersync}
+      # Bucket storage database created by db/02-powersync-storage.sh on the first start
+      POWERSYNC_STORAGE_DB: ${POWERSYNC_STORAGE_DB:-powersync_storage}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -36,18 +38,30 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # Client tokens are checked against the backend's JWKS
+      backend:
+        condition: service_healthy
     environment:
       POWERSYNC_CONFIG_PATH: /config/powersync.yaml
       # Replicates through the dedicated role and the `powersync` publication
       PS_DATA_SOURCE_URI: postgresql://${POWERSYNC_DB_USER:-powersync_role}:${POWERSYNC_DB_PASSWORD:-powersync}@postgres:5432/${POSTGRES_DB:-toron}
-      PS_STORAGE_SOURCE_URI: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-toron}
+      PS_STORAGE_SOURCE_URI: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POWERSYNC_STORAGE_DB:-powersync_storage}
       PS_PORT: 8080
-      JWKS_URI: ${JWKS_URI:-http://backend:3000/.well-known/jwks.json}
+      PS_JWKS_URI: ${JWKS_URI:-http://backend:3000/.well-known/jwks.json}
+      # Must match the backend's JWT_AUDIENCE
+      PS_JWT_AUDIENCE: ${JWT_AUDIENCE:-toron}
     volumes:
       - ./powersync/powersync.yaml:/config/powersync.yaml:ro
       - ./powersync/sync_rules.yaml:/config/sync_rules.yaml:ro
     ports:
       - "${POWERSYNC_PORT:-8080}:8080"
+    healthcheck:
+      # The image has Node.js but no curl or wget
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/probes/liveness').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # ============================================================================
   # Toron Backend (Rust / Axum REST & Auth API)
@@ -95,8 +109,10 @@ services:
     container_name: toron-frontend
     restart: unless-stopped
     depends_on:
-      - backend
-      - powersync
+      backend:
+        condition: service_healthy
+      powersync:
+        condition: service_healthy
     ports:
       - "${FRONTEND_PORT:-8000}:80"
 

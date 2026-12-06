@@ -1,0 +1,25 @@
+# Which rows each client downloads (see doc/DEVOPS.md#powersync and doc/DATA_MODEL.md).
+#
+# Sync Streams, subscribed automatically on connect: each user receives only their own rows,
+# filtered on `owner_id` against the user id of the verified access token (its `sub` claim).
+# Soft-deleted rows are not synchronized, so a deletion removes the row from the other devices.
+# Only the tables of the `powersync` publication can be listed here; `credentials` and
+# `refresh_tokens` are never published nor synchronized.
+#
+# Edition 3 also sends timestamps as ISO 8601 text, such as 2026-01-31T09:30:00.000000Z.
+config:
+  edition: 3
+
+streams:
+  tasks:
+    auto_subscribe: true
+    query: >-
+      SELECT id, owner_id, title, description, status, created_at, updated_at, deleted_at
+      FROM tasks
+      WHERE owner_id = auth.user_id() AND deleted_at IS NULL
+  contributions:
+    auto_subscribe: true
+    query: >-
+      SELECT id, task_id, owner_id, content, created_at, updated_at, deleted_at
+      FROM contributions
+      WHERE owner_id = auth.user_id() AND deleted_at IS NULL

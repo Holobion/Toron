@@ -9,12 +9,16 @@ on:
       - ".github/workflows/backend.yml"
       - "db/**"
       - "docker-compose.yml"
+      - "powersync/**"
+      - "scripts/check-sync.sh"
   pull_request:
     paths:
       - "toron_backend/**"
       - ".github/workflows/backend.yml"
       - "db/**"
       - "docker-compose.yml"
+      - "powersync/**"
+      - "scripts/check-sync.sh"
   workflow_dispatch:
 
 permissions:
@@ -86,8 +90,8 @@ jobs:
           # The container user (uid 1000) is not the runner user
           chmod 644 secrets/jwt_private_key.pem
 
-      - name: Start postgres and backend
-        run: docker compose up -d --build --wait --wait-timeout 300 postgres backend
+      - name: Start the whole stack
+        run: docker compose up -d --build --wait --wait-timeout 900
 
       - name: Health check answers through the published port
         run: curl -fsS http://localhost:3000/api/health
@@ -103,9 +107,15 @@ jobs:
             "SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_publication_tables WHERE pubname = 'powersync'" \
             | grep -qx 'contributions,tasks,users'
 
+      - name: PowerSync replicates each user's rows, and only theirs
+        run: scripts/check-sync.sh http://localhost:3000 http://localhost:8080
+
+      - name: Nginx proxies the sync stream
+        run: scripts/check-sync.sh http://localhost:3000 http://localhost:8000/powersync
+
       - name: Logs on failure
         if: failure()
-        run: docker compose logs postgres backend
+        run: docker compose logs
 
       - name: Stop
         if: always()

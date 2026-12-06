@@ -64,9 +64,9 @@ bridge called with `wasm-bindgen`.**
   them is the Rust SDK behind the same `LocalDatabase` port, once it is
   supported and tested on those platforms; only that adapter changes. Native
   builds keep the in-memory repositories until then.
-- PowerSync is configured with classic sync rules (bucket definitions), which
-  the web SDK supports; moving to Sync Streams later (required by the Rust
-  SDK) only changes `powersync/sync_rules.yaml`.
+- PowerSync is configured with Sync Streams (edition 3, subscribed
+  automatically), which both the web SDK and the Rust SDK support; classic
+  sync rules are deprecated by the service.
 
 ## Alternatives considered
 

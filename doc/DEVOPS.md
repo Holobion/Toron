@@ -39,7 +39,7 @@ the pipeline stops at the registry.
 | Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
 | WASM build | `toron_frontend/` | `dx build --platform web` |
 | End-to-end tests | `e2e/` | fmt, clippy, a build of the backend, then `cargo test --locked` against a PostgreSQL service container (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
-| Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait postgres backend`, then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication |
+| Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait` (the whole stack), then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication, and run [`scripts/check-sync.sh`](../scripts/check-sync.sh) directly and through Nginx (a task written through the API reaches its owner's sync stream, and nobody else's) |
 | Docker image | repository root | Build the crate's `Dockerfile`, push to GHCR (see [Container images](#container-images)) |
 
 The `Docker image` job declares `needs:` on every other job of its workflow, so
@@ -133,8 +133,9 @@ never packaged.
 | [`docker-compose.yml`](../docker-compose.yml) | Production-like stack: PostgreSQL, PowerSync, backend, frontend (Nginx) |
 | [`docker-compose.dev.yml`](../docker-compose.dev.yml) | Override for development: dev Dockerfiles, `docker compose watch` sync and rebuild rules |
 
-`postgres` and `backend` start healthy (the backend applies its migrations at
-startup). The backend needs the token signing key as a Compose secret,
+All four services start healthy: `postgres`, then `backend` (it applies its
+migrations at startup), then `powersync` (it reads the backend's JWKS), then
+`frontend`. The backend needs the token signing key as a Compose secret,
 `secrets/jwt_private_key.pem` by default (`JWT_PRIVATE_KEY_PATH`); generate
 it once, it is never committed (see [BACKEND.md](BACKEND.md#signing-key)):
 
@@ -143,21 +144,54 @@ mkdir -p secrets && openssl genpkey -algorithm ed25519 -out secrets/jwt_private_
 ```
 
 ```bash
-docker compose up -d --build --wait postgres backend
+docker compose up -d --build --wait
 ```
 
 The CI "Compose stack" job generates a throwaway key the same way, makes it
 readable by the container user (`chmod 644`, since the runner is not uid
 `1000`), and also checks that `/.well-known/jwks.json` answers.
 
-The full stack does not start yet: PowerSync needs `powersync/powersync.yaml`
-and `powersync/sync_rules.yaml`, planned for Phase 4 of the
-[roadmap](ROADMAP.md). Until then, do not start `powersync` (nor `frontend`,
-which depends on it): its configuration files are missing, and Docker would
-create empty directories in their place in the working tree.
-PostgreSQL mounts `db/`, which creates the PowerSync replication role on
-the first start of the data volume (see
-[BACKEND.md](BACKEND.md#replication)).
+PostgreSQL mounts `db/`, which creates the PowerSync replication role and the
+PowerSync storage database on the first start of the data volume (see
+[BACKEND.md](BACKEND.md#replication) and [PowerSync](#powersync)).
+
+### PowerSync
+
+The `powersync` service (PowerSync Open Edition, `start -r unified`) reads two
+files from [`powersync/`](../powersync/):
+
+| File | Content |
+| --- | --- |
+| [`powersync.yaml`](../powersync/powersync.yaml) | Source database (`PS_DATA_SOURCE_URI`, through the replication role), bucket storage (`PS_STORAGE_SOURCE_URI`), port, and client authentication: the backend's JWKS (`PS_JWKS_URI`, from `JWKS_URI`) and the token audience (`PS_JWT_AUDIENCE`, from `JWT_AUDIENCE`). The service only substitutes variables whose name starts with `PS_`. `block_local_jwks: false` lets it read the JWKS from the backend container on the private network. |
+| [`sync_rules.yaml`](../powersync/sync_rules.yaml) | Sync Streams (edition 3, subscribed automatically): `tasks` and `contributions` rows whose `owner_id` is the token's user (`auth.user_id()`, the `sub` claim), soft-deleted rows excluded. Edition 3 sends timestamps as ISO 8601 text. |
+
+What reaches clients is bounded twice: the `powersync` publication lists only
+`users`, `tasks` and `contributions` (never `credentials` nor
+`refresh_tokens`), and the streams only select the user's own tasks and
+contributions.
+
+Bucket storage lives in its own database, `powersync_storage`
+(`POWERSYNC_STORAGE_DB`), created by `db/02-powersync-storage.sh`. On a data
+volume created before that script existed, run it once:
+
+```bash
+docker compose exec postgres /docker-entrypoint-initdb.d/02-powersync-storage.sh
+```
+
+Clients reach PowerSync through Nginx at `/powersync/` (the prefix is removed
+before proxying); the published port `8080` is for development and the
+end-to-end tests. The service answers CORS preflights for any origin.
+
+Check that a running stack replicates user by user (needs `curl` and
+`python3`; the second form goes through Nginx):
+
+```bash
+scripts/check-sync.sh
+```
+
+```bash
+scripts/check-sync.sh http://localhost:3000 http://localhost:8000/powersync
+```
 
 ### Ports
 
@@ -232,3 +266,5 @@ the first local MVP.
 | `TORON_E2E_DATABASE_URL is required` | The end-to-end tests start the backend, which needs PostgreSQL; set `TORON_E2E_DATABASE_URL` (or `DATABASE_URL`). |
 | Frontend container exits with `host not found in upstream` | It was started outside Compose; run it with the stack or add `--add-host backend:… --add-host powersync:…`. |
 | Port `8080` already in use | PowerSync and a standalone `dx serve` both default to it; see [Ports](#ports). |
+| PowerSync exits with `Variables must start with "PS_"` | A `!env` value in `powersync/powersync.yaml` names a variable without the `PS_` prefix; pass it under a `PS_` name in `docker-compose.yml`. |
+| PowerSync logs `database "powersync_storage" does not exist` | The data volume predates `db/02-powersync-storage.sh`; run it once (see [PowerSync](#powersync)). |

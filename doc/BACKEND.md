@@ -350,6 +350,11 @@ prepare the database for it:
 | --- | --- | --- |
 | Replication role (`POWERSYNC_DB_USER`, default `powersync_role`) with `LOGIN REPLICATION BYPASSRLS` (as in the [PowerSync database setup guide](https://docs.powersync.com/installation/database-setup)), `CONNECT`, `USAGE` on `public` and `SELECT` on current and future tables | `db/01-powersync-role.sh` | By the postgres image, on the first start of an empty data volume |
 | `powersync` publication on `users`, `tasks` and `contributions` | migration `20261205000002_powersync_publication.sql` | By the backend at startup, after the tables exist |
+| PowerSync bucket storage database (`POWERSYNC_STORAGE_DB`, default `powersync_storage`) | `db/02-powersync-storage.sh` | By the postgres image, on the first start of an empty data volume |
+
+Which published rows each client receives is decided by the Sync Streams in
+`powersync/sync_rules.yaml` (see [DEVOPS.md](DEVOPS.md#powersync)): each user
+gets only their own tasks and contributions.
 
 The split is deliberate: `db/` runs before the backend has created any
 table, so it cannot name them, while a migration runs right after the tables it

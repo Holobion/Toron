@@ -1,0 +1,30 @@
+# PowerSync service configuration (see doc/DEVOPS.md#powersync).
+# Values marked !env come from the environment set in docker-compose.yml.
+
+# Source database: PostgreSQL, through the replication role and the `powersync` publication.
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      # The database is only reachable on the Compose network.
+      sslmode: disable
+
+# Bucket storage: a separate database on the same server (created by db/02-powersync-storage.sh).
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_SOURCE_URI
+  sslmode: disable
+
+port: !env PS_PORT
+
+# Sync Streams definition (the file keeps its historical name).
+sync_config:
+  path: sync_rules.yaml
+
+# Clients authenticate with the access tokens issued by the Toron backend (EdDSA, see ADR 0001).
+client_auth:
+  jwks_uri: !env PS_JWKS_URI
+  # The JWKS is served by the backend container, on the private Compose network.
+  block_local_jwks: false
+  audience:
+    - !env PS_JWT_AUDIENCE

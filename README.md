@@ -22,16 +22,11 @@ synchronized yet (Phase 4).
 | Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are saved in the browser's `localStorage` (validated again when read) and survive a reload, scoped per signed-in user. Sign-up (`/inscription`), sign-in (`/connexion`) and sign-out against the backend; every other page needs a signed-in user, and a new account starts with an empty list. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
 | Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `Contribution` (activity entry); `TaskService` and `ContributionService` (with an injected `IdGenerator` and `Clock`) can list, create, edit, change the status of and delete tasks, and add activity entries (unit tested, used by the UI through a shared store). Rules: [data model](doc/DATA_MODEL.md). |
 | Backend | Axum server layered like the frontend (`domain` → `services` → `repositories` → `routes`), with a typed configuration read from the environment (fails fast), `GET /api/health` (checks the database) and structured `tracing` logs. SQLx migrations create the `users`, `tasks` and `contributions` tables at startup. Write API: `PUT`, `PATCH` and `DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`, with every request validated and authenticated: each user only writes their own rows. Accounts: `POST /api/auth/register` and `/api/auth/login` (Argon2id, rate limited, never revealing whether an address is registered) return a 15-minute access token signed by an Ed25519 key, whose public part is published at `GET /.well-known/jwks.json`, and an `HttpOnly` refresh cookie (`/api/auth/refresh` rotates it, `/api/auth/logout` revokes it; stored hashed, reuse revokes the session). See [doc/BACKEND.md](doc/BACKEND.md). |
-| Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `db/` creates the PowerSync replication role. The PowerSync configuration (`powersync/`) is Phase 4. |
+| Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `db/` creates the PowerSync replication role and storage database. The PowerSync service (`powersync/`) streams each user their own tasks and activity entries (Sync Streams filtered on `owner_id`, authenticated with the backend's tokens); the whole Compose stack starts healthy. |
 | Tooling | GitHub Actions: one workflow per crate (fmt, clippy, tests, WASM build, end-to-end tests with thirtyfour), then the Docker image published to GHCR once checks pass. See [doc/DEVOPS.md](doc/DEVOPS.md). |
 
 ### Known issues
 
-- **The full Docker stack does not start yet**: PowerSync needs
-  `powersync/powersync.yaml` and `powersync/sync_rules.yaml`, which are planned
-  for Phase 4 (story 4.2), and the `frontend` container depends on it. Start
-  only the database and the backend (`docker compose up -d --wait postgres
-  backend`), and use the standalone frontend (see below).
 - Standalone `dx serve` and PowerSync both use host port `8080`: stop one
   before starting the other, or pass `--port` to `dx serve`. The development
   Compose file avoids this by publishing the dev server on `8081`
@@ -59,7 +54,7 @@ cd toron_frontend && dx serve
 The app opens at <http://localhost:8080> with live reload. More details in
 [doc/FRONTEND.md](doc/FRONTEND.md).
 
-### Run the Docker stack (not functional yet)
+### Run the Docker stack
 
 Requirements: [Docker](https://docs.docker.com/get-docker/) and
 [Docker Compose](https://docs.docker.com/compose/) v2.22 or later.
@@ -102,7 +97,7 @@ In development mode:
 | --- | --- | --- | --- |
 | `frontend` | Dioxus (Rust, WASM), Nginx in production | `8000` (production), `8081` (development, `FRONTEND_DEV_PORT`) | Web UI |
 | `backend` | Axum (Rust) | `3000` | Health check (`/api/health`), accounts and tokens (`/api/auth/*`), JWKS, write API |
-| `powersync` | PowerSync service `1.29.1` (pinned) | `8080` | Planned: sync stream to clients |
+| `powersync` | PowerSync service `1.29.1` (pinned) | `8080` | Sync stream to clients (also behind Nginx at `/powersync/`) |
 | `postgres` | PostgreSQL 16 with `wal_level=logical` | `5432` | Source database |
 
 Ports can be changed in `.env` (see [.env.example](.env.example)).
@@ -152,8 +147,11 @@ cd e2e && TORON_E2E_DATABASE_URL=postgres://postgres:postgres@localhost:5432/pos
 ```text
 .
 ├── .github/workflows/ CI and image publishing (frontend, backend)
+├── db/               PostgreSQL initialization (PowerSync role and storage database)
 ├── doc/              About, roadmap and technical documentation
 ├── e2e/              End-to-end tests (Rust, thirtyfour)
+├── powersync/        PowerSync service configuration and Sync Streams
+├── scripts/          Stack checks (check-sync.sh)
 ├── toron_frontend/   Dioxus app: models, services, repositories, components, views
 ├── toron_backend/    Axum backend
 ├── docker-compose.yml

@@ -165,9 +165,8 @@ ready for synchronization. The frontend is not connected yet.
 **Done when:** `docker compose up` starts all services healthy, the backend
 answers a health check, and migrations create the core tables.
 
-**Progress:** done. `docker compose up postgres backend` starts both services
-healthy; the `powersync` service still fails until its configuration exists
-(story 4.2).
+**Progress:** done. Since story 4.2, `docker compose up` starts the whole
+stack healthy.
 
 | # | Story | How |
 | --- | --- | --- |
@@ -210,7 +209,9 @@ offline changes are uploaded when connectivity returns; the sync status shown
 to the user reflects reality.
 
 **Progress:** 4.1 done: PowerSync web SDK through a JavaScript bridge
-([ADR 0002](adr/0002-powersync-client.md)).
+([ADR 0002](adr/0002-powersync-client.md)). 4.2 done: the whole Compose stack
+starts healthy and replicates user by user (Sync Streams, checked by
+`scripts/check-sync.sh` in CI).
 
 | # | Story | How |
 | --- | --- | --- |
