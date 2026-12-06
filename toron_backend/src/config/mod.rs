@@ -1,11 +1,13 @@
 //! Typed configuration read from the environment at startup.
 
+mod auth_settings;
 mod database_url;
 mod error;
 mod log_filter;
 mod port;
 mod signing_key_source;
 
+pub use auth_settings::{AccessTokenTtl, AuthRateLimit, AuthSettings, TokenAudience};
 pub use database_url::DatabaseUrl;
 pub use error::ConfigError;
 pub use log_filter::LogFilter;
@@ -19,6 +21,7 @@ pub struct Config {
     pub port: Port,
     pub log_filter: LogFilter,
     pub signing_key: SigningKeySource,
+    pub auth: AuthSettings,
 }
 
 impl Config {
@@ -43,12 +46,27 @@ impl Config {
         let log_filter = LogFilter::parse(&read("RUST_LOG").unwrap_or(LogFilter::DEFAULT.into()))?;
         let signing_key =
             SigningKeySource::from_values(read("JWT_PRIVATE_KEY_FILE"), read("JWT_PRIVATE_KEY"))?;
+        let defaults = AuthSettings::default();
+        let auth = AuthSettings {
+            audience: read("JWT_AUDIENCE")
+                .map_or(Ok(defaults.audience), |raw| TokenAudience::parse(&raw))?,
+            access_token_ttl: read("ACCESS_TOKEN_TTL_SECONDS")
+                .map_or(Ok(defaults.access_token_ttl), |raw| {
+                    AccessTokenTtl::parse(&raw)
+                })?,
+            rate_limit: read("AUTH_RATE_LIMIT_PER_MINUTE")
+                .map_or(Ok(defaults.rate_limit), |raw| AuthRateLimit::parse(&raw))?,
+            trust_proxy_headers: read("TRUST_PROXY_HEADERS").map_or(Ok(false), |raw| {
+                auth_settings::parse_flag("TRUST_PROXY_HEADERS", &raw)
+            })?,
+        };
 
         Ok(Self {
             database_url: DatabaseUrl::parse(&database_url)?,
             port,
             log_filter,
             signing_key,
+            auth,
         })
     }
 }

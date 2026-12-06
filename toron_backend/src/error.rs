@@ -2,13 +2,16 @@
 
 use axum::{
     Json,
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::services::{FieldError, ServiceError};
+use crate::{
+    auth::RetryAfter,
+    services::{FieldError, ServiceError},
+};
 
 /// Machine-readable kind of an error response.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -18,6 +21,8 @@ pub enum ErrorCode {
     ValidationFailed,
     NotFound,
     Conflict,
+    InvalidCredentials,
+    TooManyRequests,
     Internal,
 }
 
@@ -35,6 +40,8 @@ pub struct ErrorBody {
 pub enum ApiError {
     #[error("malformed request: {0}")]
     Malformed(String),
+    #[error("too many requests")]
+    RateLimited(RetryAfter),
     #[error(transparent)]
     Service(#[from] ServiceError),
 }
@@ -67,7 +74,19 @@ impl ApiError {
                 error.to_string(),
                 Vec::new(),
             ),
-            Self::Service(ServiceError::Repository(_)) => (
+            Self::Service(error @ ServiceError::InvalidCredentials) => (
+                StatusCode::UNAUTHORIZED,
+                ErrorCode::InvalidCredentials,
+                error.to_string(),
+                Vec::new(),
+            ),
+            Self::RateLimited(_) | Self::Service(ServiceError::TooManyAttempts(_)) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                ErrorCode::TooManyRequests,
+                "too many attempts, retry later".to_owned(),
+                Vec::new(),
+            ),
+            Self::Service(ServiceError::Repository(_) | ServiceError::Internal(_)) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorCode::Internal,
                 "internal server error".to_owned(),
@@ -83,6 +102,16 @@ impl ApiError {
             },
         )
     }
+
+    /// Returns how long the client should wait before retrying, for rate limited requests.
+    pub fn retry_after(&self) -> Option<RetryAfter> {
+        match self {
+            Self::RateLimited(retry) | Self::Service(ServiceError::TooManyAttempts(retry)) => {
+                Some(*retry)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -91,12 +120,21 @@ impl IntoResponse for ApiError {
         if status.is_server_error() {
             tracing::error!(error = %self, "request failed");
         }
-        (status, Json(body)).into_response()
+        let mut response = (status, Json(body)).into_response();
+        if let Some(RetryAfter(delay)) = self.retry_after() {
+            let seconds = (delay.as_secs() + u64::from(delay.subsec_nanos() > 0)).max(1);
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::{repositories::RepositoryError, services::Entity};
 
@@ -124,6 +162,18 @@ mod tests {
                     .into(),
                 StatusCode::INTERNAL_SERVER_ERROR,
             ),
+            (
+                ServiceError::InvalidCredentials.into(),
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                ApiError::RateLimited(RetryAfter(Duration::from_secs(3))),
+                StatusCode::TOO_MANY_REQUESTS,
+            ),
+            (
+                ServiceError::Internal("argon2".into()).into(),
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
         ];
         for (error, status) in cases {
             assert_eq!(error.status_and_body().0, status, "{error}");
@@ -142,6 +192,13 @@ mod tests {
                 "fields": [{ "field": "title", "message": "must not be empty" }]
             })
         );
+    }
+
+    #[test]
+    fn rate_limited_responses_say_when_to_retry() {
+        let response =
+            ApiError::RateLimited(RetryAfter(Duration::from_millis(2500))).into_response();
+        assert_eq!(response.headers()[header::RETRY_AFTER], "3");
     }
 
     #[test]

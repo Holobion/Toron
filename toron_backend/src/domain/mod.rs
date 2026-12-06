@@ -1,14 +1,18 @@
 //! Validated domain types, mirroring `doc/DATA_MODEL.md` and the frontend models.
 
 mod contribution;
+mod email_address;
 mod ids;
+mod password;
 mod task;
 mod task_status;
 mod text;
 mod timestamp;
 
 pub use contribution::Contribution;
+pub use email_address::{EmailAddress, EmailError, MAX_EMAIL_LENGTH};
 pub use ids::{ContributionId, IdError, TaskId, UserId};
+pub use password::{MAX_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH, Password, PasswordError};
 pub use task::{Task, TaskChanges, UpdatedBeforeCreated};
 pub use task_status::{TaskStatus, TaskStatusError};
 pub use text::{

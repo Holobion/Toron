@@ -15,4 +15,12 @@ pub enum ConfigError {
     MissingSigningKey,
     #[error("set only one of JWT_PRIVATE_KEY_FILE and JWT_PRIVATE_KEY")]
     AmbiguousSigningKey,
+    #[error("JWT_AUDIENCE must be 1 to 200 characters without spaces, got {value:?}")]
+    InvalidAudience { value: String },
+    #[error("ACCESS_TOKEN_TTL_SECONDS must be a number from 60 to 86400, got {value:?}")]
+    InvalidAccessTokenTtl { value: String },
+    #[error("AUTH_RATE_LIMIT_PER_MINUTE must be a number from 1 to 100000, got {value:?}")]
+    InvalidRateLimit { value: String },
+    #[error("{name} must be true or false, got {value:?}")]
+    InvalidFlag { name: &'static str, value: String },
 }

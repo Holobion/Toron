@@ -1,5 +1,6 @@
 //! SQLx implementations of the repositories, on PostgreSQL.
 
+mod accounts;
 mod contributions;
 mod rows;
 mod tasks;
@@ -9,6 +10,7 @@ use async_trait::async_trait;
 use sqlx::{PgPool, migrate::MigrateError, postgres::PgPoolOptions};
 use std::time::Duration;
 
+pub use accounts::PgAccountRepository;
 pub use contributions::PgContributionRepository;
 pub use tasks::PgTaskRepository;
 pub use users::PgUserRepository;

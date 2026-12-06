@@ -1,5 +1,6 @@
 //! Axum handlers and the HTTP router.
 
+pub mod auth;
 mod contributions;
 mod extract;
 mod fields;
@@ -8,11 +9,14 @@ mod jwks;
 mod state;
 mod tasks;
 
-use axum::{Router, routing::get, routing::put};
+use axum::{
+    Router, middleware,
+    routing::{get, post, put},
+};
 use tower_http::trace::TraceLayer;
 
 pub use health::{DatabaseStatus, HealthResponse, HealthStatus};
-pub use state::AppState;
+pub use state::{AppState, AuthSetup};
 
 /// Prefix of every API route; Nginx forwards `/api/` to the backend unchanged.
 pub const API_PREFIX: &str = "/api";
@@ -22,7 +26,15 @@ pub const JWKS_PATH: &str = "/.well-known/jwks.json";
 
 /// Builds the application router on `state`, with request tracing.
 pub fn router(state: AppState) -> Router {
+    let auth = Router::new()
+        .route("/register", post(auth::register))
+        .route("/login", post(auth::login))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::rate_limit,
+        ));
     let api = Router::new()
+        .nest("/auth", auth)
         .route("/health", get(health::health))
         .route(
             "/tasks/{id}",

@@ -68,6 +68,11 @@ services:
       RUST_LOG: ${RUST_LOG:-info}
       # Ed25519 private key signing access tokens (see doc/BACKEND.md#signing-key)
       JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-toron}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-30}
+      # Clients reach the API through Nginx, which sets X-Real-IP (rate limiting key)
+      TRUST_PROXY_HEADERS: "true"
     secrets:
       - jwt_private_key
     ports:

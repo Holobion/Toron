@@ -27,7 +27,9 @@ Scope: the MVP entities. Later additions are listed in the
 | `id` | UUID | Primary key |
 | `created_at`, `updated_at` | timestamp | |
 
-Credentials and profile data are added in Phase 3.
+Sign-in credentials live in a separate, server-only `credentials` table (email
+and Argon2 password hash), which is never synchronized: see the
+[backend guide](BACKEND.md#accounts). Profile data comes later.
 
 ### `Task`
 
@@ -74,7 +76,7 @@ erDiagram
 
 | Entity | Table | Notes |
 | --- | --- | --- |
-| `User` | `users` | |
+| `User` | `users` | Credentials in the server-only `credentials` table (not published to PowerSync) |
 | `Task` | `tasks` | `status` is a PostgreSQL enum, index on `owner_id` |
 | `Contribution` | `contributions` | Index on `(task_id, created_at)`; `(task_id, owner_id)` references `tasks (id, owner_id)`, so an entry always has its task's owner |
 

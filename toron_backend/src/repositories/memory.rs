@@ -6,16 +6,17 @@ use std::{
 use async_trait::async_trait;
 
 use super::{
-    ContributionRepository, DatabaseProbe, RepositoryError, TaskRepository, UserRepository,
-    WriteOutcome,
+    AccountRepository, ContributionRepository, DatabaseProbe, NewAccount, RepositoryError,
+    StoredAccount, TaskRepository, UserRepository, WriteOutcome,
 };
-use crate::domain::{Contribution, ContributionId, Task, TaskId, Timestamp, UserId};
+use crate::domain::{Contribution, ContributionId, EmailAddress, Task, TaskId, Timestamp, UserId};
 
 /// In-memory implementation of every repository, with the same guards as the PostgreSQL one.
 /// Used by tests that do not need a database.
 #[derive(Debug, Default)]
 pub struct MemoryStore {
     users: Mutex<HashSet<UserId>>,
+    accounts: Mutex<HashMap<EmailAddress, StoredAccount>>,
     tasks: Mutex<HashMap<TaskId, Task>>,
     contributions: Mutex<HashMap<ContributionId, Contribution>>,
 }
@@ -44,6 +45,32 @@ impl UserRepository for MemoryStore {
     async fn ensure_exists(&self, id: UserId, _now: Timestamp) -> Result<(), RepositoryError> {
         lock(&self.users).insert(id);
         Ok(())
+    }
+}
+
+#[async_trait]
+impl AccountRepository for MemoryStore {
+    async fn create(&self, account: &NewAccount) -> Result<WriteOutcome, RepositoryError> {
+        let mut accounts = lock(&self.accounts);
+        if accounts.contains_key(&account.email) {
+            return Ok(WriteOutcome::Skipped);
+        }
+        lock(&self.users).insert(account.user_id);
+        accounts.insert(
+            account.email.clone(),
+            StoredAccount {
+                user_id: account.user_id,
+                password: account.password.clone(),
+            },
+        );
+        Ok(WriteOutcome::Applied)
+    }
+
+    async fn find_by_email(
+        &self,
+        email: &EmailAddress,
+    ) -> Result<Option<StoredAccount>, RepositoryError> {
+        Ok(lock(&self.accounts).get(email).cloned())
     }
 }
 

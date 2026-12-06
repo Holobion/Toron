@@ -3,7 +3,7 @@ use std::fmt;
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::repositories::RepositoryError;
+use crate::{auth::RetryAfter, repositories::RepositoryError};
 
 /// Kind of record a use case acts on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,6 +47,12 @@ pub enum ServiceError {
     NotFound(Entity),
     #[error("{0} id is already used by a deleted record or one with another owner or task")]
     Conflict(Entity),
+    #[error("invalid email or password")]
+    InvalidCredentials,
+    #[error("too many attempts, retry in {} seconds", .0.0.as_secs())]
+    TooManyAttempts(RetryAfter),
+    #[error("internal error: {0}")]
+    Internal(String),
     #[error(transparent)]
     Repository(#[from] RepositoryError),
 }

@@ -1,13 +1,13 @@
-use std::{process::ExitCode, sync::Arc};
+use std::{net::SocketAddr, process::ExitCode, sync::Arc};
 
 use thiserror::Error;
 use tokio::{net::TcpListener, signal};
 use toron_backend::{
-    auth::{self, KeyError, TokenKey},
+    auth::{self, HashError, KeyError, PasswordHasher, TokenKey},
     config::{Config, Port},
     healthcheck,
     repositories::{RepositoryError, postgres},
-    routes::{self, AppState},
+    routes::{self, AppState, AuthSetup},
     services::SystemClock,
     telemetry,
 };
@@ -47,6 +47,8 @@ async fn main() -> ExitCode {
 enum StartupError {
     #[error("cannot load the token signing key: {0}")]
     SigningKey(#[from] KeyError),
+    #[error("cannot prepare password hashing: {0}")]
+    PasswordHashing(#[from] HashError),
     #[error("cannot connect to the database: {0}")]
     Database(#[from] RepositoryError),
     #[error("cannot apply migrations: {0}")]
@@ -62,14 +64,20 @@ async fn serve(config: &Config) -> Result<(), StartupError> {
     postgres::migrate(&pool).await?;
     tracing::info!("database migrations applied");
 
-    let state = AppState::postgres(pool, Arc::new(SystemClock), token_key);
+    let auth = AuthSetup {
+        token_key,
+        settings: config.auth.clone(),
+        hasher: Arc::new(PasswordHasher::recommended()?),
+    };
+    let state = AppState::postgres(pool, Arc::new(SystemClock), auth);
     let listener = TcpListener::bind(("0.0.0.0", config.port.get())).await?;
     tracing::info!(
         port = config.port.get(),
         version = env!("CARGO_PKG_VERSION"),
         "listening"
     );
-    axum::serve(listener, routes::router(state))
+    let app = routes::router(state).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())

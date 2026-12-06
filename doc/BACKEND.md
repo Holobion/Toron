@@ -35,6 +35,10 @@ own accounts (email and password, Argon2), see
   tokens is loaded at startup (the backend refuses to start without it), and
   its public part is published at `GET /.well-known/jwks.json` for PowerSync.
   See [Signing key](#signing-key).
+- **Accounts** (story 3.2): `POST /api/auth/register` and `POST
+  /api/auth/login`, with Argon2id password hashing, validated email and
+  password, rate limiting, and a 15-minute EdDSA access token. No answer
+  reveals whether an email address has an account. See [Accounts](#accounts).
 
 Until story 3.3, the write API still trusts the `owner_id` in the request
 body, so it must not be exposed beyond a trusted network.
@@ -66,7 +70,7 @@ toron_backend/src/
 ├── main.rs          Startup: load config and signing key, run migrations, start the server
 ├── lib.rs           Library root, so integration tests reach every module
 ├── config/          Typed `Config` parsed from the environment (fails fast)
-├── auth/            Token signing key (`TokenKey`) and its public JWKS
+├── auth/            Signing key and JWKS, access tokens (`TokenIssuer`), Argon2 hashing, rate limiter
 ├── domain/          Validated types and enums (`TaskId`, `TaskTitle`, `TaskStatus`, `Timestamp`, …)
 ├── services/        Write use cases, independent of HTTP and SQL; injected `Clock`
 ├── repositories/    Persistence traits, in-memory store (`memory`), SQLx implementations
@@ -86,6 +90,8 @@ production and on `repositories::memory::MemoryStore` in tests.
 | Type | Rule |
 | --- | --- |
 | `UserId`, `TaskId`, `ContributionId` | UUID, not nil |
+| `EmailAddress` | Trimmed and lowercased, at most 254 characters, `local@domain.tld` without spaces |
+| `Password` | Exactly as typed (never trimmed); 12 to 128 characters for a new account, 1 to 128 to sign in; wiped from memory when dropped |
 | `TaskTitle` | Trimmed, 1 to 200 characters |
 | `TaskDescription` | Trimmed, 0 to 5000 characters |
 | `ContributionContent` | Trimmed, 1 to 5000 characters |
@@ -115,6 +121,8 @@ Every error response has the same JSON shape:
 | `validation_failed` | 422 | One or more fields break a domain rule (`fields` lists them all) |
 | `not_found` | 404 | No active record has that id |
 | `conflict` | 409 | The id is used by a deleted record, or one with another owner or task |
+| `invalid_credentials` | 401 | Sign-in with an unknown address or a wrong password (one answer for both) |
+| `too_many_requests` | 429 | Rate limit reached; the `Retry-After` header gives the delay in seconds |
 | `internal` | 500 | Database failure; the cause is logged, never returned |
 
 Rules that apply to every story:
@@ -133,9 +141,63 @@ Rules that apply to every story:
 | `GET /api/health` | `200` `{"status": "ok", "version": "0.1.0", "database": "up"}`, or `503` with `"status": "unavailable", "database": "down"` | 2.1, 2.3 (done) |
 | `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change (see [Write API](#write-api)) | 2.5 (done) |
 | `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change | 2.5 (done) |
-| `POST /api/auth/register` | Create an account (Argon2 password hashing) | 3.2 |
-| `POST /api/auth/login` | Sign in and receive an access token | 3.2 |
+| `POST /api/auth/register` | Create an account (see [Accounts](#accounts)) | 3.2 (done) |
+| `POST /api/auth/login` | Sign in and receive an access token | 3.2 (done) |
 | `GET /.well-known/jwks.json` | Public signing keys for PowerSync (see [Signing key](#signing-key)) | 3.1 (done) |
+
+## Accounts
+
+Toron has its own accounts ([ADR 0001](adr/0001-authentication.md)): an
+email address and a password.
+
+| Request | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `POST /api/auth/register` | `email`, `password` (12 to 128 characters) | `202` with no body | `422` invalid fields, `429` |
+| `POST /api/auth/login` | `email`, `password` | `200` `{"access_token": "eyJ…", "token_type": "Bearer", "expires_in": 900, "user_id": "…"}` | `401 invalid_credentials`, `422`, `429` |
+
+**No answer reveals whether an address has an account.** Signing up with an
+address that already has one answers the same `202`, after the same hashing
+work, and changes nothing (the existing password keeps working); the client
+signs in right after signing up, as the frontend does. Signing in with an
+unknown address answers exactly like a wrong password, and still verifies a
+decoy Argon2 hash so the timing is comparable.
+
+**Passwords** are hashed with **Argon2id** (OWASP parameters: 19 MiB, 2
+passes, 1 lane, random 16-byte salt) on a blocking thread, and stored as a PHC
+string. They are never logged; `Password`, `PasswordDigest`, `AccessToken` and
+`EmailAddress` hide their value in `Debug` output (the address shows only its
+domain).
+
+**Access tokens** are JWTs signed with the [signing key](#signing-key):
+header `alg: EdDSA` and `kid`; claims `sub` (the user id), `aud`
+(`JWT_AUDIENCE`, default `toron`), `iat` and `exp` (`iat` plus `ACCESS_TOKEN_TTL_SECONDS`,
+900 by default, at most 24 hours as PowerSync requires). The same token
+authenticates the write API (story 3.3) and PowerSync (Phase 4).
+
+**Rate limiting**, in memory (one backend instance):
+
+| Limit | Default | Answer |
+| --- | --- | --- |
+| Requests to `/api/auth/*` per client address and minute | 30 (`AUTH_RATE_LIMIT_PER_MINUTE`) | `429` with `Retry-After` |
+| Failed sign-ins per email address in 15 minutes | 10 | `429` with `Retry-After`, even with the right password, until the window ends |
+
+The client address is the socket peer, or the `X-Real-IP` header set by Nginx
+when `TRUST_PROXY_HEADERS=true` (Compose sets it). Only enable it when clients
+cannot reach the backend without going through the proxy, otherwise they can
+choose their own address. There is no email verification or password reset
+yet (Phase 12.5).
+
+Example:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.org", "password": "correct horse battery"}'
+```
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.org", "password": "correct horse battery"}'
+```
 
 ## Write API
 
@@ -195,6 +257,7 @@ Migrations live in `toron_backend/migrations/` and follow
 | Table | Columns | Constraints and indexes |
 | --- | --- | --- |
 | `users` | `id uuid` PK, `created_at`, `updated_at` | `updated_at >= created_at` |
+| `credentials` | `user_id` PK → `users` (cascade), `email`, `password_hash`, `created_at`, `updated_at` | unique `email`, stored trimmed and lowercased; hash is an Argon2 PHC string; **not published** to PowerSync |
 | `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
 | `contributions` | `id uuid` PK, `task_id`, `owner_id` → `users`, `content`, `created_at`, `updated_at`, `deleted_at` (nullable) | `(task_id, owner_id)` → `tasks (id, owner_id)` so an entry always has its task's owner, content 1–5000 characters, `updated_at >= created_at`, indexes on `(task_id, created_at)` and `owner_id` |
 
@@ -270,6 +333,10 @@ loaded first when present. Docker Compose sets the variables from the root
 | `RUST_LOG` | no | `info` (`debug` in the development Compose file) | A valid `tracing` filter, such as `info` or `toron_backend=debug,tower_http=info` |
 | `JWT_PRIVATE_KEY_FILE` | one of the two | (Compose: `/run/secrets/jwt_private_key`) | Path to the Ed25519 private key, PKCS#8 PEM |
 | `JWT_PRIVATE_KEY` | one of the two | | The same PEM text, for platforms that inject secrets as variables; never printed |
+| `JWT_AUDIENCE` | no | `toron` | `aud` claim of access tokens, 1 to 200 characters without spaces; must match PowerSync's `client_auth.audience` |
+| `ACCESS_TOKEN_TTL_SECONDS` | no | `900` | Access token lifetime, 60 to 86400 |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | no | `30` | Requests to `/api/auth/*` per client address and minute, 1 to 100000 |
+| `TRUST_PROXY_HEADERS` | no | `false` (`true` in Compose) | `true` or `false`: read the client address from `X-Real-IP` |
 
 Blank values count as unset. Any invalid value stops the process before it
 listens, with a message such as `invalid configuration: PORT must be a number

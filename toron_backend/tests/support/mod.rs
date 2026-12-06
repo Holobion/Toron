@@ -3,5 +3,6 @@
 #![allow(dead_code, reason = "each test binary uses a different subset")]
 
 pub mod app;
+pub mod auth_scenarios;
 pub mod fixtures;
 pub mod scenarios;

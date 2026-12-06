@@ -1,57 +1,111 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use sqlx::PgPool;
 
+use super::auth::ClientAddress;
 use crate::{
-    auth::TokenKey,
+    auth::{HashError, PasswordHasher, RateLimiter, TokenIssuer, TokenKey},
+    config::AuthSettings,
     repositories::{
-        DatabaseProbe,
+        AccountRepository, DatabaseProbe,
         memory::MemoryStore,
-        postgres::{PgContributionRepository, PgDatabaseProbe, PgTaskRepository, PgUserRepository},
+        postgres::{
+            PgAccountRepository, PgContributionRepository, PgDatabaseProbe, PgTaskRepository,
+            PgUserRepository,
+        },
     },
-    services::{Clock, ContributionService, TaskService},
+    services::{AuthService, Clock, ContributionService, TaskService},
 };
+
+/// Window of the per-client-address rate limit on the auth endpoints.
+const AUTH_RATE_WINDOW: Duration = Duration::from_secs(60);
+
+/// What authentication needs: the signing key, the settings and the password hasher.
+#[derive(Clone)]
+pub struct AuthSetup {
+    pub token_key: Arc<TokenKey>,
+    pub settings: AuthSettings,
+    pub hasher: Arc<PasswordHasher>,
+}
+
+impl AuthSetup {
+    /// Setup for tests: default settings and the cheapest password hashing.
+    ///
+    /// Returns a [`HashError`] when the hasher cannot be built.
+    pub fn for_tests(token_key: Arc<TokenKey>) -> Result<Self, HashError> {
+        Ok(Self {
+            token_key,
+            settings: AuthSettings::default(),
+            hasher: Arc::new(PasswordHasher::fast_for_tests()?),
+        })
+    }
+}
 
 /// Services shared by every handler.
 #[derive(Clone)]
 pub struct AppState {
     pub tasks: TaskService,
     pub contributions: ContributionService,
+    pub auth: AuthService,
     pub database: Arc<dyn DatabaseProbe>,
     pub token_key: Arc<TokenKey>,
+    pub auth_rate_limiter: Arc<RateLimiter<ClientAddress>>,
+    pub trust_proxy_headers: bool,
 }
 
 impl AppState {
-    /// Builds the state on PostgreSQL repositories sharing `pool`, signing tokens with
-    /// `token_key`.
-    pub fn postgres(pool: PgPool, clock: Arc<dyn Clock>, token_key: Arc<TokenKey>) -> Self {
+    /// Builds the state on PostgreSQL repositories sharing `pool`.
+    pub fn postgres(pool: PgPool, clock: Arc<dyn Clock>, auth: AuthSetup) -> Self {
         let users = Arc::new(PgUserRepository::new(pool.clone()));
         let tasks = Arc::new(PgTaskRepository::new(pool.clone()));
         let contributions = Arc::new(PgContributionRepository::new(pool.clone()));
-        Self {
-            tasks: TaskService::new(tasks.clone(), users.clone(), clock.clone()),
-            contributions: ContributionService::new(contributions, tasks, users, clock),
-            database: Arc::new(PgDatabaseProbe::new(pool)),
-            token_key,
-        }
+        let accounts = Arc::new(PgAccountRepository::new(pool.clone()));
+        Self::assemble(
+            TaskService::new(tasks.clone(), users.clone(), clock.clone()),
+            ContributionService::new(contributions, tasks, users, clock.clone()),
+            accounts,
+            Arc::new(PgDatabaseProbe::new(pool)),
+            clock,
+            auth,
+        )
     }
 
-    /// Builds the state on an in-memory store, signing tokens with `token_key`, for tests.
-    pub fn memory(
-        store: Arc<MemoryStore>,
+    /// Builds the state on an in-memory store, for tests.
+    pub fn memory(store: Arc<MemoryStore>, clock: Arc<dyn Clock>, auth: AuthSetup) -> Self {
+        Self::assemble(
+            TaskService::new(store.clone(), store.clone(), clock.clone()),
+            ContributionService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
+            store.clone(),
+            store,
+            clock,
+            auth,
+        )
+    }
+
+    fn assemble(
+        tasks: TaskService,
+        contributions: ContributionService,
+        accounts: Arc<dyn AccountRepository>,
+        database: Arc<dyn DatabaseProbe>,
         clock: Arc<dyn Clock>,
-        token_key: Arc<TokenKey>,
+        auth: AuthSetup,
     ) -> Self {
+        let issuer = TokenIssuer::new(
+            auth.token_key.clone(),
+            auth.settings.audience.clone(),
+            auth.settings.access_token_ttl,
+        );
         Self {
-            tasks: TaskService::new(store.clone(), store.clone(), clock.clone()),
-            contributions: ContributionService::new(
-                store.clone(),
-                store.clone(),
-                store.clone(),
-                clock,
-            ),
-            database: store,
-            token_key,
+            tasks,
+            contributions,
+            auth: AuthService::new(accounts, auth.hasher, issuer, clock),
+            database,
+            token_key: auth.token_key,
+            auth_rate_limiter: Arc::new(RateLimiter::new(
+                auth.settings.rate_limit.per_minute(),
+                AUTH_RATE_WINDOW,
+            )),
+            trust_proxy_headers: auth.settings.trust_proxy_headers,
         }
     }
 }
