@@ -5,10 +5,12 @@ mod auth_error;
 mod clock;
 mod contribution_service;
 mod id_generator;
+mod refresh_error;
+mod session_restore;
 mod task_service;
 mod uuid_generator;
 
-pub use auth_client::{AuthClient, SignedIn};
+pub use auth_client::{AuthClient, Refreshed, SignedIn};
 pub use auth_error::AuthError;
 #[cfg(test)]
 pub use clock::StepClock;
@@ -17,5 +19,7 @@ pub use contribution_service::ContributionService;
 pub use id_generator::IdGenerator;
 #[cfg(test)]
 pub use id_generator::SequentialIdGenerator;
+pub use refresh_error::RefreshError;
+pub use session_restore::{restore_action, RestoreAction};
 pub use task_service::TaskService;
 pub use uuid_generator::UuidGenerator;

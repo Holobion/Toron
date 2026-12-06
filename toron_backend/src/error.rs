@@ -85,6 +85,12 @@ impl ApiError {
                 error.to_string(),
                 Vec::new(),
             ),
+            Self::Service(error @ ServiceError::InvalidSession) => (
+                StatusCode::UNAUTHORIZED,
+                ErrorCode::Unauthorized,
+                error.to_string(),
+                Vec::new(),
+            ),
             Self::MissingToken => (
                 StatusCode::UNAUTHORIZED,
                 ErrorCode::Unauthorized,

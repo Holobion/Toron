@@ -28,7 +28,8 @@ Scope: the MVP entities. Later additions are listed in the
 | `created_at`, `updated_at` | timestamp | |
 
 Sign-in credentials live in a separate, server-only `credentials` table (email
-and Argon2 password hash), which is never synchronized: see the
+and Argon2 password hash), and refresh tokens in `refresh_tokens` (SHA-256
+digests only); neither is ever synchronized: see the
 [backend guide](BACKEND.md#accounts). Profile data comes later.
 
 ### `Task`

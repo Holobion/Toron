@@ -8,6 +8,7 @@ use sqlx::PgPool;
 use support::{
     app::postgres_app,
     auth_scenarios::{self, PASSWORD, new_email, register},
+    refresh_scenarios,
 };
 
 #[sqlx::test]
@@ -72,4 +73,56 @@ async fn the_schema_refuses_unnormalized_emails(pool: PgPool) {
     .await;
 
     assert!(result.is_err());
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn refresh_rotates_the_cookie(pool: PgPool) {
+    refresh_scenarios::refresh_rotates_the_cookie(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn a_concurrent_refresh_does_not_sign_out(pool: PgPool) {
+    refresh_scenarios::a_concurrent_refresh_does_not_sign_out(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn sign_out_revokes_the_session(pool: PgPool) {
+    refresh_scenarios::sign_out_revokes_the_session(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn refresh_needs_a_valid_cookie(pool: PgPool) {
+    refresh_scenarios::refresh_needs_a_valid_cookie(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn stores_refresh_tokens_as_sha256_digests_only(pool: PgPool) {
+    let app = postgres_app(pool.clone());
+    let browser = refresh_scenarios::signed_in_browser(&app).await;
+    let token = browser
+        .cookie
+        .strip_prefix("toron_refresh=")
+        .expect("cookie value");
+
+    let hashes: Vec<Vec<u8>> = sqlx::query_scalar("SELECT token_hash FROM refresh_tokens")
+        .fetch_all(&pool)
+        .await
+        .expect("rows");
+
+    assert_eq!(hashes.len(), 1);
+    assert_eq!(hashes[0].len(), 32);
+    assert_ne!(hashes[0], token.as_bytes());
+    let published: Option<String> = sqlx::query_scalar(
+        "SELECT tablename::text FROM pg_publication_tables
+         WHERE pubname = 'powersync' AND tablename = 'refresh_tokens'",
+    )
+    .fetch_optional(&pool)
+    .await
+    .expect("query");
+    assert_eq!(published, None, "refresh tokens are never synchronized");
 }

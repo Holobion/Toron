@@ -187,7 +187,7 @@ healthy; the `powersync` service still fails until its configuration exists
 calls and sync are rejected without a valid token; data of user A is never
 visible to user B (covered by tests).
 
-**Progress:** 3.1 to 3.4 done. Decision: own accounts
+**Progress:** done (3.1 to 3.5). Decision: own accounts
 ([ADR 0001](adr/0001-authentication.md)).
 
 | # | Story | How |

@@ -29,6 +29,8 @@ pub fn router(state: AppState) -> Router {
     let auth = Router::new()
         .route("/register", post(auth::register))
         .route("/login", post(auth::login))
+        .route("/refresh", post(auth::refresh))
+        .route("/logout", post(auth::logout))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             auth::rate_limit,

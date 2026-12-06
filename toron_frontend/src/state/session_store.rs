@@ -1,7 +1,7 @@
 use crate::{
     models::{AccessToken, Session},
     repositories::StoredSessionRepository,
-    services::SignedIn,
+    services::{restore_action, AuthClient, RestoreAction, SignedIn},
     storage::{default_storage, AppStorage, StorageError},
 };
 use dioxus::prelude::*;
@@ -10,7 +10,8 @@ use dioxus::prelude::*;
 ///
 /// The [`Session`] is kept in local storage so a reload, even offline, stays signed in and shows
 /// the user's local data. The [`AccessToken`] is kept in memory only, so a script reading
-/// storage cannot steal it; it is lost on reload until the refresh flow gets a new one.
+/// storage cannot steal it; after a reload, [`Self::restore`] gets a new one with the
+/// `HttpOnly` refresh cookie.
 #[derive(Clone, Copy)]
 pub struct SessionStore {
     session: Signal<Option<Session>>,
@@ -55,9 +56,31 @@ impl SessionStore {
         Ok(())
     }
 
-    /// Signs out on this device: forgets the session and the token. Local task data stays,
-    /// scoped to its user, for the next sign-in.
-    pub fn sign_out(&self) {
+    /// Gets a fresh access token for the stored session, if any. Only a refusal from the
+    /// backend signs the user out; offline, the user stays signed in with their local data.
+    pub async fn restore(&self) {
+        let Some(session) = self.current() else {
+            return;
+        };
+        let outcome = AuthClient::for_current_origin().refresh().await;
+        match restore_action(&session, outcome) {
+            RestoreAction::UseToken(token) => {
+                let mut access_token = self.access_token;
+                access_token.set(Some(token));
+            }
+            RestoreAction::SignOut => self.forget(),
+            RestoreAction::StayOffline => {}
+        }
+    }
+
+    /// Signs out: asks the backend to revoke the session (best effort), then forgets it on
+    /// this device. Local task data stays, scoped to its user, for the next sign-in.
+    pub async fn sign_out(&self) {
+        AuthClient::for_current_origin().sign_out().await;
+        self.forget();
+    }
+
+    fn forget(&self) {
         let mut repository = self.repository;
         let _ = repository.write().clear();
         let (mut session, mut access_token) = (self.session, self.access_token);

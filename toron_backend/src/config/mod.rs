@@ -59,6 +59,9 @@ impl Config {
             trust_proxy_headers: read("TRUST_PROXY_HEADERS").map_or(Ok(false), |raw| {
                 auth_settings::parse_flag("TRUST_PROXY_HEADERS", &raw)
             })?,
+            secure_cookies: read("REFRESH_COOKIE_SECURE").map_or(Ok(true), |raw| {
+                auth_settings::parse_flag("REFRESH_COOKIE_SECURE", &raw)
+            })?,
         };
 
         Ok(Self {
@@ -100,6 +103,22 @@ mod tests {
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect();
         Config::from_lookup(|name| variables.get(name).cloned())
+    }
+
+    #[test]
+    fn refresh_cookies_are_secure_unless_turned_off() {
+        let default = parse(&[("DATABASE_URL", URL)]).expect("valid");
+        assert!(default.auth.secure_cookies);
+        let plain =
+            parse(&[("DATABASE_URL", URL), ("REFRESH_COOKIE_SECURE", "false")]).expect("valid");
+        assert!(!plain.auth.secure_cookies);
+        assert!(matches!(
+            parse(&[("DATABASE_URL", URL), ("REFRESH_COOKIE_SECURE", "no")]),
+            Err(ConfigError::InvalidFlag {
+                name: "REFRESH_COOKIE_SECURE",
+                ..
+            })
+        ));
     }
 
     #[test]

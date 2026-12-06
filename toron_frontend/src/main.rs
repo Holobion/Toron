@@ -57,7 +57,8 @@ fn main() {
 /// The root application component.
 #[component]
 fn App() -> Element {
-    provide_session_store();
+    let sessions = provide_session_store();
+    use_future(move || async move { sessions.restore().await });
     rsx! {
         // we are using the `document::Link` component to add a link to our favicon and main CSS file into the head of our app.
         document::Link { rel: "icon", href: FAVICON }

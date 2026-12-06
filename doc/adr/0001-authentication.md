@@ -30,7 +30,7 @@ issuer:
 | Signing key | Loaded from configuration at startup (a PKCS#8 PEM file or variable); the backend refuses to start without one. Never committed; generated per environment. |
 | Refresh token | Opaque random value, stored **hashed** (SHA-256) server-side, rotated on every use, revoked on sign-out; reuse of a rotated token revokes its whole family. |
 | Account enumeration | No endpoint reveals whether an email is registered (same answers and comparable timing). |
-| Rate limiting | Per client address and per email on the sign-up, sign-in and refresh endpoints. |
+| Rate limiting | Per client address on every `/api/auth/*` endpoint (sign-up, sign-in, refresh, sign-out), and per email on failed sign-ins. |
 
 ## Consequences
 

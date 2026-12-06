@@ -91,3 +91,17 @@ pub async fn wait_for(driver: &WebDriver, css: &str) -> Result<(), E2eError> {
         .await?;
     Ok(())
 }
+
+/// Posts to the account endpoint `path` (for example `/api/auth/refresh`) from the page, with
+/// its cookies, and returns the HTTP status.
+///
+/// Returns an [`E2eError::WebDriver`] if the script fails or does not return a status.
+pub async fn post_from_page(driver: &WebDriver, path: &str) -> Result<u64, E2eError> {
+    let result = driver
+        .execute(
+            "return fetch(arguments[0], { method: 'POST' }).then((response) => response.status);",
+            vec![serde_json::Value::String(path.to_owned())],
+        )
+        .await?;
+    result.convert::<u64>().map_err(E2eError::from)
+}

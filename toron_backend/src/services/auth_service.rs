@@ -3,13 +3,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chrono::TimeDelta;
 use uuid::Uuid;
 
 use super::{Clock, ServiceError};
 use crate::{
-    auth::{AccessToken, PasswordDigest, PasswordHasher, RateLimiter, TokenError, TokenIssuer},
-    domain::{EmailAddress, Password, UserId},
-    repositories::{AccountRepository, NewAccount},
+    auth::{
+        AccessToken, PasswordDigest, PasswordHasher, RateLimiter, RefreshToken, TokenError,
+        TokenIssuer,
+    },
+    domain::{EmailAddress, Password, Timestamp, UserId},
+    repositories::{
+        AccountRepository, NewAccount, NewRefreshToken, RefreshTokenRepository, StoredRefreshToken,
+    },
 };
 
 /// Failed sign-ins allowed per email address in [`FAILED_SIGN_IN_WINDOW`].
@@ -17,11 +23,29 @@ pub const FAILED_SIGN_IN_LIMIT: u32 = 10;
 /// Window over which failed sign-ins per email address are counted.
 pub const FAILED_SIGN_IN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
-/// Account use cases: sign up and sign in. Answers never reveal whether an email address has an
+/// How long a refresh token stays valid if it is not used; each use issues a new one, so a
+/// user who comes back within this delay, even after a long time offline, stays signed in.
+pub const REFRESH_TOKEN_TTL: TimeDelta = TimeDelta::days(30);
+/// How long after a rotation the old refresh token still gets an access token (without a new
+/// refresh token), so two tabs refreshing at once do not sign the user out. Past it, a reused
+/// token is treated as stolen and its whole family is revoked.
+pub const REFRESH_REUSE_GRACE: TimeDelta = TimeDelta::seconds(30);
+
+/// What a successful sign-in or refresh gives the client.
+#[derive(Debug)]
+pub struct Grant {
+    pub access: AccessToken,
+    /// The refresh token to use next time; `None` when the client already received it (a
+    /// concurrent refresh inside [`REFRESH_REUSE_GRACE`]).
+    pub refresh: Option<RefreshToken>,
+}
+
+/// Account use cases: sign up, sign in, refresh and sign out. Answers never reveal whether an email address has an
 /// account.
 #[derive(Clone)]
 pub struct AuthService {
     accounts: Arc<dyn AccountRepository>,
+    refresh_tokens: Arc<dyn RefreshTokenRepository>,
     hasher: Arc<PasswordHasher>,
     issuer: TokenIssuer,
     clock: Arc<dyn Clock>,
@@ -31,12 +55,14 @@ pub struct AuthService {
 impl AuthService {
     pub fn new(
         accounts: Arc<dyn AccountRepository>,
+        refresh_tokens: Arc<dyn RefreshTokenRepository>,
         hasher: Arc<PasswordHasher>,
         issuer: TokenIssuer,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             accounts,
+            refresh_tokens,
             hasher,
             issuer,
             clock,
@@ -77,7 +103,8 @@ impl AuthService {
         Ok(())
     }
 
-    /// Checks `password` for the account of `email` and issues an access token.
+    /// Checks `password` for the account of `email` and issues an access token and the first
+    /// refresh token of a new family.
     ///
     /// Returns [`ServiceError::InvalidCredentials`] when the address has no account or the
     /// password is wrong (the same answer and comparable timing in both cases), and
@@ -86,7 +113,7 @@ impl AuthService {
         &self,
         email: EmailAddress,
         password: Password,
-    ) -> Result<AccessToken, ServiceError> {
+    ) -> Result<Grant, ServiceError> {
         self.failed_sign_ins
             .check(&email, Instant::now())
             .map_err(ServiceError::TooManyAttempts)?;
@@ -94,16 +121,120 @@ impl AuthService {
         let digest = account.as_ref().map(|account| account.password.clone());
         let verified = self.verify(password, digest).await?;
         match account {
-            Some(account) if verified => self
-                .issuer
-                .issue(account.user_id, self.clock.now())
-                .map_err(|error| ServiceError::Internal(error.to_string())),
+            Some(account) if verified => {
+                let now = self.clock.now();
+                let refresh = self
+                    .store_refresh_token(account.user_id, Uuid::new_v4(), now)
+                    .await?;
+                Ok(Grant {
+                    access: self.issue(account.user_id, now)?,
+                    refresh: Some(refresh),
+                })
+            }
             _ => {
                 // The limit was checked above; a race past it only lets one more attempt through.
                 let _ = self.failed_sign_ins.hit(&email, Instant::now());
                 Err(ServiceError::InvalidCredentials)
             }
         }
+    }
+
+    /// Exchanges a refresh token for a new access token and its successor refresh token. The
+    /// token is single use: a second use inside [`REFRESH_REUSE_GRACE`] only gets an access
+    /// token, a later one revokes the whole family.
+    ///
+    /// Returns [`ServiceError::InvalidSession`] when the token is unknown, expired, revoked or
+    /// reused, and a repository error when the store fails.
+    pub async fn refresh(&self, token: &RefreshToken) -> Result<Grant, ServiceError> {
+        let now = self.clock.now();
+        let stored = self.find_active(token, now).await?;
+        if let Some(rotated_at) = stored.rotated_at {
+            return self.reused(&stored, rotated_at, now).await;
+        }
+        if !self.refresh_tokens.mark_rotated(stored.id, now).await? {
+            // A concurrent request used it first, or it was just revoked.
+            let current = self.find_active(token, now).await?;
+            return self
+                .reused(&current, current.rotated_at.unwrap_or(now), now)
+                .await;
+        }
+        let successor = self
+            .store_refresh_token(stored.user_id, stored.family_id, now)
+            .await?;
+        Ok(Grant {
+            access: self.issue(stored.user_id, now)?,
+            refresh: Some(successor),
+        })
+    }
+
+    /// Signs out: revokes the family of `token`, so neither it nor any token issued from the
+    /// same sign-in works any more. An unknown token is ignored.
+    ///
+    /// Returns a repository error when the store fails.
+    pub async fn logout(&self, token: &RefreshToken) -> Result<(), ServiceError> {
+        if let Some(stored) = self.refresh_tokens.find(&token.digest()).await? {
+            self.refresh_tokens
+                .revoke_family(stored.family_id, self.clock.now())
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn find_active(
+        &self,
+        token: &RefreshToken,
+        now: Timestamp,
+    ) -> Result<StoredRefreshToken, ServiceError> {
+        match self.refresh_tokens.find(&token.digest()).await? {
+            Some(stored) if stored.revoked_at.is_none() && stored.expires_at > now => Ok(stored),
+            _ => Err(ServiceError::InvalidSession),
+        }
+    }
+
+    async fn reused(
+        &self,
+        stored: &StoredRefreshToken,
+        rotated_at: Timestamp,
+        now: Timestamp,
+    ) -> Result<Grant, ServiceError> {
+        if now.as_datetime() - rotated_at.as_datetime() <= REFRESH_REUSE_GRACE {
+            return Ok(Grant {
+                access: self.issue(stored.user_id, now)?,
+                refresh: None,
+            });
+        }
+        self.refresh_tokens
+            .revoke_family(stored.family_id, now)
+            .await?;
+        tracing::warn!(user = %stored.user_id, "refresh token reused; its family is revoked");
+        Err(ServiceError::InvalidSession)
+    }
+
+    async fn store_refresh_token(
+        &self,
+        user_id: UserId,
+        family_id: Uuid,
+        now: Timestamp,
+    ) -> Result<RefreshToken, ServiceError> {
+        let token =
+            RefreshToken::generate().map_err(|error| ServiceError::Internal(error.to_string()))?;
+        self.refresh_tokens
+            .insert(&NewRefreshToken {
+                id: Uuid::new_v4(),
+                family_id,
+                user_id,
+                digest: token.digest(),
+                created_at: now,
+                expires_at: Timestamp::from_datetime(now.as_datetime() + REFRESH_TOKEN_TTL),
+            })
+            .await?;
+        Ok(token)
+    }
+
+    fn issue(&self, user_id: UserId, now: Timestamp) -> Result<AccessToken, ServiceError> {
+        self.issuer
+            .issue(user_id, now)
+            .map_err(|error| ServiceError::Internal(error.to_string()))
     }
 
     async fn hash(&self, password: Password) -> Result<PasswordDigest, ServiceError> {

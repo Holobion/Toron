@@ -11,7 +11,7 @@ pub fn Navbar() -> Element {
             if let Some(session) = sessions.current() {
                 span { class: "navbar-account",
                     span { class: "navbar-email", "{session.email.as_str()}" }
-                    Button { id: "sign-out", onclick: move |_| sessions.sign_out(), "Se déconnecter" }
+                    Button { id: "sign-out", onclick: move |_| async move { sessions.sign_out().await }, "Se déconnecter" }
                 }
             }
         }

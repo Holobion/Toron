@@ -2,15 +2,16 @@ use std::{sync::Arc, time::Duration};
 
 use sqlx::PgPool;
 
-use super::auth::ClientAddress;
+use super::auth::{ClientAddress, RefreshCookie};
 use crate::{
     auth::{HashError, PasswordHasher, RateLimiter, TokenIssuer, TokenKey},
     config::AuthSettings,
     repositories::{
-        AccountRepository, DatabaseProbe,
+        AccountRepository, DatabaseProbe, RefreshTokenRepository,
         memory::MemoryStore,
         postgres::{
-            PgAccountRepository, PgContributionRepository, PgDatabaseProbe, PgTaskRepository,
+            PgAccountRepository, PgContributionRepository, PgDatabaseProbe,
+            PgRefreshTokenRepository, PgTaskRepository,
         },
     },
     services::{AuthService, Clock, ContributionService, TaskService},
@@ -50,6 +51,7 @@ pub struct AppState {
     pub token_key: Arc<TokenKey>,
     pub auth_rate_limiter: Arc<RateLimiter<ClientAddress>>,
     pub trust_proxy_headers: bool,
+    pub refresh_cookie: RefreshCookie,
 }
 
 impl AppState {
@@ -62,6 +64,7 @@ impl AppState {
             TaskService::new(tasks.clone(), clock.clone()),
             ContributionService::new(contributions, tasks, clock.clone()),
             accounts,
+            Arc::new(PgRefreshTokenRepository::new(pool.clone())),
             Arc::new(PgDatabaseProbe::new(pool)),
             clock,
             auth,
@@ -74,6 +77,7 @@ impl AppState {
             TaskService::new(store.clone(), clock.clone()),
             ContributionService::new(store.clone(), store.clone(), clock.clone()),
             store.clone(),
+            store.clone(),
             store,
             clock,
             auth,
@@ -84,6 +88,7 @@ impl AppState {
         tasks: TaskService,
         contributions: ContributionService,
         accounts: Arc<dyn AccountRepository>,
+        refresh_tokens: Arc<dyn RefreshTokenRepository>,
         database: Arc<dyn DatabaseProbe>,
         clock: Arc<dyn Clock>,
         auth: AuthSetup,
@@ -96,7 +101,7 @@ impl AppState {
         Self {
             tasks,
             contributions,
-            auth: AuthService::new(accounts, auth.hasher, issuer, clock),
+            auth: AuthService::new(accounts, refresh_tokens, auth.hasher, issuer, clock),
             database,
             token_key: auth.token_key,
             auth_rate_limiter: Arc::new(RateLimiter::new(
@@ -104,6 +109,7 @@ impl AppState {
                 AUTH_RATE_WINDOW,
             )),
             trust_proxy_headers: auth.settings.trust_proxy_headers,
+            refresh_cookie: RefreshCookie::new(auth.settings.secure_cookies),
         }
     }
 }

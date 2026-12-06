@@ -103,6 +103,8 @@ pub struct AuthSettings {
     pub rate_limit: AuthRateLimit,
     /// Whether the client address is read from `X-Real-IP`, set by the reverse proxy.
     pub trust_proxy_headers: bool,
+    /// Whether the refresh token cookie is marked `Secure` (HTTPS only, plus `localhost`).
+    pub secure_cookies: bool,
 }
 
 impl Default for AuthSettings {
@@ -112,6 +114,7 @@ impl Default for AuthSettings {
             access_token_ttl: AccessTokenTtl::DEFAULT,
             rate_limit: AuthRateLimit::DEFAULT,
             trust_proxy_headers: false,
+            secure_cookies: true,
         }
     }
 }

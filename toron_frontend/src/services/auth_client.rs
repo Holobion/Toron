@@ -1,14 +1,23 @@
-use super::AuthError;
+use super::{AuthError, RefreshError};
 use crate::models::{AccessToken, EmailAddress, Password, Session, UserId};
 use serde::{Deserialize, Serialize};
 
 const REGISTER_PATH: &str = "/api/auth/register";
 const LOGIN_PATH: &str = "/api/auth/login";
+const REFRESH_PATH: &str = "/api/auth/refresh";
+const LOGOUT_PATH: &str = "/api/auth/logout";
 
 /// The result of a successful sign-in: who is signed in and the token proving it.
 #[derive(Clone, Debug)]
 pub struct SignedIn {
     pub session: Session,
+    pub access_token: AccessToken,
+}
+
+/// A new access token obtained with the refresh cookie.
+#[derive(Clone, Debug)]
+pub struct Refreshed {
+    pub user_id: UserId,
     pub access_token: AccessToken,
 }
 
@@ -78,6 +87,42 @@ impl AuthClient {
             },
             access_token: AccessToken::new(body.access_token),
         })
+    }
+
+    /// Gets a new access token with the refresh cookie the browser holds (set at sign-in,
+    /// `HttpOnly`, so this code never sees it); the backend rotates the cookie.
+    ///
+    /// Returns [`RefreshError::Expired`] when the backend refuses the cookie, and
+    /// [`RefreshError::Unavailable`] when it cannot be reached or fails.
+    pub async fn refresh(&self) -> Result<Refreshed, RefreshError> {
+        let response = self
+            .http
+            .post(format!("{}{REFRESH_PATH}", self.origin))
+            .send()
+            .await
+            .map_err(|_| RefreshError::Unavailable)?;
+        let status = response.status().as_u16();
+        if status != 200 {
+            return Err(RefreshError::from_status(status));
+        }
+        let body: TokenBody = response
+            .json()
+            .await
+            .map_err(|_| RefreshError::Unavailable)?;
+        Ok(Refreshed {
+            user_id: body.user_id,
+            access_token: AccessToken::new(body.access_token),
+        })
+    }
+
+    /// Asks the backend to revoke this browser's session and delete its refresh cookie.
+    /// Best effort: offline, the cookie stays until it expires or the next sign-in replaces it.
+    pub async fn sign_out(&self) {
+        let _ = self
+            .http
+            .post(format!("{}{LOGOUT_PATH}", self.origin))
+            .send()
+            .await;
     }
 
     async fn post_credentials(

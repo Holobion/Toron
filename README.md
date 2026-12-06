@@ -12,15 +12,16 @@ a calm overview of what is coming.
 
 ## Status
 
-Toron is an **early prototype**. Phases 1 (a local MVP in the browser) and 2
-(backend foundation) of the roadmap are done, and Phase 3 (authentication) is in
-progress; the frontend does not talk to the backend yet (Phases 3 and 4).
+Toron is an **early prototype**. Phases 1 (a local MVP in the browser), 2
+(backend foundation) and 3 (authentication) of the roadmap are done: the
+frontend signs users up and in against the backend, but tasks are not
+synchronized yet (Phase 4).
 
 | Area | What exists today |
 | --- | --- |
 | Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are saved in the browser's `localStorage` (validated again when read) and survive a reload, scoped per signed-in user. Sign-up (`/inscription`), sign-in (`/connexion`) and sign-out against the backend; every other page needs a signed-in user, and a new account starts with an empty list. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
 | Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `Contribution` (activity entry); `TaskService` and `ContributionService` (with an injected `IdGenerator` and `Clock`) can list, create, edit, change the status of and delete tasks, and add activity entries (unit tested, used by the UI through a shared store). Rules: [data model](doc/DATA_MODEL.md). |
-| Backend | Axum server layered like the frontend (`domain` → `services` → `repositories` → `routes`), with a typed configuration read from the environment (fails fast), `GET /api/health` (checks the database) and structured `tracing` logs. SQLx migrations create the `users`, `tasks` and `contributions` tables at startup. Write API: `PUT`, `PATCH` and `DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`, with every request validated and authenticated: each user only writes their own rows. Accounts: `POST /api/auth/register` and `/api/auth/login` (Argon2id, rate limited, never revealing whether an address is registered) return a 15-minute access token signed by an Ed25519 key, whose public part is published at `GET /.well-known/jwks.json`. See [doc/BACKEND.md](doc/BACKEND.md). |
+| Backend | Axum server layered like the frontend (`domain` → `services` → `repositories` → `routes`), with a typed configuration read from the environment (fails fast), `GET /api/health` (checks the database) and structured `tracing` logs. SQLx migrations create the `users`, `tasks` and `contributions` tables at startup. Write API: `PUT`, `PATCH` and `DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`, with every request validated and authenticated: each user only writes their own rows. Accounts: `POST /api/auth/register` and `/api/auth/login` (Argon2id, rate limited, never revealing whether an address is registered) return a 15-minute access token signed by an Ed25519 key, whose public part is published at `GET /.well-known/jwks.json`, and an `HttpOnly` refresh cookie (`/api/auth/refresh` rotates it, `/api/auth/logout` revokes it; stored hashed, reuse revokes the session). See [doc/BACKEND.md](doc/BACKEND.md). |
 | Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `db/` creates the PowerSync replication role. The PowerSync configuration (`powersync/`) is Phase 4. |
 | Tooling | GitHub Actions: one workflow per crate (fmt, clippy, tests, WASM build, end-to-end tests with thirtyfour), then the Docker image published to GHCR once checks pass. See [doc/DEVOPS.md](doc/DEVOPS.md). |
 
@@ -100,7 +101,7 @@ In development mode:
 | Service | Technology | Port | Role |
 | --- | --- | --- | --- |
 | `frontend` | Dioxus (Rust, WASM), Nginx in production | `8000` (production), `8081` (development, `FRONTEND_DEV_PORT`) | Web UI |
-| `backend` | Axum (Rust) | `3000` | Health check (`/api/health`) and write API; planned: authentication, JWKS |
+| `backend` | Axum (Rust) | `3000` | Health check (`/api/health`), accounts and tokens (`/api/auth/*`), JWKS, write API |
 | `powersync` | PowerSync service `1.29.1` (pinned) | `8080` | Planned: sync stream to clients |
 | `postgres` | PostgreSQL 16 with `wal_level=logical` | `5432` | Source database |
 

@@ -145,7 +145,9 @@ Rules that apply to every story:
 | `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change of the signed-in user (see [Write API](#write-api)) | 2.5, 3.3 (done) |
 | `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change of the signed-in user | 2.5, 3.3 (done) |
 | `POST /api/auth/register` | Create an account (see [Accounts](#accounts)) | 3.2 (done) |
-| `POST /api/auth/login` | Sign in and receive an access token | 3.2 (done) |
+| `POST /api/auth/login` | Sign in: an access token, and the refresh cookie | 3.2, 3.5 (done) |
+| `POST /api/auth/refresh` | Exchange the refresh cookie for a new access token (see [Refresh tokens](#refresh-tokens)) | 3.5 (done) |
+| `POST /api/auth/logout` | Revoke the session of the refresh cookie and delete the cookie | 3.5 (done) |
 | `GET /.well-known/jwks.json` | Public signing keys for PowerSync (see [Signing key](#signing-key)) | 3.1 (done) |
 
 ## Accounts
@@ -156,7 +158,9 @@ email address and a password.
 | Request | Body | Success | Errors |
 | --- | --- | --- | --- |
 | `POST /api/auth/register` | `email`, `password` (12 to 128 characters) | `202` with no body | `422` invalid fields, `429` |
-| `POST /api/auth/login` | `email`, `password` | `200` `{"access_token": "eyJ…", "token_type": "Bearer", "expires_in": 900, "user_id": "…"}` | `401 invalid_credentials`, `422`, `429` |
+| `POST /api/auth/login` | `email`, `password` | `200` `{"access_token": "eyJ…", "token_type": "Bearer", "expires_in": 900, "user_id": "…"}` and the refresh cookie | `401 invalid_credentials`, `422`, `429` |
+| `POST /api/auth/refresh` | none (the cookie) | `200` with the same body, and a new cookie | `401 unauthorized` (and the cookie deleted), `429` |
+| `POST /api/auth/logout` | none (the cookie) | `204`, cookie deleted | `429` |
 
 **No answer reveals whether an address has an account.** Signing up with an
 address that already has one answers the same `202`, after the same hashing
@@ -167,8 +171,8 @@ decoy Argon2 hash so the timing is comparable.
 
 **Passwords** are hashed with **Argon2id** (OWASP parameters: 19 MiB, 2
 passes, 1 lane, random 16-byte salt) on a blocking thread, and stored as a PHC
-string. They are never logged; `Password`, `PasswordDigest`, `AccessToken` and
-`EmailAddress` hide their value in `Debug` output (the address shows only its
+string. They are never logged; `Password`, `PasswordDigest`, `AccessToken`,
+`RefreshToken` and `EmailAddress` hide their value in `Debug` output (the address shows only its
 domain).
 
 **Access tokens** are JWTs signed with the [signing key](#signing-key):
@@ -189,6 +193,39 @@ when `TRUST_PROXY_HEADERS=true` (Compose sets it). Only enable it when clients
 cannot reach the backend without going through the proxy, otherwise they can
 choose their own address. There is no email verification or password reset
 yet (Phase 12.5).
+
+### Refresh tokens
+
+The access token lives 15 minutes and only in the client's memory. To get a
+new one without asking for the password, sign-in also sets a **refresh
+token** cookie:
+
+```text
+toron_refresh=<43 random base64url characters>; Max-Age=2592000; Path=/api/auth; HttpOnly; SameSite=Strict; Secure
+```
+
+- `HttpOnly`: page scripts cannot read it, so an XSS cannot steal it.
+  `SameSite=Strict` and the `POST`-only endpoints keep other sites from using
+  it. `Path=/api/auth`: it is never sent to the rest of the API.
+  `Secure`: HTTPS only (browsers also accept it on `http://localhost` and
+  `127.0.0.1`); set `REFRESH_COOKIE_SECURE=false` only for plain-HTTP setups
+  on another host.
+- **Stored hashed**: the `refresh_tokens` table keeps the SHA-256 digest of
+  each token, never the token, so a leaked table cannot be replayed.
+- **Rotated**: each refresh marks the token used and sets its successor
+  (atomically, `UPDATE … WHERE rotated_at IS NULL`). A token lives 30 days
+  (`REFRESH_TOKEN_TTL`) from its issue, so the session slides forward with
+  use: a user who comes back after up to 30 days offline is still signed in.
+- **Reuse detection**: the tokens of one sign-in form a family. Using a token
+  again more than 30 seconds (`REFRESH_REUSE_GRACE`) after its rotation means
+  it was copied: the whole family is revoked and both the thief and the user
+  must sign in again. Inside those 30 seconds (two tabs refreshing at once),
+  the second request gets an access token but no new cookie, since the
+  browser already holds the successor.
+- **Sign-out** revokes the family and deletes the cookie. Other sign-ins (other
+  devices) are separate families and stay signed in.
+- `401` on refresh means "sign in again"; the client must treat any other
+  failure (offline, `5xx`) as temporary and keep the user signed in.
 
 Example:
 
@@ -286,6 +323,7 @@ Migrations live in `toron_backend/migrations/` and follow
 | Table | Columns | Constraints and indexes |
 | --- | --- | --- |
 | `users` | `id uuid` PK, `created_at`, `updated_at` | `updated_at >= created_at` |
+| `refresh_tokens` | `id uuid` PK, `family_id`, `user_id` → `users` (cascade), `token_hash bytea`, `created_at`, `expires_at`, `rotated_at`, `revoked_at` (nullable) | unique `token_hash` of 32 bytes (SHA-256), `expires_at > created_at`, indexes on `family_id` and `user_id`; **not published** to PowerSync |
 | `credentials` | `user_id` PK → `users` (cascade), `email`, `password_hash`, `created_at`, `updated_at` | unique `email`, stored trimmed and lowercased; hash is an Argon2 PHC string; **not published** to PowerSync |
 | `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
 | `contributions` | `id uuid` PK, `task_id`, `owner_id` → `users`, `content`, `created_at`, `updated_at`, `deleted_at` (nullable) | `(task_id, owner_id)` → `tasks (id, owner_id)` so an entry always has its task's owner, content 1–5000 characters, `updated_at >= created_at`, indexes on `(task_id, created_at)` and `owner_id` |
@@ -366,6 +404,7 @@ loaded first when present. Docker Compose sets the variables from the root
 | `ACCESS_TOKEN_TTL_SECONDS` | no | `900` | Access token lifetime, 60 to 86400 |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | no | `30` | Requests to `/api/auth/*` per client address and minute, 1 to 100000 |
 | `TRUST_PROXY_HEADERS` | no | `false` (`true` in Compose) | `true` or `false`: read the client address from `X-Real-IP` |
+| `REFRESH_COOKIE_SECURE` | no | `true` | `true` or `false`: mark the refresh cookie `Secure`; turn off only for plain HTTP on a host other than `localhost` |
 
 Blank values count as unset. Any invalid value stops the process before it
 listens, with a message such as `invalid configuration: PORT must be a number

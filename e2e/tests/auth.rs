@@ -1,7 +1,7 @@
 use thirtyfour::By;
 use toron_e2e::{
     E2eError, TestApp,
-    account::{TEST_PASSWORD, sign_out, sign_up, submit_credentials, wait_for},
+    account::{TEST_PASSWORD, post_from_page, sign_out, sign_up, submit_credentials, wait_for},
     page::{create_todo_task, open_and_wait_for},
 };
 
@@ -97,5 +97,44 @@ async fn one_users_tasks_are_not_shown_to_the_next_user_of_the_device() -> Resul
         second.email
     );
 
+    app.shutdown().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reload_keeps_the_user_signed_in_with_a_working_refresh_cookie() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    let user = sign_up(&app).await?;
+
+    app.driver.refresh().await?;
+    wait_for(&app.driver, "#tasks h2").await?;
+
+    let account = app.driver.find(By::Css(".navbar-email")).await?;
+    assert_eq!(account.text().await?, user.email);
+    assert_eq!(post_from_page(&app.driver, "/api/auth/refresh").await?, 200);
+
+    app.shutdown().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_out_revokes_the_refresh_cookie() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    sign_up(&app).await?;
+
+    sign_out(&app.driver).await?;
+
+    assert_eq!(post_from_page(&app.driver, "/api/auth/refresh").await?, 401);
+    app.shutdown().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_ended_by_the_server_signs_out_at_the_next_start() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    sign_up(&app).await?;
+    assert_eq!(post_from_page(&app.driver, "/api/auth/logout").await?, 204);
+
+    app.driver.refresh().await?;
+
+    wait_for(&app.driver, "#sign-in #auth-form").await?;
+    assert_eq!(app.driver.current_url().await?.path(), "/connexion");
     app.shutdown().await
 }

@@ -246,8 +246,9 @@ account pages.
   (`user_id` and `email`). The form checks the same rules as the backend before
   sending anything.
 - `services::AuthClient` calls `POST /api/auth/register` then
-  `POST /api/auth/login` (sign-up) or only the latter (sign-in), on the page's
-  own origin, and turns failures into a typed `AuthError`. Messages are French
+  `POST /api/auth/login` (sign-up) or only the latter (sign-in),
+  `POST /api/auth/refresh` and `POST /api/auth/logout`, on the page's own
+  origin, and turns failures into a typed `AuthError`. Messages are French
   and never say whether an address has an account: a sign-up with a taken
   address reads `Impossible de créer ce compte. Si tu as déjà un compte,
   connecte-toi.`
@@ -257,19 +258,29 @@ Token storage trade-off (web target):
 
 | What | Where | Why |
 | --- | --- | --- |
-| Access token (15 min) | memory only (`Signal`) | Nothing a script can read from storage; lost on reload |
+| Access token (15 min) | memory only (`Signal`) | Nothing a script can read from storage; lost on reload, then fetched again with the refresh cookie |
+| Refresh token (30 days, rotated) | `HttpOnly` cookie set by the backend, path `/api/auth` | Page scripts cannot read it at all; see [BACKEND.md](BACKEND.md#refresh-tokens) |
 | Session marker (`user_id`, email) | `localStorage` (`toron.session.v1`) | Not a secret; keeps the user signed in across reloads and offline, so local tasks stay reachable |
 
 A token in `localStorage` would survive reloads but could be read by any
 script running on the page (XSS); an `HttpOnly` cookie cannot be read by
-scripts at all. So the long-lived credential of the refresh flow (story 3.5)
-is an `HttpOnly` cookie, and the access token stays in memory. The marker
-alone grants nothing on the backend: API calls need the token. Signing out
-removes the marker and the token; the user's local tasks stay on the device,
-scoped to their id, for their next sign-in. Covered by `e2e/tests/auth.rs`
+scripts at all. So the long-lived credential is an `HttpOnly` cookie, and the
+access token stays in memory. The marker alone grants nothing on the backend:
+API calls need the token.
+
+At startup, `SessionStore::restore` calls `/api/auth/refresh` when a session
+is stored (`services::restore_action` decides): a token for the same user is
+kept; a `401` (expired, revoked or reused) signs out on this device; any other
+failure (offline, server down) keeps the user signed in with their local data,
+so going offline and back never signs anyone out unexpectedly. Phase 4 will
+refresh again before syncing. Signing out calls `/api/auth/logout` (best
+effort: offline, the cookie stays until it expires or the next sign-in
+replaces it) and removes the marker and the token; the user's local tasks
+stay on the device, scoped to their id, for their next sign-in. Covered by `e2e/tests/auth.rs`
 (sign up, empty list, sign out, sign in again; guard; wrong password; short
 password; a second user on the same browser does not see the first one's
-tasks).
+tasks; a reload stays signed in with a working refresh cookie; sign-out
+revokes it; a session ended by the server signs out at the next start).
 
 ### Local persistence
 

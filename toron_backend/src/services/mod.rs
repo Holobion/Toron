@@ -6,7 +6,10 @@ mod contribution_service;
 mod error;
 mod task_service;
 
-pub use auth_service::{AuthService, FAILED_SIGN_IN_LIMIT, FAILED_SIGN_IN_WINDOW};
+pub use auth_service::{
+    AuthService, FAILED_SIGN_IN_LIMIT, FAILED_SIGN_IN_WINDOW, Grant, REFRESH_REUSE_GRACE,
+    REFRESH_TOKEN_TTL,
+};
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use contribution_service::{ContributionDraft, ContributionService};
 pub use error::{Entity, FieldError, ServiceError};

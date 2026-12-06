@@ -49,6 +49,8 @@ pub enum ServiceError {
     Conflict(Entity),
     #[error("invalid email or password")]
     InvalidCredentials,
+    #[error("the session expired or was revoked; sign in again")]
+    InvalidSession,
     #[error("too many attempts, retry in {} seconds", .0.0.as_secs())]
     TooManyAttempts(RetryAfter),
     #[error("internal error: {0}")]

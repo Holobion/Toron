@@ -4,12 +4,17 @@ use std::{
 };
 
 use async_trait::async_trait;
+use uuid::Uuid;
 
 use super::{
-    AccountRepository, ContributionRepository, DatabaseProbe, NewAccount, RepositoryError,
-    StoredAccount, TaskRepository, UserRepository, WriteOutcome,
+    AccountRepository, ContributionRepository, DatabaseProbe, NewAccount, NewRefreshToken,
+    RefreshTokenRepository, RepositoryError, StoredAccount, StoredRefreshToken, TaskRepository,
+    UserRepository, WriteOutcome,
 };
-use crate::domain::{Contribution, ContributionId, EmailAddress, Task, TaskId, Timestamp, UserId};
+use crate::{
+    auth::RefreshTokenDigest,
+    domain::{Contribution, ContributionId, EmailAddress, Task, TaskId, Timestamp, UserId},
+};
 
 /// In-memory implementation of every repository, with the same guards as the PostgreSQL one.
 /// Used by tests that do not need a database.
@@ -19,6 +24,7 @@ pub struct MemoryStore {
     accounts: Mutex<HashMap<EmailAddress, StoredAccount>>,
     tasks: Mutex<HashMap<TaskId, Task>>,
     contributions: Mutex<HashMap<ContributionId, Contribution>>,
+    refresh_tokens: Mutex<HashMap<RefreshTokenDigest, StoredRefreshToken>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -180,6 +186,47 @@ impl ContributionRepository for MemoryStore {
 #[async_trait]
 impl DatabaseProbe for MemoryStore {
     async fn ping(&self) -> Result<(), RepositoryError> {
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl RefreshTokenRepository for MemoryStore {
+    async fn insert(&self, token: &NewRefreshToken) -> Result<(), RepositoryError> {
+        lock(&self.refresh_tokens).insert(
+            token.digest,
+            StoredRefreshToken {
+                id: token.id,
+                family_id: token.family_id,
+                user_id: token.user_id,
+                expires_at: token.expires_at,
+                rotated_at: None,
+                revoked_at: None,
+            },
+        );
+        Ok(())
+    }
+
+    async fn find(
+        &self,
+        digest: &RefreshTokenDigest,
+    ) -> Result<Option<StoredRefreshToken>, RepositoryError> {
+        Ok(lock(&self.refresh_tokens).get(digest).cloned())
+    }
+
+    async fn mark_rotated(&self, id: Uuid, at: Timestamp) -> Result<bool, RepositoryError> {
+        let mut tokens = lock(&self.refresh_tokens);
+        let token = tokens.values_mut().find(|token| {
+            token.id == id && token.rotated_at.is_none() && token.revoked_at.is_none()
+        });
+        Ok(token.map(|token| token.rotated_at = Some(at)).is_some())
+    }
+
+    async fn revoke_family(&self, family_id: Uuid, at: Timestamp) -> Result<(), RepositoryError> {
+        lock(&self.refresh_tokens)
+            .values_mut()
+            .filter(|token| token.family_id == family_id && token.revoked_at.is_none())
+            .for_each(|token| token.revoked_at = Some(at));
         Ok(())
     }
 }

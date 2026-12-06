@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use toron_backend::auth::AccessClaims;
 use uuid::Uuid;
 
-use super::app::send;
+use super::app::{json_request, send};
 
 pub const PASSWORD: &str = "correct horse battery";
 
@@ -35,6 +35,15 @@ pub async fn register(app: &Router, email: &str, password: &str) -> StatusCode {
         assert_eq!(body, Value::Null, "the answer carries nothing to compare");
     }
     status
+}
+
+/// Builds a sign-in request.
+pub fn login_request(email: &str, password: &str) -> axum::http::Request<axum::body::Body> {
+    json_request(
+        Method::POST,
+        "/api/auth/login",
+        Some(credentials(email, password)),
+    )
 }
 
 /// Signs in and returns the status and body.

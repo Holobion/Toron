@@ -5,4 +5,5 @@
 pub mod app;
 pub mod auth_scenarios;
 pub mod fixtures;
+pub mod refresh_scenarios;
 pub mod scenarios;

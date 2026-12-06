@@ -2,6 +2,7 @@
 
 mod accounts;
 mod contributions;
+mod refresh_tokens;
 mod rows;
 mod tasks;
 mod users;
@@ -12,6 +13,7 @@ use std::time::Duration;
 
 pub use accounts::PgAccountRepository;
 pub use contributions::PgContributionRepository;
+pub use refresh_tokens::PgRefreshTokenRepository;
 pub use tasks::PgTaskRepository;
 pub use users::PgUserRepository;
 
