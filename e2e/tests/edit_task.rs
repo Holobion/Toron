@@ -1,5 +1,5 @@
 use thirtyfour::{By, Key, WebElement};
-use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+use toron_e2e::{E2eError, TestApp, account::sign_up, page::create_todo_task};
 
 const TASK_ITEM: &str = "#tasks .task-item";
 
@@ -13,15 +13,9 @@ async fn replace_text(field: &WebElement, text: &str) -> Result<(), E2eError> {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_edited_task_shows_its_new_title_and_description() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
-    open_and_wait_for(
-        &app.driver,
-        &app.url("/"),
-        By::Css(TASK_ITEM),
-        app.startup_timeout(),
-    )
-    .await?
-    .click()
-    .await?;
+    sign_up(&app).await?;
+    create_todo_task(&app.driver, "Préparer la première tâche").await?;
+    app.driver.find(By::Css(TASK_ITEM)).await?.click().await?;
 
     app.driver
         .find(By::Css(".task-detail-edit"))
@@ -69,15 +63,9 @@ async fn an_edited_task_shows_its_new_title_and_description() -> Result<(), E2eE
 #[tokio::test(flavor = "multi_thread")]
 async fn an_empty_title_is_rejected_and_nothing_changes() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
-    open_and_wait_for(
-        &app.driver,
-        &app.url("/"),
-        By::Css(TASK_ITEM),
-        app.startup_timeout(),
-    )
-    .await?
-    .click()
-    .await?;
+    sign_up(&app).await?;
+    create_todo_task(&app.driver, "Préparer la première tâche").await?;
+    app.driver.find(By::Css(TASK_ITEM)).await?.click().await?;
 
     app.driver
         .find(By::Css(".task-detail-edit"))

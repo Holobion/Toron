@@ -1,12 +1,18 @@
 use thirtyfour::{By, Key};
-use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+use toron_e2e::{
+    E2eError, TestApp,
+    account::sign_up,
+    page::{create_todo_task, open_and_wait_for},
+};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_added_entry_shows_in_the_log_with_its_time() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
+    sign_up(&app).await?;
+    let task_path = create_todo_task(&app.driver, "Préparer la première tâche").await?;
     open_and_wait_for(
         &app.driver,
-        &app.url("/tasks/mock-1"),
+        &app.url(&task_path),
         By::Css(".activity-log"),
         app.startup_timeout(),
     )
@@ -68,9 +74,11 @@ async fn an_added_entry_shows_in_the_log_with_its_time() -> Result<(), E2eError>
 #[tokio::test(flavor = "multi_thread")]
 async fn an_empty_entry_is_rejected() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
+    sign_up(&app).await?;
+    let task_path = create_todo_task(&app.driver, "Préparer la première tâche").await?;
     open_and_wait_for(
         &app.driver,
-        &app.url("/tasks/mock-1"),
+        &app.url(&task_path),
         By::Css(".activity-log"),
         app.startup_timeout(),
     )

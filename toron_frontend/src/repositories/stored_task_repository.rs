@@ -22,17 +22,6 @@ impl<S: KeyValueStorage> StoredTaskRepository<S> {
         Self { storage }
     }
 
-    /// Stores `tasks` when nothing has ever been stored, so a first launch has sample data
-    /// without bringing deleted samples back later.
-    ///
-    /// Returns a storage error when the storage cannot be read or written.
-    pub fn seed_if_empty(&mut self, tasks: &[Task]) -> Result<(), TaskRepositoryError> {
-        if self.storage.get(TASKS_KEY)?.is_none() {
-            self.save(tasks)?;
-        }
-        Ok(())
-    }
-
     fn save(&mut self, tasks: &[Task]) -> Result<(), TaskRepositoryError> {
         let records: Vec<StoredTask> = tasks.iter().map(StoredTask::from).collect();
         write_records(&mut self.storage, TASKS_KEY, &records)?;
@@ -109,21 +98,6 @@ mod tests {
         let tasks = second.list().expect("listed");
         assert_eq!(tasks.len(), 2);
         assert_eq!(tasks[0], updated);
-    }
-
-    #[test]
-    fn seeds_only_an_empty_storage() {
-        let mut repository = StoredTaskRepository::new(InMemoryStorage::default());
-        repository
-            .seed_if_empty(&[task("seed", "Exemple")])
-            .expect("seeded");
-        repository
-            .seed_if_empty(&[task("other", "Autre")])
-            .expect("not seeded again");
-
-        let tasks = repository.list().expect("listed");
-        assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].id.as_str(), "seed");
     }
 
     #[test]

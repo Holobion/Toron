@@ -1,9 +1,11 @@
 use crate::{
+    components::AuthMode,
     models::{
-        ContributionContentError, SyncStatus, TaskDescriptionError, TaskFilter, TaskStatus,
-        TaskTitleError,
+        ContributionContentError, EmailError, PasswordError, SyncStatus, TaskDescriptionError,
+        TaskFilter, TaskStatus, TaskTitleError,
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
+    services::AuthError,
     state::StoreError,
     storage::StorageError,
 };
@@ -81,6 +83,62 @@ pub fn contribution_content_error_label(error: &ContributionContentError) -> Str
         ContributionContentError::TooLong { max } => {
             format!("L'entrée ne peut pas dépasser {max} caractères.")
         }
+    }
+}
+
+/// Returns the French message shown when an email address is rejected.
+pub fn email_error_label(error: &EmailError) -> String {
+    match error {
+        EmailError::Empty => "L'adresse e-mail est obligatoire.".to_owned(),
+        EmailError::TooLong { max } => {
+            format!("L'adresse e-mail ne peut pas dépasser {max} caractères.")
+        }
+        EmailError::Malformed => "Cette adresse e-mail n'est pas valide.".to_owned(),
+    }
+}
+
+/// Returns the French message shown when a password is rejected.
+pub fn password_error_label(error: &PasswordError) -> String {
+    match error {
+        PasswordError::Empty => "Le mot de passe est obligatoire.".to_owned(),
+        PasswordError::TooShort { min } => {
+            format!("Le mot de passe doit contenir au moins {min} caractères.")
+        }
+        PasswordError::TooLong { max } => {
+            format!("Le mot de passe ne peut pas dépasser {max} caractères.")
+        }
+    }
+}
+
+/// Returns the French message shown when signing up or in fails. It never says whether an
+/// account exists for the address, like the backend.
+pub fn auth_error_label(error: &AuthError, mode: AuthMode) -> String {
+    match (error, mode) {
+        (AuthError::InvalidCredentials, AuthMode::SignIn) => {
+            "Adresse e-mail ou mot de passe incorrect.".to_owned()
+        }
+        (AuthError::InvalidCredentials, AuthMode::SignUp) => {
+            "Impossible de créer ce compte. Si tu as déjà un compte, connecte-toi.".to_owned()
+        }
+        (
+            AuthError::TooManyAttempts {
+                retry_after_seconds: Some(seconds),
+            },
+            _,
+        ) => {
+            format!("Trop de tentatives. Réessaie dans {seconds} secondes.")
+        }
+        (
+            AuthError::TooManyAttempts {
+                retry_after_seconds: None,
+            },
+            _,
+        ) => "Trop de tentatives. Réessaie dans quelques minutes.".to_owned(),
+        (AuthError::Rejected, _) => "Ces informations ont été refusées par le serveur.".to_owned(),
+        (AuthError::Unreachable, _) => {
+            "Le serveur est injoignable. Vérifie ta connexion puis réessaie.".to_owned()
+        }
+        (AuthError::Unexpected, _) => "Une erreur inattendue est survenue.".to_owned(),
     }
 }
 
@@ -202,5 +260,34 @@ mod tests {
             assert!(!empty_list_label(filter).is_empty());
         }
         assert_eq!(task_filter_label(TaskFilter::Done), "Terminées");
+    }
+
+    #[test]
+    fn auth_errors_never_say_whether_the_account_exists() {
+        let sign_in = auth_error_label(&AuthError::InvalidCredentials, AuthMode::SignIn);
+        assert_eq!(sign_in, "Adresse e-mail ou mot de passe incorrect.");
+        let sign_up = auth_error_label(&AuthError::InvalidCredentials, AuthMode::SignUp);
+        assert!(!sign_up.contains("existe"), "{sign_up}");
+    }
+
+    #[test]
+    fn labels_rate_limits_with_their_delay() {
+        assert_eq!(
+            auth_error_label(
+                &AuthError::TooManyAttempts {
+                    retry_after_seconds: Some(30)
+                },
+                AuthMode::SignIn
+            ),
+            "Trop de tentatives. Réessaie dans 30 secondes."
+        );
+    }
+
+    #[test]
+    fn labels_password_errors() {
+        assert_eq!(
+            password_error_label(&PasswordError::TooShort { min: 12 }),
+            "Le mot de passe doit contenir au moins 12 caractères."
+        );
     }
 }

@@ -1,7 +1,9 @@
-//! End-to-end test harness for Toron: starts the frontend dev server and a
+//! End-to-end test harness for Toron: starts the backend, the frontend dev server and a
 //! browser driver, and hands tests a ready-to-use WebDriver session.
 
+pub mod account;
 pub mod app;
+pub mod backend_server;
 pub mod browser;
 pub mod config;
 pub mod dev_server;

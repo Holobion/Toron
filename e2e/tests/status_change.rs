@@ -1,7 +1,8 @@
 use thirtyfour::{By, WebDriver};
 use toron_e2e::{
     E2eError, TestApp,
-    page::{open_and_wait_for, select_filter},
+    account::sign_up,
+    page::{create_todo_task, select_filter},
 };
 
 const TASK_ITEM: &str = "#tasks .task-item";
@@ -18,13 +19,9 @@ async fn advance_and_read_status(driver: &WebDriver) -> Result<(String, String),
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_moves_through_its_statuses() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
-    let task = open_and_wait_for(
-        &app.driver,
-        &app.url("/"),
-        By::Css(TASK_ITEM),
-        app.startup_timeout(),
-    )
-    .await?;
+    sign_up(&app).await?;
+    create_todo_task(&app.driver, "Préparer la première tâche").await?;
+    let task = app.driver.find(By::Css(TASK_ITEM)).await?;
     let list_badge = task.find(By::Css(".status-badge")).await?;
     assert_eq!(list_badge.text().await?, "À faire");
 

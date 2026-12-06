@@ -16,4 +16,9 @@ impl KeyValueStorage for InMemoryStorage {
         self.values.insert(key.to_owned(), value.to_owned());
         Ok(())
     }
+
+    fn remove(&mut self, key: &str) -> Result<(), StorageError> {
+        self.values.remove(key);
+        Ok(())
+    }
 }

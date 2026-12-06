@@ -35,6 +35,12 @@ dx serve --platform desktop
 Tailwind needs no separate install: since Dioxus 0.7, `dx serve` detects
 `tailwind.css` next to `Cargo.toml` and compiles it automatically.
 
+Signing up and in needs the backend: `dx serve` forwards `/api/*` to
+`http://localhost:3000` (the `[[web.proxy]]` entry of `Dioxus.toml`), so the
+page and the API share one origin, like behind nginx in the container image.
+Start the backend first (see [BACKEND.md](BACKEND.md)), for example with
+`docker compose up -d postgres backend` from the repository root.
+
 ## Dioxus components
 
 Before creating a custom frontend component, check whether the Dioxus
@@ -81,14 +87,18 @@ backend, PostgreSQL or PowerSync services.
 
 `e2e/` is a separate Rust crate that drives Chrome through WebDriver with
 [thirtyfour](https://crates.io/crates/thirtyfour). Requirements: Chrome, a
-`chromedriver` of the same major version, and `dx`. Run it from `e2e/`:
+`chromedriver` of the same major version, `dx`, and a PostgreSQL database for
+the backend. Run it from `e2e/`:
 
 ```bash
-cargo test
+TORON_E2E_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 ```
 
-`TestApp::start()` starts `dx serve` for `toron_frontend` and `chromedriver`,
-opens a headless Chrome session, and stops both processes when the test ends,
+`TestApp::start()` starts the backend (`cargo run` of `toron_backend` on port
+`3000`, where `dx serve` proxies `/api`, with a signing key generated for the
+run and kept only in the backend's environment), `dx serve` for
+`toron_frontend` and `chromedriver`,
+opens a headless Chrome session, and stops these processes when the test ends,
 even after a panic. Each process runs in its own process group, and the whole
 group is stopped (SIGTERM, then SIGKILL after 3 seconds), so Chrome and the
 compiler processes never outlive a test. The harness therefore runs on Linux
@@ -105,16 +115,21 @@ and macOS only.
   compiled or the startup timeout expires. A selector that never matches
   therefore fails only after that timeout; lower
   `TORON_E2E_STARTUP_TIMEOUT_SECS` locally once the app is built.
+- Every task page needs an account: tests start with `account::sign_up`, which
+  creates a new account with a unique address (so tests never share data, even
+  on a reused database), and `page::create_todo_task` when they need a task.
 - Write tests as `#[tokio::test(flavor = "multi_thread")]`: thirtyfour closes
   the browser session when the driver is dropped, which blocks on the default
   single-threaded test runtime.
 
 Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
-`process`, `readiness`, `dev_server`, `browser`, `page`, `app`).
+`process`, `readiness`, `backend_server`, `dev_server`, `browser`, `page`,
+`account`, `app`).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TORON_E2E_FRONTEND_URL` | unset | Test an already running frontend instead of starting `dx serve` |
+| `TORON_E2E_DATABASE_URL` | `DATABASE_URL` | PostgreSQL database of the backend the tests start (required unless `TORON_E2E_FRONTEND_URL` is set) |
+| `TORON_E2E_FRONTEND_URL` | unset | Test an already running frontend, with its own backend, instead of starting the backend and `dx serve` |
 | `TORON_E2E_FRONTEND_PORT` | `8090` | Port of the `dx serve` started by the tests |
 | `CHROMEDRIVER` | `chromedriver` | Path of the chromedriver binary |
 | `TORON_E2E_CHROMEDRIVER_PORT` | `9515` | Port chromedriver listens on |
@@ -123,7 +138,8 @@ Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
 
 Invalid values stop the run with an error naming the variable. In CI, the
 `End-to-end tests` job of Frontend CI uses the Chrome and chromedriver
-preinstalled on the GitHub runner, and the Docker image job waits for it.
+preinstalled on the GitHub runner and a PostgreSQL service container, builds
+the backend first, and the Docker image job waits for it.
 
 ## Run the Docker development environment
 
@@ -216,13 +232,52 @@ two injected ports, `IdGenerator` and `Clock` (`SequentialIdGenerator` and
 port where a PowerSync adapter will be added later without changing the
 service or views.
 
+### Accounts and sessions
+
+The app needs an account: `/inscription` creates one, `/connexion` signs in,
+and the `Se déconnecter` button of the top bar signs out. Every other page sits
+in the `RequireSession` layout, which sends signed-out visitors to
+`/connexion`; `RequireSignedOut` sends signed-in users away from the two
+account pages.
+
+- Models: `EmailAddress` (trimmed, lowercased, `local@domain.tld`),
+  `Password` (12 to 128 characters for a new account, redacted `Debug`),
+  `UserId` (a UUID), `AccessToken` (redacted `Debug`) and `Session`
+  (`user_id` and `email`). The form checks the same rules as the backend before
+  sending anything.
+- `services::AuthClient` calls `POST /api/auth/register` then
+  `POST /api/auth/login` (sign-up) or only the latter (sign-in), on the page's
+  own origin, and turns failures into a typed `AuthError`. Messages are French
+  and never say whether an address has an account: a sign-up with a taken
+  address reads `Impossible de créer ce compte. Si tu as déjà un compte,
+  connecte-toi.`
+- `state::SessionStore` (Dioxus context) holds who is signed in.
+
+Token storage trade-off (web target):
+
+| What | Where | Why |
+| --- | --- | --- |
+| Access token (15 min) | memory only (`Signal`) | Nothing a script can read from storage; lost on reload |
+| Session marker (`user_id`, email) | `localStorage` (`toron.session.v1`) | Not a secret; keeps the user signed in across reloads and offline, so local tasks stay reachable |
+
+A token in `localStorage` would survive reloads but could be read by any
+script running on the page (XSS); an `HttpOnly` cookie cannot be read by
+scripts at all. So the long-lived credential of the refresh flow (story 3.5)
+is an `HttpOnly` cookie, and the access token stays in memory. The marker
+alone grants nothing on the backend: API calls need the token. Signing out
+removes the marker and the token; the user's local tasks stay on the device,
+scoped to their id, for their next sign-in. Covered by `e2e/tests/auth.rs`
+(sign up, empty list, sign out, sign in again; guard; wrong password; short
+password; a second user on the same browser does not see the first one's
+tasks).
+
 ### Local persistence
 
 Tasks and activity entries are stored in the browser's `localStorage`, so they
 survive a reload (decision: localStorage rather than IndexedDB, see the
 [roadmap](ROADMAP.md#open-decisions)). The layers:
 
-- `storage/` defines `KeyValueStorage` (`get`/`set` on strings) with the browser
+- `storage/` defines `KeyValueStorage` (`get`/`set`/`remove` on strings) with the browser
   implementation (`BrowserStorage`, WASM only) and an in-memory one for tests
   and native builds; failures are a typed `StorageError` (`Unavailable`,
   `Corrupted`, `WriteFailed`).
@@ -233,15 +288,19 @@ survive a reload (decision: localStorage rather than IndexedDB, see the
   again with the domain `parse` rules when read, so corrupted or hand-edited data
   is reported (`Les données enregistrées sont illisibles.`) and never trusted.
 - Ids are random UUID v4 (`UuidGenerator`), unique across sessions.
-- On the very first launch (no `toron.tasks.v1` key), the repository is seeded
-  with a sample task; a deleted sample task does not come back.
+- Data is scoped per user: `ScopedStorage` stores every key of the signed-in
+  user under `toron.user.<user id>.` (for example
+  `toron.user.<user id>.toron.tasks.v1`), so two accounts on one browser never
+  see each other's tasks. A new account starts with an empty list (no sample
+  task any more). Tasks saved before Phase 3 under the unscoped keys are left
+  untouched and not shown; importing them into an account is Phase 4.6.
 - The in-memory `MockTaskRepository`, `MockContributionRepository` and
   `SequentialIdGenerator` remain, for unit tests only.
 
 No backend request is made yet; the `Pending` sync status represents the write
 queue that PowerSync will own in the production adapter. Covered by
 `e2e/tests/persistence.rs` (reload keeps tasks, status and entries; a deleted
-sample stays deleted; corrupted data is reported).
+task stays deleted; corrupted data is reported).
 
 ### Task details
 

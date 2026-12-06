@@ -26,6 +26,12 @@ mod local {
                     key: key.to_owned(),
                 })
         }
+
+        fn remove(&mut self, key: &str) -> Result<(), StorageError> {
+            local_storage()?
+                .remove_item(key)
+                .map_err(|_| StorageError::Unavailable)
+        }
     }
 }
 

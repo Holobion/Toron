@@ -7,11 +7,13 @@ on:
     paths:
       - "toron_frontend/**"
       - "e2e/**"
+      - "toron_backend/**"
       - ".github/workflows/frontend.yml"
   pull_request:
     paths:
       - "toron_frontend/**"
       - "e2e/**"
+      - "toron_backend/**"
       - ".github/workflows/frontend.yml"
   workflow_dispatch:
 
@@ -83,6 +85,21 @@ jobs:
     defaults:
       run:
         working-directory: e2e
+    services:
+      # Database of the backend the harness starts (sign-up and sign-in go through it)
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TORON_E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v6
 
@@ -96,6 +113,7 @@ jobs:
           workspaces: |
             e2e
             toron_frontend
+            toron_backend
 
       - uses: cargo-bins/cargo-binstall@v1.29.0
 
@@ -107,6 +125,9 @@ jobs:
 
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Build the backend the harness starts
+        run: cargo build --locked --manifest-path ../toron_backend/Cargo.toml
 
       - name: Run unit and end-to-end tests
         run: CHROMEDRIVER="${CHROMEWEBDRIVER:?CHROMEWEBDRIVER is not set on this runner}/chromedriver" cargo test --locked

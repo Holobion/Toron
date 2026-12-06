@@ -1,7 +1,8 @@
 use thirtyfour::{By, Key};
 use toron_e2e::{
     E2eError, TestApp,
-    page::{open_and_wait_for, select_filter},
+    account::sign_up,
+    page::{create_todo_task, select_filter},
 };
 
 const TASK_ITEM: &str = "#tasks .task-item";
@@ -9,15 +10,13 @@ const TASK_ITEM: &str = "#tasks .task-item";
 #[tokio::test(flavor = "multi_thread")]
 async fn the_home_list_puts_doing_tasks_first_and_filters_by_status() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
-    open_and_wait_for(
-        &app.driver,
-        &app.url("/"),
-        By::Css(".quick-capture-button"),
-        app.startup_timeout(),
-    )
-    .await?
-    .click()
-    .await?;
+    sign_up(&app).await?;
+    create_todo_task(&app.driver, "Préparer la première tâche").await?;
+    app.driver
+        .find(By::Css(".quick-capture-button"))
+        .await?
+        .click()
+        .await?;
     app.driver
         .find(By::Css(".quick-capture-input"))
         .await?

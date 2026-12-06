@@ -19,3 +19,8 @@ script = []
 # Javascript code file
 # serve: [dev-server] only
 script = []
+
+# Same-origin API calls in development: `dx serve` forwards /api/* to the backend,
+# like nginx does in the container image.
+[[web.proxy]]
+backend = "http://localhost:3000/api/"

@@ -12,4 +12,9 @@ pub trait KeyValueStorage {
     /// Returns [`StorageError::Unavailable`] when the storage cannot be used, or
     /// [`StorageError::WriteFailed`] when the write is refused.
     fn set(&mut self, key: &str, value: &str) -> Result<(), StorageError>;
+
+    /// Removes the value stored under `key`; removing a missing key does nothing.
+    ///
+    /// Returns [`StorageError::Unavailable`] when the storage cannot be used.
+    fn remove(&mut self, key: &str) -> Result<(), StorageError>;
 }

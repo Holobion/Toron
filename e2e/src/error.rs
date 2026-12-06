@@ -10,6 +10,19 @@ pub enum E2eError {
         reason: &'static str,
     },
 
+    #[error("environment variable {name} is required: {reason}")]
+    MissingEnvironment {
+        name: &'static str,
+        reason: &'static str,
+    },
+
+    #[error("{program} failed ({status}): {stderr}")]
+    CommandFailed {
+        program: String,
+        status: ExitStatus,
+        stderr: String,
+    },
+
     #[error("port {port} needed by {service} is already in use; stop the process holding it")]
     PortInUse { service: &'static str, port: u16 },
 

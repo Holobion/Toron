@@ -2,10 +2,10 @@
 // need dioxus
 use dioxus::prelude::*;
 
-use components::Navbar;
+use components::{Navbar, RequireSession, RequireSignedOut};
 use models::TaskId;
-use state::provide_task_store;
-use views::{Home, TaskPage};
+use state::provide_session_store;
+use views::{Home, SignIn, SignUp, TaskPage};
 
 /// Define reusable UI components for the application.
 mod components;
@@ -27,10 +27,17 @@ mod views;
 #[rustfmt::skip]
 enum Route {
     #[layout(Navbar)]
-    #[route("/")]
-    Home {},
-    #[route("/tasks/:id")]
-    TaskPage { id: TaskId },
+        #[layout(RequireSignedOut)]
+            #[route("/connexion")]
+            SignIn {},
+            #[route("/inscription")]
+            SignUp {},
+        #[end_layout]
+        #[layout(RequireSession)]
+            #[route("/")]
+            Home {},
+            #[route("/tasks/:id")]
+            TaskPage { id: TaskId },
 }
 
 // We can import assets in dioxus with the `asset!` macro. This macro takes a path to an asset relative to the crate root.
@@ -50,7 +57,7 @@ fn main() {
 /// The root application component.
 #[component]
 fn App() -> Element {
-    provide_task_store();
+    provide_session_store();
     rsx! {
         // we are using the `document::Link` component to add a link to our favicon and main CSS file into the head of our app.
         document::Link { rel: "icon", href: FAVICON }

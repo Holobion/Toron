@@ -1,6 +1,6 @@
 use crate::error::E2eError;
 use std::time::Duration;
-use thirtyfour::{By, WebDriver, WebElement, prelude::ElementQueryable};
+use thirtyfour::{By, Key, WebDriver, WebElement, prelude::ElementQueryable};
 use tokio::time::{Instant, sleep};
 
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -52,4 +52,41 @@ pub async fn select_filter(driver: &WebDriver, label: &str) -> Result<(), E2eErr
         .click()
         .await?;
     Ok(())
+}
+
+/// Captures a task titled `title` from the home list, plans it (`Backlog` → `À faire`) and comes
+/// back to the active list, where it is then the only task.
+///
+/// Returns the path of the task's detail page, or an [`E2eError::WebDriver`] if a step fails.
+pub async fn create_todo_task(driver: &WebDriver, title: &str) -> Result<String, E2eError> {
+    driver
+        .find(By::Css(".quick-capture-button"))
+        .await?
+        .click()
+        .await?;
+    driver
+        .find(By::Css(".quick-capture-input"))
+        .await?
+        .send_keys(title.to_owned() + Key::Enter)
+        .await?;
+    driver
+        .find(By::XPath(format!(
+            "//*[contains(@class, 'task-item') and contains(., '{title}')]"
+        )))
+        .await?
+        .click()
+        .await?;
+    let path = driver.current_url().await?.path().to_owned();
+    driver
+        .find(By::Css(".task-detail-advance"))
+        .await?
+        .click()
+        .await?;
+    driver
+        .find(By::Css(".task-detail-back"))
+        .await?
+        .click()
+        .await?;
+    select_filter(driver, "À faire et en cours").await?;
+    Ok(path)
 }

@@ -10,7 +10,7 @@ crate-specific checks, see [FRONTEND.md](FRONTEND.md) and [BACKEND.md](BACKEND.m
 
 ```mermaid
 flowchart LR
-    push[Push / pull request / tag] --> fe{toron_frontend or e2e changed?}
+    push[Push / pull request / tag] --> fe{toron_frontend, e2e or toron_backend changed?}
     push --> be{toron_backend changed?}
     fe -- yes --> fchecks[Format, lint and test]
     fe -- yes --> wasm[WASM build]
@@ -38,7 +38,7 @@ the pipeline stops at the registry.
 | --- | --- | --- |
 | Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
 | WASM build | `toron_frontend/` | `dx build --platform web` |
-| End-to-end tests | `e2e/` | fmt, clippy, then `cargo test --locked` (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
+| End-to-end tests | `e2e/` | fmt, clippy, a build of the backend, then `cargo test --locked` against a PostgreSQL service container (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
 | Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait postgres backend`, then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication |
 | Docker image | repository root | Build the crate's `Dockerfile`, push to GHCR (see [Container images](#container-images)) |
 
@@ -51,7 +51,7 @@ the Chrome and chromedriver preinstalled on the GitHub `ubuntu-latest` runner
 
 | Event | Frontend CI | Backend CI |
 | --- | --- | --- |
-| Push to any branch | if `toron_frontend/**`, `e2e/**` or `frontend.yml` changed | if `toron_backend/**`, `db/**`, `docker-compose.yml` or `backend.yml` changed |
+| Push to any branch | if `toron_frontend/**`, `e2e/**`, `toron_backend/**` or `frontend.yml` changed | if `toron_backend/**`, `db/**`, `docker-compose.yml` or `backend.yml` changed |
 | Pull request | same path filter | same path filter |
 | Tag `vX.Y.Z` | always | always |
 | Manual (Actions tab, "Run workflow") | always | always |
@@ -228,6 +228,7 @@ the first local MVP.
 | `cargo ... --locked` fails in CI | `Cargo.lock` is out of date: run the command locally without `--locked` and commit the lock file. |
 | `dx and dioxus versions are incompatible` warning | The installed `dx` differs from the `dioxus` crate in `Cargo.lock`; see [Updating a version](#updating-a-version). |
 | `CHROMEWEBDRIVER is not set on this runner` | The end-to-end job ran on a runner without preinstalled chromedriver; use `ubuntu-latest` or set `CHROMEDRIVER`. |
-| `PortInUse` in end-to-end tests | A process still holds `8090` or `9515` (often a leftover `dx serve`); stop it or set `TORON_E2E_FRONTEND_PORT` / `TORON_E2E_CHROMEDRIVER_PORT`. |
+| `PortInUse` in end-to-end tests | A process still holds `8090`, `9515` or `3000` (often a leftover `dx serve`, or the Compose backend); stop it or set `TORON_E2E_FRONTEND_PORT` / `TORON_E2E_CHROMEDRIVER_PORT`. Port `3000` is fixed: `dx serve` proxies `/api` to it. |
+| `TORON_E2E_DATABASE_URL is required` | The end-to-end tests start the backend, which needs PostgreSQL; set `TORON_E2E_DATABASE_URL` (or `DATABASE_URL`). |
 | Frontend container exits with `host not found in upstream` | It was started outside Compose; run it with the stack or add `--add-host backend:… --add-host powersync:…`. |
 | Port `8080` already in use | PowerSync and a standalone `dx serve` both default to it; see [Ports](#ports). |

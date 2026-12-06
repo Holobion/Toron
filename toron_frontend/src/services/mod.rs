@@ -1,11 +1,15 @@
-//! Application services containing task use cases.
+//! Application services containing task and account use cases.
 
+mod auth_client;
+mod auth_error;
 mod clock;
 mod contribution_service;
 mod id_generator;
 mod task_service;
 mod uuid_generator;
 
+pub use auth_client::{AuthClient, SignedIn};
+pub use auth_error::AuthError;
 #[cfg(test)]
 pub use clock::StepClock;
 pub use clock::{Clock, SystemClock};

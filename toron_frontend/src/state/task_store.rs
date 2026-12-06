@@ -2,21 +2,20 @@ use super::StoreError;
 use crate::{
     models::{
         Contribution, ContributionContent, NewTask, Task, TaskDescription, TaskFilter, TaskId,
-        TaskStatus, TaskTitle,
+        TaskStatus, TaskTitle, UserId,
     },
-    repositories::{
-        seed_tasks, StoredContributionRepository, StoredTaskRepository, TaskRepositoryError,
-    },
+    repositories::{StoredContributionRepository, StoredTaskRepository, TaskRepositoryError},
     services::{ContributionService, SystemClock, TaskService, UuidGenerator},
-    storage::{default_storage, AppStorage},
+    storage::{default_storage, AppStorage, ScopedStorage},
 };
 use dioxus::prelude::*;
 
-type AppTaskService = TaskService<StoredTaskRepository<AppStorage>, UuidGenerator, SystemClock>;
+type UserStorage = ScopedStorage<AppStorage>;
+type AppTaskService = TaskService<StoredTaskRepository<UserStorage>, UuidGenerator, SystemClock>;
 type AppContributionService =
-    ContributionService<StoredContributionRepository<AppStorage>, UuidGenerator, SystemClock>;
+    ContributionService<StoredContributionRepository<UserStorage>, UuidGenerator, SystemClock>;
 
-/// The single task state of the app: views read it and write through it, and every
+/// The task state of the signed-in user: views read it and write through it, and every
 /// view that read it re-renders after a change. It is `Copy`, so it can be moved into event handlers.
 #[derive(Clone, Copy)]
 pub struct TaskStore {
@@ -27,15 +26,15 @@ pub struct TaskStore {
 }
 
 impl TaskStore {
-    fn new() -> Self {
-        let mut task_repository = StoredTaskRepository::new(default_storage());
-        let startup_error = task_repository
-            .seed_if_empty(&seed_tasks())
-            .err()
-            .map(StoreError::from);
-        let tasks = TaskService::new(task_repository, UuidGenerator, SystemClock);
+    fn for_user(user: &UserId) -> Self {
+        let storage = || ScopedStorage::new(default_storage(), user);
+        let tasks = TaskService::new(
+            StoredTaskRepository::new(storage()),
+            UuidGenerator,
+            SystemClock,
+        );
         let contributions = ContributionService::new(
-            StoredContributionRepository::new(default_storage()),
+            StoredContributionRepository::new(storage()),
             UuidGenerator,
             SystemClock,
         );
@@ -43,7 +42,7 @@ impl TaskStore {
             tasks: Signal::new(tasks),
             contributions: Signal::new(contributions),
             filter: Signal::new(TaskFilter::default()),
-            last_error: Signal::new(startup_error),
+            last_error: Signal::new(None),
         }
     }
 
@@ -164,9 +163,11 @@ impl TaskStore {
     }
 }
 
-/// Creates the [`TaskStore`] and makes it available to every descendant of the calling component.
-pub fn provide_task_store() -> TaskStore {
-    use_context_provider(TaskStore::new)
+/// Creates the [`TaskStore`] of `user`, on local storage scoped to that user, and makes it
+/// available to every descendant of the calling component.
+pub fn provide_task_store(user: &UserId) -> TaskStore {
+    let user = user.clone();
+    use_context_provider(move || TaskStore::for_user(&user))
 }
 
 /// Returns the [`TaskStore`] provided by an ancestor; it must have been created with [`provide_task_store`].

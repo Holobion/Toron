@@ -1,7 +1,8 @@
 use thirtyfour::By;
 use toron_e2e::{
     E2eError, TestApp,
-    page::{open_and_wait_for, select_filter},
+    account::sign_up,
+    page::{create_todo_task, select_filter},
 };
 
 const CHECKBOX: &str = "#tasks .task-item input[type=checkbox]";
@@ -9,13 +10,9 @@ const CHECKBOX: &str = "#tasks .task-item input[type=checkbox]";
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_made_in_the_list_is_seen_by_the_detail_view_and_back() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
-    let checkbox = open_and_wait_for(
-        &app.driver,
-        &app.url("/"),
-        By::Css(CHECKBOX),
-        app.startup_timeout(),
-    )
-    .await?;
+    sign_up(&app).await?;
+    create_todo_task(&app.driver, "Préparer la première tâche").await?;
+    let checkbox = app.driver.find(By::Css(CHECKBOX)).await?;
     assert!(!checkbox.is_selected().await?);
 
     checkbox.click().await?;

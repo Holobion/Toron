@@ -1,18 +1,14 @@
 use thirtyfour::By;
-use toron_e2e::{E2eError, TestApp, page::open_and_wait_for};
+use toron_e2e::{E2eError, TestApp, account::sign_up, page::create_todo_task};
 
 const TASK_ITEM: &str = "#tasks .task-item";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_deleted_task_disappears_after_confirmation() -> Result<(), E2eError> {
     let app = TestApp::start().await?;
-    let task = open_and_wait_for(
-        &app.driver,
-        &app.url("/"),
-        By::Css(TASK_ITEM),
-        app.startup_timeout(),
-    )
-    .await?;
+    sign_up(&app).await?;
+    create_todo_task(&app.driver, "Préparer la première tâche").await?;
+    let task = app.driver.find(By::Css(TASK_ITEM)).await?;
     let initial_count = app.driver.find_all(By::Css(TASK_ITEM)).await?.len();
     task.click().await?;
 

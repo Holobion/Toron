@@ -14,10 +14,23 @@ pub enum FrontendSource {
     External { base_url: String },
 }
 
+/// Where the backend the frontend talks to comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackendSource {
+    /// Start the backend crate with `cargo run`, on the port the dev server proxies `/api` to.
+    Start {
+        crate_dir: PathBuf,
+        database_url: String,
+    },
+    /// The external frontend already reaches its own backend.
+    External,
+}
+
 /// Validated settings of an end-to-end run, read from the environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct E2eConfig {
     pub frontend: FrontendSource,
+    pub backend: BackendSource,
     pub chromedriver_program: String,
     pub chromedriver_port: u16,
     pub headless: bool,
@@ -25,7 +38,7 @@ pub struct E2eConfig {
 }
 
 impl E2eConfig {
-    /// Reads the configuration from `TORON_E2E_*` and `CHROMEDRIVER` environment variables.
+    /// Reads the configuration from `TORON_E2E_*`, `DATABASE_URL` and `CHROMEDRIVER` environment variables.
     ///
     /// Returns an [`E2eError::InvalidEnvironment`] when a variable is set to a value that cannot be parsed.
     pub fn from_env() -> Result<Self, E2eError> {
@@ -34,7 +47,8 @@ impl E2eConfig {
 
     /// Builds the configuration from any variable lookup, so parsing can be tested without touching the process environment.
     ///
-    /// Returns an [`E2eError::InvalidEnvironment`] when a variable is set to a value that cannot be parsed.
+    /// Returns an [`E2eError::InvalidEnvironment`] when a variable is set to a value that cannot be parsed,
+    /// or an [`E2eError::MissingEnvironment`] when the backend must be started and no database URL is given.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, E2eError> {
         let frontend = match lookup("TORON_E2E_FRONTEND_URL") {
             Some(url) => FrontendSource::External {
@@ -50,8 +64,23 @@ impl E2eConfig {
             },
         };
 
+        let backend = match &frontend {
+            FrontendSource::External { .. } => BackendSource::External,
+            FrontendSource::DevServer { .. } => BackendSource::Start {
+                crate_dir: default_backend_crate_dir(),
+                database_url: lookup("TORON_E2E_DATABASE_URL")
+                    .or_else(|| lookup("DATABASE_URL"))
+                    .filter(|url| !url.trim().is_empty())
+                    .ok_or(E2eError::MissingEnvironment {
+                        name: "TORON_E2E_DATABASE_URL",
+                        reason: "the backend needs a PostgreSQL database (DATABASE_URL is used too)",
+                    })?,
+            },
+        };
+
         Ok(Self {
             frontend,
+            backend,
             chromedriver_program: lookup("CHROMEDRIVER").unwrap_or_else(|| "chromedriver".into()),
             chromedriver_port: parse_port(
                 "TORON_E2E_CHROMEDRIVER_PORT",
@@ -72,6 +101,12 @@ fn default_frontend_crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("toron_frontend")
+}
+
+fn default_backend_crate_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("toron_backend")
 }
 
 fn parse_base_url(value: String) -> Result<String, E2eError> {
@@ -144,9 +179,14 @@ mod tests {
         E2eConfig::from_lookup(|name| vars.get(name).cloned())
     }
 
+    const DATABASE: (&str, &str) = (
+        "TORON_E2E_DATABASE_URL",
+        "postgres://postgres:postgres@localhost:5432/postgres",
+    );
+
     #[test]
-    fn uses_defaults_when_nothing_is_set() {
-        let config = config_from(&[]).expect("defaults are valid");
+    fn uses_defaults_when_nothing_else_is_set() {
+        let config = config_from(&[DATABASE]).expect("defaults are valid");
         assert!(matches!(
             config.frontend,
             FrontendSource::DevServer { port: 8090, .. }
@@ -155,12 +195,30 @@ mod tests {
         assert_eq!(config.chromedriver_port, 9515);
         assert!(config.headless);
         assert_eq!(config.startup_timeout, Duration::from_secs(600));
+        assert!(matches!(
+            config.backend,
+            BackendSource::Start { database_url, .. } if database_url == DATABASE.1
+        ));
+    }
+
+    #[test]
+    fn needs_a_database_to_start_the_backend() {
+        assert!(matches!(
+            config_from(&[]),
+            Err(E2eError::MissingEnvironment {
+                name: "TORON_E2E_DATABASE_URL",
+                ..
+            })
+        ));
+        let fallback = config_from(&[("DATABASE_URL", "postgres://db/x")]).expect("fallback");
+        assert!(matches!(fallback.backend, BackendSource::Start { .. }));
     }
 
     #[test]
     fn uses_an_external_frontend_without_trailing_slash() {
         let config = config_from(&[("TORON_E2E_FRONTEND_URL", "http://localhost:8000/")])
             .expect("valid URL");
+        assert_eq!(config.backend, BackendSource::External);
         assert_eq!(
             config.frontend,
             FrontendSource::External {
@@ -178,7 +236,7 @@ mod tests {
             ("TORON_E2E_HEADLESS", "yes"),
             ("TORON_E2E_STARTUP_TIMEOUT_SECS", "-1"),
         ] {
-            let result = config_from(&[(name, value)]);
+            let result = config_from(&[DATABASE, (name, value)]);
             assert!(
                 matches!(result, Err(E2eError::InvalidEnvironment { name: n, .. }) if n == name),
                 "{name}={value} should be rejected"
@@ -188,7 +246,7 @@ mod tests {
 
     #[test]
     fn parses_headed_mode() {
-        let config = config_from(&[("TORON_E2E_HEADLESS", "false")]).expect("valid flag");
+        let config = config_from(&[DATABASE, ("TORON_E2E_HEADLESS", "false")]).expect("valid flag");
         assert!(!config.headless);
     }
 }

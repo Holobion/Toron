@@ -18,7 +18,7 @@ progress; the frontend does not talk to the backend yet (Phases 3 and 4).
 
 | Area | What exists today |
 | --- | --- |
-| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are saved in the browser's `localStorage` (validated again when read) and survive a reload; the first launch has one sample task. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
+| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are saved in the browser's `localStorage` (validated again when read) and survive a reload, scoped per signed-in user. Sign-up (`/inscription`), sign-in (`/connexion`) and sign-out against the backend; every other page needs a signed-in user, and a new account starts with an empty list. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
 | Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `Contribution` (activity entry); `TaskService` and `ContributionService` (with an injected `IdGenerator` and `Clock`) can list, create, edit, change the status of and delete tasks, and add activity entries (unit tested, used by the UI through a shared store). Rules: [data model](doc/DATA_MODEL.md). |
 | Backend | Axum server layered like the frontend (`domain` → `services` → `repositories` → `routes`), with a typed configuration read from the environment (fails fast), `GET /api/health` (checks the database) and structured `tracing` logs. SQLx migrations create the `users`, `tasks` and `contributions` tables at startup. Write API: `PUT`, `PATCH` and `DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`, with every request validated and authenticated: each user only writes their own rows. Accounts: `POST /api/auth/register` and `/api/auth/login` (Argon2id, rate limited, never revealing whether an address is registered) return a 15-minute access token signed by an Ed25519 key, whose public part is published at `GET /.well-known/jwks.json`. See [doc/BACKEND.md](doc/BACKEND.md). |
 | Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `db/` creates the PowerSync replication role. The PowerSync configuration (`powersync/`) is Phase 4. |
@@ -138,11 +138,12 @@ dx build --platform web
 ```
 
 End-to-end tests live in `e2e/` and need Chrome and a matching `chromedriver`
-on the `PATH`. They start `dx serve` on port `8090` themselves (see
+on the `PATH`, and a PostgreSQL database. They start the backend on port
+`3000` and `dx serve` on port `8090` themselves (see
 [doc/FRONTEND.md](doc/FRONTEND.md#end-to-end-tests)):
 
 ```bash
-cd e2e && cargo test
+cd e2e && TORON_E2E_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 ```
 
 ## Repository layout

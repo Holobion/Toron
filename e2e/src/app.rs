@@ -1,6 +1,7 @@
 use crate::{
+    backend_server::BackendServer,
     browser::Chromedriver,
-    config::{E2eConfig, FrontendSource},
+    config::{BackendSource, E2eConfig, FrontendSource},
     dev_server::DevServer,
     error::E2eError,
 };
@@ -17,16 +18,24 @@ pub struct TestApp {
     startup_timeout: Duration,
     _chromedriver: Chromedriver,
     _dev_server: Option<DevServer>,
+    _backend: Option<BackendServer>,
     _exclusive_run: MutexGuard<'static, ()>,
 }
 
 impl TestApp {
-    /// Waits for any other running `TestApp` to finish, reads [`E2eConfig`] from the environment, then starts the frontend (unless an external URL is given) and a Chrome session.
+    /// Waits for any other running `TestApp` to finish, reads [`E2eConfig`] from the environment, then starts the backend and the frontend (unless an external URL is given) and a Chrome session.
     ///
     /// Returns an error if the configuration is invalid or any process or session fails to start.
     pub async fn start() -> Result<Self, E2eError> {
         let exclusive_run = EXCLUSIVE_RUN.lock().await;
         let config = E2eConfig::from_env()?;
+        let backend = match &config.backend {
+            BackendSource::External => None,
+            BackendSource::Start {
+                crate_dir,
+                database_url,
+            } => Some(BackendServer::start(crate_dir, database_url, config.startup_timeout).await?),
+        };
         let (base_url, dev_server) = match &config.frontend {
             FrontendSource::External { base_url } => (base_url.clone(), None),
             FrontendSource::DevServer { crate_dir, port } => {
@@ -43,6 +52,7 @@ impl TestApp {
             startup_timeout: config.startup_timeout,
             _chromedriver: chromedriver,
             _dev_server: dev_server,
+            _backend: backend,
             _exclusive_run: exclusive_run,
         })
     }

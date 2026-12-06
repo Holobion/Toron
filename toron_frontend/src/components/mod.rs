@@ -5,6 +5,12 @@ pub use navbar::Navbar;
 
 pub mod labels;
 
+mod auth_form;
+pub use auth_form::{AuthForm, AuthMode};
+
+mod session_guard;
+pub use session_guard::{RequireSession, RequireSignedOut};
+
 mod task_list;
 pub use task_list::TaskList;
 

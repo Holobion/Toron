@@ -6,6 +6,10 @@ body {
 }
 
 #navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     border-bottom: 1px solid #2d3340;
     margin-bottom: 24px;
     padding-bottom: 12px;
@@ -254,4 +258,50 @@ body {
 
 .task-list-empty {
     color: #8b93a3;
+}
+
+.navbar-account {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #8b93a3;
+}
+
+.auth-page {
+    max-width: 360px;
+    margin: 40px auto;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.auth-field input {
+    padding: 10px 12px;
+    border: 1px solid #3c4658;
+    border-radius: 6px;
+    color: #ffffff;
+    background-color: #0f1116;
+}
+
+.auth-error {
+    margin: 0;
+    color: #ff8a80;
+}
+
+.auth-hint,
+.auth-switch {
+    color: #8b93a3;
+}
+
+.auth-switch a {
+    color: #6ea8fe;
 }
