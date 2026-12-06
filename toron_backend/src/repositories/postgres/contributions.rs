@@ -3,7 +3,7 @@ use sqlx::PgPool;
 
 use super::{rows::ContributionRow, tasks::outcome};
 use crate::{
-    domain::{Contribution, ContributionId, Timestamp},
+    domain::{Contribution, ContributionId, Timestamp, UserId},
     repositories::{ContributionRepository, RepositoryError, WriteOutcome},
 };
 
@@ -58,11 +58,12 @@ impl ContributionRepository for PgContributionRepository {
     async fn update(&self, contribution: &Contribution) -> Result<WriteOutcome, RepositoryError> {
         let result = sqlx::query(
             "UPDATE contributions SET content = $2, updated_at = $3
-             WHERE id = $1 AND deleted_at IS NULL",
+             WHERE id = $1 AND owner_id = $4 AND deleted_at IS NULL",
         )
         .bind(contribution.id.as_uuid())
         .bind(contribution.content.as_str())
         .bind(contribution.updated_at.as_datetime())
+        .bind(contribution.owner_id.as_uuid())
         .execute(&self.pool)
         .await?;
         Ok(outcome(&result))
@@ -71,14 +72,16 @@ impl ContributionRepository for PgContributionRepository {
     async fn soft_delete(
         &self,
         id: ContributionId,
+        owner: UserId,
         at: Timestamp,
     ) -> Result<WriteOutcome, RepositoryError> {
         let result = sqlx::query(
             "UPDATE contributions SET deleted_at = $2, updated_at = GREATEST(updated_at, $2)
-             WHERE id = $1 AND deleted_at IS NULL",
+             WHERE id = $1 AND owner_id = $3 AND deleted_at IS NULL",
         )
         .bind(id.as_uuid())
         .bind(at.as_datetime())
+        .bind(owner.as_uuid())
         .execute(&self.pool)
         .await?;
         Ok(outcome(&result))

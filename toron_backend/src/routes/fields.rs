@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::services::FieldError;
+use crate::{domain::UserId, services::FieldError};
 
 /// Collects every invalid field of a request body, so one response lists them all.
 #[derive(Debug, Default)]
@@ -36,6 +36,17 @@ impl FieldErrors {
                 self.0.push(FieldError::new(name, error));
                 None
             }
+        }
+    }
+
+    /// Checks the optional `owner_id` field: a client may send it (PowerSync uploads whole
+    /// rows), but it must then be the authenticated user.
+    pub fn owner(&mut self, raw: Option<&str>, owner: UserId) {
+        if let Some(claimed) = self.optional("owner_id", raw, UserId::parse)
+            && claimed != owner
+        {
+            self.0
+                .push(FieldError::new("owner_id", "must be the signed-in user"));
         }
     }
 

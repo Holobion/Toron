@@ -25,7 +25,7 @@ async fn stored_task(pool: &PgPool, title: &str) -> Task {
         .ensure_exists(owner, at(CREATED))
         .await
         .expect("user");
-    let draft = task_draft(owner, title);
+    let draft = task_draft(title);
     let task = Task {
         id,
         owner_id: owner,
@@ -111,11 +111,11 @@ async fn update_and_soft_delete_cascade_to_contributions(pool: PgPool) {
     let task = stored_task(&pool, "Write").await;
     let tasks = PgTaskRepository::new(pool.clone());
     let contributions = PgContributionRepository::new(pool.clone());
-    let draft = contribution_draft(task.id, task.owner_id, "Started");
+    let draft = contribution_draft(task.id, "Started");
     let contribution = toron_backend::domain::Contribution {
         id: new_contribution_id(),
         task_id: draft.task_id,
-        owner_id: draft.owner_id,
+        owner_id: task.owner_id,
         content: draft.content,
         created_at: draft.created_at,
         updated_at: draft.updated_at,
@@ -131,17 +131,43 @@ async fn update_and_soft_delete_cascade_to_contributions(pool: PgPool) {
         updated_at: at(UPDATED),
         ..task.clone()
     };
+    let stranger = new_user_id();
+    assert_eq!(
+        tasks
+            .update(&Task {
+                owner_id: stranger,
+                ..doing.clone()
+            })
+            .await
+            .expect("update"),
+        WriteOutcome::Skipped,
+        "another owner cannot update it"
+    );
     assert_eq!(
         tasks.update(&doing).await.expect("update"),
         WriteOutcome::Applied
     );
 
     assert_eq!(
-        tasks.soft_delete(task.id, at(NOW)).await.expect("delete"),
+        tasks
+            .soft_delete(task.id, stranger, at(NOW))
+            .await
+            .expect("delete"),
+        WriteOutcome::Skipped,
+        "another owner cannot delete it"
+    );
+    assert_eq!(
+        tasks
+            .soft_delete(task.id, task.owner_id, at(NOW))
+            .await
+            .expect("delete"),
         WriteOutcome::Applied
     );
     assert_eq!(
-        tasks.soft_delete(task.id, at(NOW)).await.expect("delete"),
+        tasks
+            .soft_delete(task.id, task.owner_id, at(NOW))
+            .await
+            .expect("delete"),
         WriteOutcome::Skipped
     );
     let deleted = tasks.find(task.id).await.expect("find").expect("task");

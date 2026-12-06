@@ -7,7 +7,8 @@ use crate::{
 };
 
 /// Body of `PUT /api/tasks/{id}`: the complete task. Every field is checked, and all invalid
-/// fields are reported together; `description` may be omitted (no description).
+/// fields are reported together; `description` may be omitted (no description), and
+/// `owner_id`, when sent, must be the signed-in user.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutTaskRequest {
@@ -42,13 +43,14 @@ pub struct TaskResponse {
     deleted_at: Option<String>,
 }
 
-impl TryFrom<PutTaskRequest> for TaskDraft {
-    type Error = Vec<FieldError>;
-
-    /// Validates every field of the body.
-    fn try_from(body: PutTaskRequest) -> Result<Self, Self::Error> {
+impl PutTaskRequest {
+    /// Validates every field of the body, for a task of `owner`.
+    ///
+    /// Returns every invalid field.
+    pub fn into_draft(self, owner: UserId) -> Result<TaskDraft, Vec<FieldError>> {
+        let body = self;
         let mut errors = FieldErrors::default();
-        let owner_id = errors.required("owner_id", body.owner_id.as_deref(), UserId::parse);
+        errors.owner(body.owner_id.as_deref(), owner);
         let title = errors.required("title", body.title.as_deref(), TaskTitle::parse);
         let description = errors.optional(
             "description",
@@ -61,8 +63,7 @@ impl TryFrom<PutTaskRequest> for TaskDraft {
         let updated_at =
             errors.required("updated_at", body.updated_at.as_deref(), Timestamp::parse);
         let draft = (|| {
-            Some(Self {
-                owner_id: owner_id?,
+            Some(TaskDraft {
                 title: title?,
                 description: description.unwrap_or_default(),
                 status: status?,

@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{Clock, ServiceError};
 use crate::{
-    auth::{AccessToken, PasswordDigest, PasswordHasher, RateLimiter, TokenIssuer},
+    auth::{AccessToken, PasswordDigest, PasswordHasher, RateLimiter, TokenError, TokenIssuer},
     domain::{EmailAddress, Password, UserId},
     repositories::{AccountRepository, NewAccount},
 };
@@ -47,9 +47,11 @@ impl AuthService {
         }
     }
 
-    /// Returns the issuer that signs and verifies access tokens.
-    pub fn issuer(&self) -> &TokenIssuer {
-        &self.issuer
+    /// Verifies an access token at the current time and returns the user it was issued to.
+    ///
+    /// Returns the [`TokenError`] describing why the token is not valid.
+    pub fn authenticate(&self, token: &str) -> Result<UserId, TokenError> {
+        self.issuer.verify(token, self.clock.now())
     }
 
     /// Creates an account for `email`. When the address already has one, nothing changes and

@@ -3,7 +3,7 @@ use sqlx::{PgPool, postgres::PgQueryResult};
 
 use super::rows::TaskRow;
 use crate::{
-    domain::{Task, TaskId, Timestamp},
+    domain::{Task, TaskId, Timestamp, UserId},
     repositories::{RepositoryError, TaskRepository, WriteOutcome},
 };
 
@@ -70,13 +70,14 @@ impl TaskRepository for PgTaskRepository {
         let result = sqlx::query(
             "UPDATE tasks
              SET title = $2, description = $3, status = $4::task_status, updated_at = $5
-             WHERE id = $1 AND deleted_at IS NULL",
+             WHERE id = $1 AND owner_id = $6 AND deleted_at IS NULL",
         )
         .bind(task.id.as_uuid())
         .bind(task.title.as_str())
         .bind(task.description.as_str())
         .bind(task.status.as_str())
         .bind(task.updated_at.as_datetime())
+        .bind(task.owner_id.as_uuid())
         .execute(&self.pool)
         .await?;
         Ok(outcome(&result))
@@ -85,15 +86,17 @@ impl TaskRepository for PgTaskRepository {
     async fn soft_delete(
         &self,
         id: TaskId,
+        owner: UserId,
         at: Timestamp,
     ) -> Result<WriteOutcome, RepositoryError> {
         let mut transaction = self.pool.begin().await?;
         let result = sqlx::query(
             "UPDATE tasks SET deleted_at = $2, updated_at = GREATEST(updated_at, $2)
-             WHERE id = $1 AND deleted_at IS NULL",
+             WHERE id = $1 AND owner_id = $3 AND deleted_at IS NULL",
         )
         .bind(id.as_uuid())
         .bind(at.as_datetime())
+        .bind(owner.as_uuid())
         .execute(&mut *transaction)
         .await?;
         if outcome(&result) == WriteOutcome::Applied {

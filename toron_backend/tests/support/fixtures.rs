@@ -27,9 +27,8 @@ pub fn new_contribution_id() -> ContributionId {
     ContributionId::from_uuid(Uuid::new_v4()).expect("contribution id")
 }
 
-pub fn task_draft(owner_id: UserId, title: &str) -> TaskDraft {
+pub fn task_draft(title: &str) -> TaskDraft {
     TaskDraft {
-        owner_id,
         title: TaskTitle::parse(title).expect("title"),
         description: TaskDescription::default(),
         status: TaskStatus::Backlog,
@@ -38,10 +37,9 @@ pub fn task_draft(owner_id: UserId, title: &str) -> TaskDraft {
     }
 }
 
-pub fn contribution_draft(task_id: TaskId, owner_id: UserId, content: &str) -> ContributionDraft {
+pub fn contribution_draft(task_id: TaskId, content: &str) -> ContributionDraft {
     ContributionDraft {
         task_id,
-        owner_id,
         content: ContributionContent::parse(content).expect("content"),
         created_at: at(CREATED),
         updated_at: at(CREATED),

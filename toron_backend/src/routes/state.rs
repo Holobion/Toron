@@ -11,7 +11,6 @@ use crate::{
         memory::MemoryStore,
         postgres::{
             PgAccountRepository, PgContributionRepository, PgDatabaseProbe, PgTaskRepository,
-            PgUserRepository,
         },
     },
     services::{AuthService, Clock, ContributionService, TaskService},
@@ -56,13 +55,12 @@ pub struct AppState {
 impl AppState {
     /// Builds the state on PostgreSQL repositories sharing `pool`.
     pub fn postgres(pool: PgPool, clock: Arc<dyn Clock>, auth: AuthSetup) -> Self {
-        let users = Arc::new(PgUserRepository::new(pool.clone()));
         let tasks = Arc::new(PgTaskRepository::new(pool.clone()));
         let contributions = Arc::new(PgContributionRepository::new(pool.clone()));
         let accounts = Arc::new(PgAccountRepository::new(pool.clone()));
         Self::assemble(
-            TaskService::new(tasks.clone(), users.clone(), clock.clone()),
-            ContributionService::new(contributions, tasks, users, clock.clone()),
+            TaskService::new(tasks.clone(), clock.clone()),
+            ContributionService::new(contributions, tasks, clock.clone()),
             accounts,
             Arc::new(PgDatabaseProbe::new(pool)),
             clock,
@@ -73,8 +71,8 @@ impl AppState {
     /// Builds the state on an in-memory store, for tests.
     pub fn memory(store: Arc<MemoryStore>, clock: Arc<dyn Clock>, auth: AuthSetup) -> Self {
         Self::assemble(
-            TaskService::new(store.clone(), store.clone(), clock.clone()),
-            ContributionService::new(store.clone(), store.clone(), store.clone(), clock.clone()),
+            TaskService::new(store.clone(), clock.clone()),
+            ContributionService::new(store.clone(), store.clone(), clock.clone()),
             store.clone(),
             store,
             clock,

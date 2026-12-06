@@ -2,17 +2,26 @@
 
 mod support;
 
+use axum::Router;
 use axum::{
     body::Body,
     http::{Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use support::{
-    app::{memory_app, send},
-    fixtures::{new_contribution_id, new_task_id, new_user_id},
+    app::{memory_app, send_as},
+    auth_scenarios::{User, signed_up_user},
+    fixtures::{new_contribution_id, new_task_id},
     scenarios::{self, create_task, task_body},
 };
 use tower::ServiceExt;
+
+/// A new in-memory app and a user signed in to it.
+async fn app_and_user() -> (Router, User) {
+    let app = memory_app();
+    let user = signed_up_user(&app).await;
+    (app, user)
+}
 
 fn field_names(body: &Value) -> Vec<&str> {
     body["fields"]
@@ -29,8 +38,13 @@ async fn task_lifecycle() {
 }
 
 #[tokio::test]
-async fn task_of_another_owner_is_refused() {
-    scenarios::task_of_another_owner_is_refused(&memory_app()).await;
+async fn users_are_isolated() {
+    scenarios::users_are_isolated(&memory_app()).await;
+}
+
+#[tokio::test]
+async fn claiming_another_owner_is_refused() {
+    scenarios::claiming_another_owner_is_refused(&memory_app()).await;
 }
 
 #[tokio::test]
@@ -45,21 +59,23 @@ async fn contribution_needs_a_task_of_its_owner() {
 
 #[tokio::test]
 async fn put_task_reports_every_missing_field() {
+    let (app, user) = app_and_user().await;
     let uri = format!("/api/tasks/{}", new_task_id());
 
-    let (status, body) = send(&memory_app(), Method::PUT, &uri, Some(json!({}))).await;
+    let (status, body) = send_as(&app, &user.token, Method::PUT, &uri, Some(json!({}))).await;
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["error"], "validation_failed");
     assert_eq!(
         field_names(&body),
-        ["owner_id", "title", "status", "created_at", "updated_at"]
+        ["title", "status", "created_at", "updated_at"]
     );
     assert_eq!(body["fields"][0]["message"], "is required");
 }
 
 #[tokio::test]
 async fn put_task_reports_every_invalid_field() {
+    let (app, user) = app_and_user().await;
     let uri = format!("/api/tasks/{}", new_task_id());
     let body = json!({
         "owner_id": "not-a-uuid",
@@ -70,7 +86,7 @@ async fn put_task_reports_every_invalid_field() {
         "updated_at": "2026-01-01",
     });
 
-    let (status, body) = send(&memory_app(), Method::PUT, &uri, Some(body)).await;
+    let (status, body) = send_as(&app, &user.token, Method::PUT, &uri, Some(body)).await;
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
@@ -88,11 +104,12 @@ async fn put_task_reports_every_invalid_field() {
 
 #[tokio::test]
 async fn put_task_refuses_an_update_before_creation() {
+    let (app, user) = app_and_user().await;
     let uri = format!("/api/tasks/{}", new_task_id());
-    let mut body = task_body(&new_user_id().to_string(), "Write");
+    let mut body = task_body("Write");
     body["updated_at"] = json!("2025-12-31T23:59:59Z");
 
-    let (status, body) = send(&memory_app(), Method::PUT, &uri, Some(body)).await;
+    let (status, body) = send_as(&app, &user.token, Method::PUT, &uri, Some(body)).await;
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(field_names(&body), ["updated_at"]);
@@ -100,32 +117,39 @@ async fn put_task_refuses_an_update_before_creation() {
 
 #[tokio::test]
 async fn patch_task_validates_its_fields() {
-    let app = memory_app();
-    let (task, _) = create_task(&app).await;
+    let (app, user) = app_and_user().await;
+    let task = create_task(&app, &user).await;
     let uri = format!("/api/tasks/{task}");
 
-    let (status, body) = send(&app, Method::PATCH, &uri, Some(json!({}))).await;
+    let (status, body) = send_as(&app, &user.token, Method::PATCH, &uri, Some(json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(field_names(&body), ["body"]);
 
     let invalid = json!({ "title": "", "status": "later", "updated_at": "soon" });
-    let (status, body) = send(&app, Method::PATCH, &uri, Some(invalid)).await;
+    let (status, body) = send_as(&app, &user.token, Method::PATCH, &uri, Some(invalid)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(field_names(&body), ["title", "status", "updated_at"]);
 
     let unknown = format!("/api/tasks/{}", new_task_id());
-    let (status, _) = send(&app, Method::PATCH, &unknown, Some(json!({ "title": "x" }))).await;
+    let (status, _) = send_as(
+        &app,
+        &user.token,
+        Method::PATCH,
+        &unknown,
+        Some(json!({ "title": "x" })),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
 async fn delete_of_an_unknown_record_is_not_found() {
-    let app = memory_app();
+    let (app, user) = app_and_user().await;
     for uri in [
         format!("/api/tasks/{}", new_task_id()),
         format!("/api/contributions/{}", new_contribution_id()),
     ] {
-        let (status, body) = send(&app, Method::DELETE, &uri, None).await;
+        let (status, body) = send_as(&app, &user.token, Method::DELETE, &uri, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
         assert_eq!(body["error"], "not_found");
     }
@@ -133,40 +157,51 @@ async fn delete_of_an_unknown_record_is_not_found() {
 
 #[tokio::test]
 async fn contribution_bodies_are_validated() {
-    let app = memory_app();
+    let (app, user) = app_and_user().await;
     let uri = format!("/api/contributions/{}", new_contribution_id());
 
-    let (status, body) = send(&app, Method::PUT, &uri, Some(json!({ "content": "" }))).await;
+    let (status, body) = send_as(
+        &app,
+        &user.token,
+        Method::PUT,
+        &uri,
+        Some(json!({ "content": "" })),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         field_names(&body),
-        ["task_id", "owner_id", "content", "created_at", "updated_at"]
+        ["task_id", "content", "created_at", "updated_at"]
     );
 
-    let (status, body) = send(&app, Method::PATCH, &uri, Some(json!({}))).await;
+    let (status, body) = send_as(&app, &user.token, Method::PATCH, &uri, Some(json!({}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(field_names(&body), ["content"]);
 }
 
 #[tokio::test]
 async fn malformed_requests_are_rejected() {
-    let app = memory_app();
+    let (app, user) = app_and_user().await;
+    let bearer = format!("Bearer {}", user.token);
     let task_uri = format!("/api/tasks/{}", new_task_id());
 
-    let mut with_extra = task_body(&new_user_id().to_string(), "Write");
+    let mut with_extra = task_body("Write");
     with_extra["priority"] = json!(1);
     let wrong_type = json!({ "title": 42 });
     for body in [with_extra, wrong_type, json!([])] {
-        let (status, response) = send(&app, Method::PUT, &task_uri, Some(body)).await;
+        let (status, response) =
+            send_as(&app, &user.token, Method::PUT, &task_uri, Some(body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(response["error"], "malformed_request");
     }
 
-    let (status, response) = send(&app, Method::DELETE, "/api/tasks/task-1", None).await;
+    let (status, response) =
+        send_as(&app, &user.token, Method::DELETE, "/api/tasks/task-1", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(response["message"], "path id must be a UUID");
 
     let not_json = Request::put(&task_uri)
+        .header(header::AUTHORIZATION, &bearer)
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from("{ title"))
         .expect("request");
@@ -174,6 +209,7 @@ async fn malformed_requests_are_rejected() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
     let no_content_type = Request::put(&task_uri)
+        .header(header::AUTHORIZATION, &bearer)
         .body(Body::from("{}"))
         .expect("request");
     let response = app.oneshot(no_content_type).await.expect("response");
@@ -184,7 +220,9 @@ async fn malformed_requests_are_rejected() {
 async fn other_methods_are_not_allowed() {
     let uri = format!("/api/tasks/{}", new_task_id());
 
-    let (status, _) = send(&memory_app(), Method::GET, &uri, None).await;
+    let (app, user) = app_and_user().await;
+
+    let (status, _) = send_as(&app, &user.token, Method::GET, &uri, None).await;
 
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
 }

@@ -9,7 +9,7 @@ use serde::Serialize;
 use thiserror::Error;
 
 use crate::{
-    auth::RetryAfter,
+    auth::{RetryAfter, TokenError},
     services::{FieldError, ServiceError},
 };
 
@@ -22,6 +22,7 @@ pub enum ErrorCode {
     NotFound,
     Conflict,
     InvalidCredentials,
+    Unauthorized,
     TooManyRequests,
     Internal,
 }
@@ -42,6 +43,10 @@ pub enum ApiError {
     Malformed(String),
     #[error("too many requests")]
     RateLimited(RetryAfter),
+    #[error("missing bearer token")]
+    MissingToken,
+    #[error("invalid access token: {0}")]
+    InvalidToken(TokenError),
     #[error(transparent)]
     Service(#[from] ServiceError),
 }
@@ -80,6 +85,18 @@ impl ApiError {
                 error.to_string(),
                 Vec::new(),
             ),
+            Self::MissingToken => (
+                StatusCode::UNAUTHORIZED,
+                ErrorCode::Unauthorized,
+                "an access token is required (Authorization: Bearer <token>)".to_owned(),
+                Vec::new(),
+            ),
+            Self::InvalidToken(reason) => (
+                StatusCode::UNAUTHORIZED,
+                ErrorCode::Unauthorized,
+                reason.to_string(),
+                Vec::new(),
+            ),
             Self::RateLimited(_) | Self::Service(ServiceError::TooManyAttempts(_)) => (
                 StatusCode::TOO_MANY_REQUESTS,
                 ErrorCode::TooManyRequests,
@@ -103,6 +120,17 @@ impl ApiError {
         )
     }
 
+    /// Returns the `WWW-Authenticate` challenge of a token error (RFC 6750).
+    fn challenge(&self) -> Option<HeaderValue> {
+        match self {
+            Self::MissingToken => Some(HeaderValue::from_static("Bearer")),
+            Self::InvalidToken(_) => {
+                Some(HeaderValue::from_static("Bearer error=\"invalid_token\""))
+            }
+            _ => None,
+        }
+    }
+
     /// Returns how long the client should wait before retrying, for rate limited requests.
     pub fn retry_after(&self) -> Option<RetryAfter> {
         match self {
@@ -121,6 +149,11 @@ impl IntoResponse for ApiError {
             tracing::error!(error = %self, "request failed");
         }
         let mut response = (status, Json(body)).into_response();
+        if let Some(challenge) = self.challenge() {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, challenge);
+        }
         if let Some(RetryAfter(delay)) = self.retry_after() {
             let seconds = (delay.as_secs() + u64::from(delay.subsec_nanos() > 0)).max(1);
             response
@@ -169,6 +202,11 @@ mod tests {
             (
                 ApiError::RateLimited(RetryAfter(Duration::from_secs(3))),
                 StatusCode::TOO_MANY_REQUESTS,
+            ),
+            (ApiError::MissingToken, StatusCode::UNAUTHORIZED),
+            (
+                ApiError::InvalidToken(TokenError::Expired),
+                StatusCode::UNAUTHORIZED,
             ),
             (
                 ServiceError::Internal("argon2".into()).into(),

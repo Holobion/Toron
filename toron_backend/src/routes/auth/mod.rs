@@ -1,5 +1,7 @@
-//! `POST /api/auth/register` and `POST /api/auth/login`, rate limited per client address.
+//! `POST /api/auth/register` and `POST /api/auth/login`, rate limited per client address, and
+//! the [`AuthenticatedUser`] extractor that guards the other endpoints.
 
+mod authenticated_user;
 mod body;
 mod client_address;
 
@@ -15,6 +17,7 @@ use axum::{
 
 use super::{AppState, extract::JsonBody};
 use crate::{error::ApiError, services::ServiceError};
+pub use authenticated_user::AuthenticatedUser;
 pub use body::{CredentialsRequest, TokenResponse, TokenType};
 pub use client_address::ClientAddress;
 

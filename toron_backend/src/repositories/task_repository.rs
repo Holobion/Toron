@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 
 use super::{RepositoryError, WriteOutcome};
-use crate::domain::{Task, TaskId, Timestamp};
+use crate::domain::{Task, TaskId, Timestamp, UserId};
 
 /// Persistence of tasks.
 #[async_trait]
@@ -17,16 +17,21 @@ pub trait TaskRepository: Send + Sync {
     /// Returns a [`RepositoryError`] when the store fails.
     async fn upsert(&self, task: &Task) -> Result<WriteOutcome, RepositoryError>;
 
-    /// Overwrites the editable fields and `updated_at` of the active task `task.id`.
-    /// [`WriteOutcome::Skipped`] means no active task has that id.
+    /// Overwrites the editable fields and `updated_at` of the active task `task.id` owned by
+    /// `task.owner_id`. [`WriteOutcome::Skipped`] means that owner has no active task with that
+    /// id.
     ///
     /// Returns a [`RepositoryError`] when the store fails.
     async fn update(&self, task: &Task) -> Result<WriteOutcome, RepositoryError>;
 
-    /// Soft deletes the active task `id` and its contributions at `at`.
-    /// [`WriteOutcome::Skipped`] means no active task has that id.
+    /// Soft deletes the active task `id` of `owner` and its contributions at `at`.
+    /// [`WriteOutcome::Skipped`] means that owner has no active task with that id.
     ///
     /// Returns a [`RepositoryError`] when the store fails.
-    async fn soft_delete(&self, id: TaskId, at: Timestamp)
-    -> Result<WriteOutcome, RepositoryError>;
+    async fn soft_delete(
+        &self,
+        id: TaskId,
+        owner: UserId,
+        at: Timestamp,
+    ) -> Result<WriteOutcome, RepositoryError>;
 }

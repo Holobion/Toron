@@ -15,8 +15,14 @@ async fn task_lifecycle(pool: PgPool) {
 
 #[sqlx::test]
 #[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
-async fn task_of_another_owner_is_refused(pool: PgPool) {
-    scenarios::task_of_another_owner_is_refused(&postgres_app(pool)).await;
+async fn users_are_isolated(pool: PgPool) {
+    scenarios::users_are_isolated(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn claiming_another_owner_is_refused(pool: PgPool) {
+    scenarios::claiming_another_owner_is_refused(&postgres_app(pool)).await;
 }
 
 #[sqlx::test]

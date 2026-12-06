@@ -3,25 +3,25 @@ use std::sync::Arc;
 use super::{Clock, Entity, ServiceError};
 use crate::{
     domain::{Contribution, ContributionContent, ContributionId, TaskId, Timestamp, UserId},
-    repositories::{ContributionRepository, TaskRepository, UserRepository, WriteOutcome},
+    repositories::{ContributionRepository, TaskRepository, WriteOutcome},
 };
 
-/// A complete contribution as uploaded by a client, before it is stored.
+/// A complete contribution as uploaded by a client, before it is stored. Its owner is the
+/// authenticated user, passed separately.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ContributionDraft {
     pub task_id: TaskId,
-    pub owner_id: UserId,
     pub content: ContributionContent,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
-/// Contribution (activity entry) write use cases applied to uploaded client changes.
+/// Contribution (activity entry) write use cases applied to uploaded client changes, on behalf
+/// of one user: they only ever touch that user's entries and tasks.
 #[derive(Clone)]
 pub struct ContributionService {
     contributions: Arc<dyn ContributionRepository>,
     tasks: Arc<dyn TaskRepository>,
-    users: Arc<dyn UserRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -29,25 +29,24 @@ impl ContributionService {
     pub fn new(
         contributions: Arc<dyn ContributionRepository>,
         tasks: Arc<dyn TaskRepository>,
-        users: Arc<dyn UserRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             contributions,
             tasks,
-            users,
             clock,
         }
     }
 
-    /// Creates the contribution `id` on an active task of the same owner, or replaces it when it
-    /// is active and keeps its owner and task (its original `created_at` is kept).
+    /// Creates the contribution `id` of `owner` on one of their active tasks, or replaces it
+    /// when it is active and keeps its owner and task (its original `created_at` is kept).
     ///
-    /// Returns [`ServiceError::Validation`] when the task is unknown, deleted or foreign, or
-    /// `updated_at` is before `created_at`; [`ServiceError::Conflict`] when the id belongs to a
-    /// deleted contribution or one with another owner or task.
+    /// Returns [`ServiceError::Validation`] when the task is unknown, deleted or another user's,
+    /// or `updated_at` is before `created_at`; [`ServiceError::Conflict`] when the id belongs to
+    /// a deleted contribution or one with another owner or task.
     pub async fn put(
         &self,
+        owner: UserId,
         id: ContributionId,
         draft: ContributionDraft,
     ) -> Result<Contribution, ServiceError> {
@@ -55,7 +54,7 @@ impl ContributionService {
             .tasks
             .find(draft.task_id)
             .await?
-            .is_some_and(|task| !task.is_deleted() && task.owner_id == draft.owner_id);
+            .is_some_and(|task| !task.is_deleted() && task.owner_id == owner);
         if !task_is_usable {
             return Err(ServiceError::invalid(
                 "task_id",
@@ -65,7 +64,7 @@ impl ContributionService {
         let created_at = match self.contributions.find(id).await? {
             Some(stored)
                 if stored.is_deleted()
-                    || stored.owner_id != draft.owner_id
+                    || stored.owner_id != owner
                     || stored.task_id != draft.task_id =>
             {
                 return Err(ServiceError::Conflict(Entity::Contribution));
@@ -79,14 +78,11 @@ impl ContributionService {
                 "must not be earlier than created_at",
             ));
         }
-        self.users
-            .ensure_exists(draft.owner_id, self.clock.now())
-            .await?;
 
         let contribution = Contribution {
             id,
             task_id: draft.task_id,
-            owner_id: draft.owner_id,
+            owner_id: owner,
             content: draft.content,
             created_at,
             updated_at: draft.updated_at,
@@ -98,20 +94,20 @@ impl ContributionService {
         }
     }
 
-    /// Replaces the content of the active contribution `id`. Without `updated_at`, the server
-    /// time is used.
+    /// Replaces the content of the active contribution `id` of `owner`. Without `updated_at`,
+    /// the server time is used.
     ///
     /// Returns [`ServiceError::Validation`] when `updated_at` is before `created_at`, and
-    /// [`ServiceError::NotFound`] when no active contribution has that id.
+    /// [`ServiceError::NotFound`] when `owner` has no active contribution with that id.
     pub async fn patch(
         &self,
+        owner: UserId,
         id: ContributionId,
         content: ContributionContent,
         updated_at: Option<Timestamp>,
     ) -> Result<Contribution, ServiceError> {
         let stored = self
-            .contributions
-            .find(id)
+            .find_owned(owner, id)
             .await?
             .filter(|contribution| !contribution.is_deleted())
             .ok_or(ServiceError::NotFound(Entity::Contribution))?;
@@ -125,19 +121,34 @@ impl ContributionService {
         }
     }
 
-    /// Soft deletes the contribution `id`; deleting a deleted contribution succeeds.
+    /// Soft deletes the contribution `id` of `owner`; deleting a deleted contribution succeeds.
     ///
-    /// Returns [`ServiceError::NotFound`] when no contribution ever had that id.
-    pub async fn delete(&self, id: ContributionId) -> Result<(), ServiceError> {
+    /// Returns [`ServiceError::NotFound`] when `owner` never had a contribution with that id.
+    pub async fn delete(&self, owner: UserId, id: ContributionId) -> Result<(), ServiceError> {
         let stored = self
-            .contributions
-            .find(id)
+            .find_owned(owner, id)
             .await?
             .ok_or(ServiceError::NotFound(Entity::Contribution))?;
         if !stored.is_deleted() {
             let deleted_at = self.clock.now().max(stored.updated_at);
-            self.contributions.soft_delete(id, deleted_at).await?;
+            self.contributions
+                .soft_delete(id, owner, deleted_at)
+                .await?;
         }
         Ok(())
+    }
+
+    /// Returns the contribution `id` when it belongs to `owner`; another user's entry is
+    /// reported as absent, so its existence is not revealed.
+    async fn find_owned(
+        &self,
+        owner: UserId,
+        id: ContributionId,
+    ) -> Result<Option<Contribution>, ServiceError> {
+        Ok(self
+            .contributions
+            .find(id)
+            .await?
+            .filter(|contribution| contribution.owner_id == owner))
     }
 }

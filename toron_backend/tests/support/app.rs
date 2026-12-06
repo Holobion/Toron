@@ -64,6 +64,24 @@ pub async fn send(
     (status, json)
 }
 
+/// Sends a request authenticated with the bearer `token`, with an optional JSON body, and
+/// returns the status and JSON body (`Value::Null` when the body is empty).
+pub async fn send_as(
+    app: &Router,
+    token: &str,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = json_request(method, uri, body);
+    request.headers_mut().insert(
+        header::AUTHORIZATION,
+        format!("Bearer {token}").parse().expect("header"),
+    );
+    let (status, _, json) = send_request(app, request).await;
+    (status, json)
+}
+
 /// Builds a request with an optional JSON body.
 pub fn json_request(method: Method, uri: &str, body: Option<Value>) -> Request<Body> {
     let request = Request::builder().method(method).uri(uri);

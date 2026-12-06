@@ -95,7 +95,7 @@ impl TaskRepository for MemoryStore {
         let mut tasks = lock(&self.tasks);
         let stored = tasks
             .get_mut(&task.id)
-            .filter(|stored| !stored.is_deleted());
+            .filter(|stored| !stored.is_deleted() && stored.owner_id == task.owner_id);
         Ok(outcome(
             stored.map(|stored| *stored = task.clone()).is_some(),
         ))
@@ -104,10 +104,14 @@ impl TaskRepository for MemoryStore {
     async fn soft_delete(
         &self,
         id: TaskId,
+        owner: UserId,
         at: Timestamp,
     ) -> Result<WriteOutcome, RepositoryError> {
         let mut tasks = lock(&self.tasks);
-        let Some(task) = tasks.get_mut(&id).filter(|task| !task.is_deleted()) else {
+        let Some(task) = tasks
+            .get_mut(&id)
+            .filter(|task| !task.is_deleted() && task.owner_id == owner)
+        else {
             return Ok(WriteOutcome::Skipped);
         };
         task.deleted_at = Some(at);
@@ -146,7 +150,7 @@ impl ContributionRepository for MemoryStore {
         let mut contributions = lock(&self.contributions);
         let stored = contributions
             .get_mut(&contribution.id)
-            .filter(|stored| !stored.is_deleted());
+            .filter(|stored| !stored.is_deleted() && stored.owner_id == contribution.owner_id);
         Ok(outcome(
             stored
                 .map(|stored| *stored = contribution.clone())
@@ -157,10 +161,14 @@ impl ContributionRepository for MemoryStore {
     async fn soft_delete(
         &self,
         id: ContributionId,
+        owner: UserId,
         at: Timestamp,
     ) -> Result<WriteOutcome, RepositoryError> {
         let mut contributions = lock(&self.contributions);
-        let Some(contribution) = contributions.get_mut(&id).filter(|c| !c.is_deleted()) else {
+        let Some(contribution) = contributions
+            .get_mut(&id)
+            .filter(|contribution| !contribution.is_deleted() && contribution.owner_id == owner)
+        else {
             return Ok(WriteOutcome::Skipped);
         };
         contribution.deleted_at = Some(at);

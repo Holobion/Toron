@@ -48,16 +48,23 @@ pub async fn login(app: &Router, email: &str, password: &str) -> (StatusCode, Va
     .await
 }
 
-/// Registers a new account and signs in; returns the access token and the user id.
-pub async fn signed_up_user(app: &Router) -> (String, String) {
+/// A signed-in user: their access token and id.
+#[derive(Clone, Debug)]
+pub struct User {
+    pub token: String,
+    pub id: String,
+}
+
+/// Registers a new account and signs in.
+pub async fn signed_up_user(app: &Router) -> User {
     let email = new_email();
     assert_eq!(register(app, &email, PASSWORD).await, StatusCode::ACCEPTED);
     let (status, body) = login(app, &email, PASSWORD).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    (
-        body["access_token"].as_str().expect("token").to_owned(),
-        body["user_id"].as_str().expect("user id").to_owned(),
-    )
+    User {
+        token: body["access_token"].as_str().expect("token").to_owned(),
+        id: body["user_id"].as_str().expect("user id").to_owned(),
+    }
 }
 
 /// Sign up then sign in returns a bearer token for the new user, with PowerSync claims.

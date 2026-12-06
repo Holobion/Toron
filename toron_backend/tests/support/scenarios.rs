@@ -1,4 +1,5 @@
-//! Write API scenarios, run against the in-memory store and against PostgreSQL.
+//! Write API scenarios, run against the in-memory store and against PostgreSQL. Every request
+//! is made by a signed-in user.
 
 use axum::{
     Router,
@@ -7,18 +8,18 @@ use axum::{
 use serde_json::{Value, json};
 
 use super::{
-    app::send,
-    fixtures::{CREATED, UPDATED, new_contribution_id, new_task_id, new_user_id},
+    app::send_as,
+    auth_scenarios::{User, signed_up_user},
+    fixtures::{CREATED, UPDATED, new_contribution_id, new_task_id},
 };
 
 const MICROS_CREATED: &str = "2026-01-01T10:00:00.000000Z";
 const MICROS_UPDATED: &str = "2026-01-02T10:00:00.000000Z";
 const MICROS_NOW: &str = "2026-02-01T08:00:00.000000Z";
 
-/// A valid `PUT /api/tasks/{id}` body for `owner`.
-pub fn task_body(owner: &str, title: &str) -> Value {
+/// A valid `PUT /api/tasks/{id}` body, without `owner_id` (the owner is the caller).
+pub fn task_body(title: &str) -> Value {
     json!({
-        "owner_id": owner,
         "title": title,
         "description": "  Some details ",
         "status": "todo",
@@ -27,43 +28,60 @@ pub fn task_body(owner: &str, title: &str) -> Value {
     })
 }
 
-/// A valid `PUT /api/contributions/{id}` body.
-pub fn contribution_body(task: &str, owner: &str, content: &str) -> Value {
+/// A valid `PUT /api/contributions/{id}` body, without `owner_id`.
+pub fn contribution_body(task: &str, content: &str) -> Value {
     json!({
         "task_id": task,
-        "owner_id": owner,
         "content": content,
         "created_at": CREATED,
         "updated_at": CREATED,
     })
 }
 
-/// Creates a task with a new owner and returns `(task id, owner id)`.
-pub async fn create_task(app: &Router) -> (String, String) {
-    let (task, owner) = (new_task_id().to_string(), new_user_id().to_string());
-    let (status, _) = send(
+/// Creates a task of `user` and returns its id.
+pub async fn create_task(app: &Router, user: &User) -> String {
+    let task = new_task_id().to_string();
+    let (status, body) = send_as(
         app,
+        &user.token,
         Method::PUT,
         &format!("/api/tasks/{task}"),
-        Some(task_body(&owner, "Write")),
+        Some(task_body("Write")),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
-    (task, owner)
+    assert_eq!(status, StatusCode::OK, "{body}");
+    task
+}
+
+/// Creates a contribution of `user` on `task` and returns its id.
+pub async fn create_contribution(app: &Router, user: &User, task: &str) -> String {
+    let contribution = new_contribution_id().to_string();
+    let (status, body) = send_as(
+        app,
+        &user.token,
+        Method::PUT,
+        &format!("/api/contributions/{contribution}"),
+        Some(contribution_body(task, "Note")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    contribution
 }
 
 /// PUT creates then replaces a task, PATCH changes one field, DELETE soft deletes it once.
 pub async fn task_lifecycle(app: &Router) {
-    let (task, owner) = (new_task_id().to_string(), new_user_id().to_string());
+    let user = signed_up_user(app).await;
+    let task = new_task_id().to_string();
     let uri = format!("/api/tasks/{task}");
+    let send = |method, body| send_as(app, &user.token, method, &uri, body);
 
-    let (status, body) = send(app, Method::PUT, &uri, Some(task_body(&owner, " Write "))).await;
+    let (status, body) = send(Method::PUT, Some(task_body(" Write "))).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
         json!({
             "id": task,
-            "owner_id": owner,
+            "owner_id": user.id,
             "title": "Write",
             "description": "Some details",
             "status": "todo",
@@ -73,62 +91,49 @@ pub async fn task_lifecycle(app: &Router) {
         })
     );
 
-    let mut replacement = task_body(&owner, "Rewrite");
+    let mut replacement = task_body("Rewrite");
     replacement["updated_at"] = json!(UPDATED);
     replacement["description"] = Value::Null;
-    let (status, body) = send(app, Method::PUT, &uri, Some(replacement)).await;
-    assert_eq!(status, StatusCode::OK);
+    replacement["owner_id"] = json!(user.id);
+    let (status, body) = send(Method::PUT, Some(replacement)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["title"], "Rewrite");
     assert_eq!(body["description"], "");
     assert_eq!(body["updated_at"], MICROS_UPDATED);
 
-    let (status, body) = send(app, Method::PATCH, &uri, Some(json!({ "status": "doing" }))).await;
+    let (status, body) = send(Method::PATCH, Some(json!({ "status": "doing" }))).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "doing");
     assert_eq!(body["title"], "Rewrite");
     assert_eq!(body["updated_at"], MICROS_NOW);
 
-    let (status, body) = send(app, Method::DELETE, &uri, None).await;
+    let (status, body) = send(Method::DELETE, None).await;
     assert_eq!((status, body), (StatusCode::NO_CONTENT, Value::Null));
-    let (status, _) = send(app, Method::DELETE, &uri, None).await;
+    let (status, _) = send(Method::DELETE, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "deleting twice succeeds");
 
-    let (status, body) = send(app, Method::PATCH, &uri, Some(json!({ "title": "Late" }))).await;
+    let (status, body) = send(Method::PATCH, Some(json!({ "title": "Late" }))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"], "not_found");
-    let (status, body) = send(app, Method::PUT, &uri, Some(task_body(&owner, "Back"))).await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(body["error"], "conflict");
-}
-
-/// A task id already owned by another user cannot be overwritten.
-pub async fn task_of_another_owner_is_refused(app: &Router) {
-    let (task, _) = create_task(app).await;
-    let intruder = new_user_id().to_string();
-
-    let (status, body) = send(
-        app,
-        Method::PUT,
-        &format!("/api/tasks/{task}"),
-        Some(task_body(&intruder, "Mine now")),
-    )
-    .await;
-
+    let (status, body) = send(Method::PUT, Some(task_body("Back"))).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"], "conflict");
 }
 
 /// PUT, PATCH and DELETE of a contribution; deleting its task deletes it too.
 pub async fn contribution_lifecycle(app: &Router) {
-    let (task, owner) = create_task(app).await;
+    let user = signed_up_user(app).await;
+    let task = create_task(app, &user).await;
     let contribution = new_contribution_id().to_string();
     let uri = format!("/api/contributions/{contribution}");
+    let token = user.token.as_str();
+    let send =
+        |method, uri: String, body| async move { send_as(app, token, method, &uri, body).await };
 
     let (status, body) = send(
-        app,
         Method::PUT,
-        &uri,
-        Some(contribution_body(&task, &owner, " Started ")),
+        uri.clone(),
+        Some(contribution_body(&task, " Started ")),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -137,7 +142,7 @@ pub async fn contribution_lifecycle(app: &Router) {
         json!({
             "id": contribution,
             "task_id": task,
-            "owner_id": owner,
+            "owner_id": user.id,
             "content": "Started",
             "created_at": MICROS_CREATED,
             "updated_at": MICROS_CREATED,
@@ -146,34 +151,145 @@ pub async fn contribution_lifecycle(app: &Router) {
     );
 
     let patch = json!({ "content": "Half done", "updated_at": UPDATED });
-    let (status, body) = send(app, Method::PATCH, &uri, Some(patch)).await;
+    let (status, body) = send(Method::PATCH, uri.clone(), Some(patch)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["content"], "Half done");
     assert_eq!(body["updated_at"], MICROS_UPDATED);
 
-    let (status, _) = send(app, Method::DELETE, &format!("/api/tasks/{task}"), None).await;
+    let (status, _) = send(Method::DELETE, format!("/api/tasks/{task}"), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (status, _) = send(app, Method::PATCH, &uri, Some(json!({ "content": "Late" }))).await;
+    let (status, _) = send(
+        Method::PATCH,
+        uri.clone(),
+        Some(json!({ "content": "Late" })),
+    )
+    .await;
     assert_eq!(
         status,
         StatusCode::NOT_FOUND,
         "deleting the task deleted its entries"
     );
-    let (status, _) = send(app, Method::DELETE, &uri, None).await;
+    let (status, _) = send(Method::DELETE, uri, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
-/// A contribution must point to an active task of the same owner.
+/// A contribution must point to an active task of its owner.
 pub async fn contribution_needs_a_task_of_its_owner(app: &Router) {
-    let (task, _) = create_task(app).await;
+    let user = signed_up_user(app).await;
     let uri = format!("/api/contributions/{}", new_contribution_id());
 
-    for body in [
-        contribution_body(&task, &new_user_id().to_string(), "Hi"),
-        contribution_body(&new_task_id().to_string(), &new_user_id().to_string(), "Hi"),
+    let (status, response) = send_as(
+        app,
+        &user.token,
+        Method::PUT,
+        &uri,
+        Some(contribution_body(&new_task_id().to_string(), "Hi")),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response["fields"][0]["field"], "task_id");
+}
+
+/// User B can neither read nor change anything of user A: every attempt on A's ids fails as if
+/// they did not exist (or conflicts, for a PUT), and A's rows stay unchanged.
+pub async fn users_are_isolated(app: &Router) {
+    let alice = signed_up_user(app).await;
+    let bob = signed_up_user(app).await;
+    let task = create_task(app, &alice).await;
+    let entry = create_contribution(app, &alice, &task).await;
+    let task_uri = format!("/api/tasks/{task}");
+    let entry_uri = format!("/api/contributions/{entry}");
+
+    let attempts = [
+        (
+            Method::PUT,
+            &task_uri,
+            Some(task_body("Mine now")),
+            StatusCode::CONFLICT,
+        ),
+        (
+            Method::PATCH,
+            &task_uri,
+            Some(json!({ "title": "Mine" })),
+            StatusCode::NOT_FOUND,
+        ),
+        (Method::DELETE, &task_uri, None, StatusCode::NOT_FOUND),
+        (
+            Method::PUT,
+            &entry_uri,
+            Some(contribution_body(&task, "Mine")),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            Method::PATCH,
+            &entry_uri,
+            Some(json!({ "content": "Mine" })),
+            StatusCode::NOT_FOUND,
+        ),
+        (Method::DELETE, &entry_uri, None, StatusCode::NOT_FOUND),
+    ];
+    for (method, uri, body, expected) in attempts {
+        let (status, response) = send_as(app, &bob.token, method.clone(), uri, body).await;
+        assert_eq!(status, expected, "{method} {uri}: {response}");
+    }
+
+    let new_entry = format!("/api/contributions/{}", new_contribution_id());
+    let (status, response) = send_as(
+        app,
+        &bob.token,
+        Method::PUT,
+        &new_entry,
+        Some(contribution_body(&task, "On your task")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{response}");
+    assert_eq!(response["fields"][0]["field"], "task_id");
+
+    let (status, body) = send_as(
+        app,
+        &alice.token,
+        Method::PATCH,
+        &task_uri,
+        Some(json!({ "status": "doing" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "Alice's task is intact");
+    assert_eq!(body["title"], "Write");
+    let (status, body) = send_as(
+        app,
+        &alice.token,
+        Method::PATCH,
+        &entry_uri,
+        Some(json!({ "content": "Still mine" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "Alice's entry is intact");
+    assert_eq!(body["owner_id"], alice.id);
+}
+
+/// A body may name its owner, but only the caller: claiming another user is refused.
+pub async fn claiming_another_owner_is_refused(app: &Router) {
+    let alice = signed_up_user(app).await;
+    let bob = signed_up_user(app).await;
+    let task = create_task(app, &bob).await;
+    let mut task_claim = task_body("Bob's?");
+    task_claim["owner_id"] = json!(alice.id);
+    let mut entry_claim = contribution_body(&task, "Alice's?");
+    entry_claim["owner_id"] = json!(alice.id);
+
+    for (uri, body) in [
+        (format!("/api/tasks/{}", new_task_id()), task_claim),
+        (
+            format!("/api/contributions/{}", new_contribution_id()),
+            entry_claim,
+        ),
     ] {
-        let (status, response) = send(app, Method::PUT, &uri, Some(body)).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(response["fields"][0]["field"], "task_id");
+        let (status, response) = send_as(app, &bob.token, Method::PUT, &uri, Some(body)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+        assert_eq!(
+            response["fields"],
+            json!([{ "field": "owner_id", "message": "must be the signed-in user" }])
+        );
     }
 }

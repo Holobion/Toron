@@ -40,8 +40,10 @@ own accounts (email and password, Argon2), see
   password, rate limiting, and a 15-minute EdDSA access token. No answer
   reveals whether an email address has an account. See [Accounts](#accounts).
 
-Until story 3.3, the write API still trusts the `owner_id` in the request
-body, so it must not be exposed beyond a trusted network.
+- **Protected API** (story 3.3): every write endpoint requires a valid access
+  token (`Authorization: Bearer …`, read by the `AuthenticatedUser` extractor)
+  and only touches rows owned by that user. See
+  [Authentication of the write API](#authentication-of-the-write-api).
 
 ## Role in the architecture
 
@@ -122,6 +124,7 @@ Every error response has the same JSON shape:
 | `not_found` | 404 | No active record has that id |
 | `conflict` | 409 | The id is used by a deleted record, or one with another owner or task |
 | `invalid_credentials` | 401 | Sign-in with an unknown address or a wrong password (one answer for both) |
+| `unauthorized` | 401 | Missing, malformed, expired or wrongly signed access token |
 | `too_many_requests` | 429 | Rate limit reached; the `Retry-After` header gives the delay in seconds |
 | `internal` | 500 | Database failure; the cause is logged, never returned |
 
@@ -131,16 +134,16 @@ Rules that apply to every story:
   values, enums for states, typed errors, no untyped JSON in the domain.
 - Every external input is parsed and validated: HTTP bodies, environment
   variables, database rows.
-- Every row carries an `owner_id`, and every query is filtered by the
-  authenticated user (Phase 3).
+- Every row carries an `owner_id`, and every write is filtered by the
+  authenticated user, in the service and again in SQL.
 
 ## Endpoints
 
 | Method and path | Purpose | Story |
 | --- | --- | --- |
 | `GET /api/health` | `200` `{"status": "ok", "version": "0.1.0", "database": "up"}`, or `503` with `"status": "unavailable", "database": "down"` | 2.1, 2.3 (done) |
-| `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change (see [Write API](#write-api)) | 2.5 (done) |
-| `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change | 2.5 (done) |
+| `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change of the signed-in user (see [Write API](#write-api)) | 2.5, 3.3 (done) |
+| `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change of the signed-in user | 2.5, 3.3 (done) |
 | `POST /api/auth/register` | Create an account (see [Accounts](#accounts)) | 3.2 (done) |
 | `POST /api/auth/login` | Sign in and receive an access token | 3.2 (done) |
 | `GET /.well-known/jwks.json` | Public signing keys for PowerSync (see [Signing key](#signing-key)) | 3.1 (done) |
@@ -208,12 +211,12 @@ UTC with microseconds (`2026-01-31T09:30:00.000000Z`).
 
 | Request | Body | Success | Rules |
 | --- | --- | --- | --- |
-| `PUT /api/tasks/{id}` | `owner_id`, `title`, `status`, `created_at`, `updated_at` required; `description` optional (absent or `null` = none) | `200` with the task | Creates the task, or replaces it when it is active and has the same owner; the stored `created_at` is kept. The owner is created if unknown (until Phase 3). |
-| `PATCH /api/tasks/{id}` | At least one of `title`, `description`, `status`; optional `updated_at` (server time otherwise) | `200` with the task | Only an active task. |
-| `DELETE /api/tasks/{id}` | none | `204` | Soft delete (`deleted_at` set) of the task and its contributions; deleting a deleted task succeeds. |
-| `PUT /api/contributions/{id}` | `task_id`, `owner_id`, `content`, `created_at`, `updated_at` required | `200` with the contribution | `task_id` must be an active task of the same owner; an existing contribution keeps its owner and task. |
-| `PATCH /api/contributions/{id}` | `content` required; optional `updated_at` | `200` with the contribution | Only an active contribution. |
-| `DELETE /api/contributions/{id}` | none | `204` | Soft delete; deleting a deleted contribution succeeds. |
+| `PUT /api/tasks/{id}` | `title`, `status`, `created_at`, `updated_at` required; `description` optional (absent or `null` = none); `owner_id` optional | `200` with the task | Creates a task of the caller, or replaces it when it is an active task of the caller; the stored `created_at` is kept. |
+| `PATCH /api/tasks/{id}` | At least one of `title`, `description`, `status`; optional `updated_at` (server time otherwise) | `200` with the task | Only an active task of the caller. |
+| `DELETE /api/tasks/{id}` | none | `204` | Soft delete (`deleted_at` set) of the caller's task and its contributions; deleting a deleted task succeeds. |
+| `PUT /api/contributions/{id}` | `task_id`, `content`, `created_at`, `updated_at` required; `owner_id` optional | `200` with the contribution | `task_id` must be an active task of the caller; an existing contribution keeps its owner and task. |
+| `PATCH /api/contributions/{id}` | `content` required; optional `updated_at` | `200` with the contribution | Only an active contribution of the caller. |
+| `DELETE /api/contributions/{id}` | none | `204` | Soft delete of the caller's contribution; deleting a deleted one succeeds. |
 
 Validation follows [DATA_MODEL.md](DATA_MODEL.md) (trimmed texts, length
 limits, lowercase status, `updated_at` not before `created_at`). A body with an
@@ -223,14 +226,40 @@ fields break a rule is `422 validation_failed` with **every** invalid field
 listed. A deleted record cannot be revived by `PUT` (`409 conflict`), and a
 `PATCH` on it is `404 not_found`.
 
-Example:
+Example, with the `access_token` returned by `POST /api/auth/login`:
 
 ```bash
 curl -X PUT http://localhost:3000/api/tasks/6f1c9a5e-7a43-4c1e-9d55-0d3c6f2a8b11 \
-  -H 'Content-Type: application/json' \
-  -d '{"owner_id": "0f8e4d2c-3b1a-4e5f-8a7b-9c6d5e4f3a21", "title": "Buy bread",
-       "status": "todo", "created_at": "2026-01-31T09:30:00Z", "updated_at": "2026-01-31T09:30:00Z"}'
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"title": "Buy bread", "status": "todo",
+       "created_at": "2026-01-31T09:30:00Z", "updated_at": "2026-01-31T09:30:00Z"}'
 ```
+
+### Authentication of the write API
+
+Every write endpoint takes the `AuthenticatedUser` extractor
+(`routes/auth/authenticated_user.rs`): it reads `Authorization: Bearer
+<token>` and verifies the token (EdDSA signature, our `kid`, audience, expiry
+against the server clock). The verified `sub` is the **owner** of everything
+the request touches; the body never chooses it.
+
+| Request | Answer |
+| --- | --- |
+| No `Authorization` header, or another scheme | `401 unauthorized`, `WWW-Authenticate: Bearer` |
+| Malformed, expired, wrongly signed, unknown `kid` or other audience | `401 unauthorized`, `WWW-Authenticate: Bearer error="invalid_token"`; the message says which (`the token has expired`, …) so the client knows to refresh |
+| Body `owner_id` naming someone else | `422`, field `owner_id`: `must be the signed-in user` (PowerSync uploads whole rows, so `owner_id` may be sent, but only as the caller) |
+| `PATCH` or `DELETE` on another user's id | `404 not_found`, as if it did not exist (no data or existence leaks) |
+| `PUT` on another user's id | `409 conflict`, nothing changes |
+| A contribution on another user's task | `422`, field `task_id` |
+
+Ownership is checked twice: the services compare the stored owner with the
+caller, and every `UPDATE` also filters on `owner_id` in SQL, so a mistake in
+one layer does not let user A change user B's rows. Tests cover both the
+in-memory store and PostgreSQL (`users_are_isolated`,
+`claiming_another_owner_is_refused`, `tests/auth_guard.rs`).
+
+The token is checked before the path and the body, so an unauthenticated
+request always gets `401`, whatever else is wrong with it.
 
 ### The `/api` prefix
 
@@ -484,9 +513,6 @@ container and always runs the ignored tests too.
 
 ## Open points
 
-- Until Phase 3, `owner_id` comes from the request body and unknown owners are
-  created on the fly (`users` has no credentials yet). Phase 3 takes the owner
-  from the access token instead and rejects foreign ids.
 - Conflict resolution is "last upload wins" per record: the server does not
   compare `updated_at` with the stored value. PowerSync uploads each client's
   changes in order; revisit if concurrent edits from several devices need

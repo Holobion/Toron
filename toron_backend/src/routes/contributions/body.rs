@@ -7,7 +7,8 @@ use crate::{
 };
 
 /// Body of `PUT /api/contributions/{id}`: the complete contribution. Every field is checked,
-/// and all invalid fields are reported together.
+/// and all invalid fields are reported together; `owner_id`, when sent, must be the signed-in
+/// user.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutContributionRequest {
@@ -38,14 +39,15 @@ pub struct ContributionResponse {
     deleted_at: Option<String>,
 }
 
-impl TryFrom<PutContributionRequest> for ContributionDraft {
-    type Error = Vec<FieldError>;
-
-    /// Validates every field of the body.
-    fn try_from(body: PutContributionRequest) -> Result<Self, Self::Error> {
+impl PutContributionRequest {
+    /// Validates every field of the body, for a contribution of `owner`.
+    ///
+    /// Returns every invalid field.
+    pub fn into_draft(self, owner: UserId) -> Result<ContributionDraft, Vec<FieldError>> {
+        let body = self;
         let mut errors = FieldErrors::default();
         let task_id = errors.required("task_id", body.task_id.as_deref(), TaskId::parse);
-        let owner_id = errors.required("owner_id", body.owner_id.as_deref(), UserId::parse);
+        errors.owner(body.owner_id.as_deref(), owner);
         let content = errors.required(
             "content",
             body.content.as_deref(),
@@ -56,9 +58,8 @@ impl TryFrom<PutContributionRequest> for ContributionDraft {
         let updated_at =
             errors.required("updated_at", body.updated_at.as_deref(), Timestamp::parse);
         let draft = (|| {
-            Some(Self {
+            Some(ContributionDraft {
                 task_id: task_id?,
-                owner_id: owner_id?,
                 content: content?,
                 created_at: created_at?,
                 updated_at: updated_at?,
