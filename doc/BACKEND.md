@@ -209,7 +209,9 @@ toron_refresh=<43 random base64url characters>; Max-Age=2592000; Path=/api/auth;
   it. `Path=/api/auth`: it is never sent to the rest of the API.
   `Secure`: HTTPS only (browsers also accept it on `http://localhost` and
   `127.0.0.1`); set `REFRESH_COOKIE_SECURE=false` only for plain-HTTP setups
-  on another host.
+  on another host. Browsers silently drop a `Secure` cookie over plain HTTP
+  off `localhost`, which signs users out on every reload; the backend logs a
+  reminder at startup.
 - **Stored hashed**: the `refresh_tokens` table keeps the SHA-256 digest of
   each token, never the token, so a leaked table cannot be replayed.
 - **Rotated**: each refresh marks the token used and sets its successor
@@ -222,6 +224,7 @@ toron_refresh=<43 random base64url characters>; Max-Age=2592000; Path=/api/auth;
   must sign in again. Inside those 30 seconds (two tabs refreshing at once),
   the second request gets an access token but no new cookie, since the
   browser already holds the successor.
+- **Cleanup**: expired tokens are deleted at each sign-in.
 - **Sign-out** revokes the family and deletes the cookie. Other sign-ins (other
   devices) are separate families and stay signed in.
 - `401` on refresh means "sign in again"; the client must treat any other
@@ -404,7 +407,7 @@ loaded first when present. Docker Compose sets the variables from the root
 | `ACCESS_TOKEN_TTL_SECONDS` | no | `900` | Access token lifetime, 60 to 86400 |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | no | `30` | Requests to `/api/auth/*` per client address and minute, 1 to 100000 |
 | `TRUST_PROXY_HEADERS` | no | `false` (`true` in Compose) | `true` or `false`: read the client address from `X-Real-IP` |
-| `REFRESH_COOKIE_SECURE` | no | `true` | `true` or `false`: mark the refresh cookie `Secure`; turn off only for plain HTTP on a host other than `localhost` |
+| `REFRESH_COOKIE_SECURE` | no | `true` (also passed by Compose) | `true` or `false`: mark the refresh cookie `Secure`; turn off only for plain HTTP on a host other than `localhost` |
 
 Blank values count as unset. Any invalid value stops the process before it
 listens, with a message such as `invalid configuration: PORT must be a number

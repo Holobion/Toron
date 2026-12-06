@@ -165,7 +165,7 @@ the first start of the data volume (see
 | --- | --- | --- |
 | `frontend` (Nginx) | `8000` | `FRONTEND_PORT` |
 | `frontend` (dev server, dev override) | `8081` | `FRONTEND_DEV_PORT` |
-| `backend` | `3000` | `BACKEND_PORT` |
+| `backend` | `3000` (published on `127.0.0.1` only, so clients cannot bypass Nginx and spoof `X-Real-IP`) | `BACKEND_PORT` |
 | `powersync` | `8080` | `POWERSYNC_PORT` |
 | `postgres` | `5432` | `POSTGRES_PORT` |
 

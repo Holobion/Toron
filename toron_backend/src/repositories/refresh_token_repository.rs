@@ -54,6 +54,11 @@ pub trait RefreshTokenRepository: Send + Sync {
     /// Returns a [`RepositoryError`] when the store fails.
     async fn mark_rotated(&self, id: Uuid, at: Timestamp) -> Result<bool, RepositoryError>;
 
+    /// Deletes every token that expired before `now`.
+    ///
+    /// Returns a [`RepositoryError`] when the store fails.
+    async fn purge_expired(&self, now: Timestamp) -> Result<(), RepositoryError>;
+
     /// Revokes every token of `family_id` not revoked yet.
     ///
     /// Returns a [`RepositoryError`] when the store fails.

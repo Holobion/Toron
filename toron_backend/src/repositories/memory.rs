@@ -222,6 +222,11 @@ impl RefreshTokenRepository for MemoryStore {
         Ok(token.map(|token| token.rotated_at = Some(at)).is_some())
     }
 
+    async fn purge_expired(&self, now: Timestamp) -> Result<(), RepositoryError> {
+        lock(&self.refresh_tokens).retain(|_, token| token.expires_at >= now);
+        Ok(())
+    }
+
     async fn revoke_family(&self, family_id: Uuid, at: Timestamp) -> Result<(), RepositoryError> {
         lock(&self.refresh_tokens)
             .values_mut()

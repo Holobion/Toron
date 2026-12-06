@@ -123,6 +123,7 @@ impl AuthService {
         match account {
             Some(account) if verified => {
                 let now = self.clock.now();
+                self.purge_expired_refresh_tokens(now).await;
                 let refresh = self
                     .store_refresh_token(account.user_id, Uuid::new_v4(), now)
                     .await?;
@@ -132,7 +133,6 @@ impl AuthService {
                 })
             }
             _ => {
-                // The limit was checked above; a race past it only lets one more attempt through.
                 let _ = self.failed_sign_ins.hit(&email, Instant::now());
                 Err(ServiceError::InvalidCredentials)
             }
@@ -140,7 +140,8 @@ impl AuthService {
     }
 
     /// Exchanges a refresh token for a new access token and its successor refresh token. The
-    /// token is single use: a second use inside [`REFRESH_REUSE_GRACE`] only gets an access
+    /// successor is stored before the old token is marked used, so a failure in between loses
+    /// nothing. The token is single use: a second use inside [`REFRESH_REUSE_GRACE`] only gets an access
     /// token, a later one revokes the whole family.
     ///
     /// Returns [`ServiceError::InvalidSession`] when the token is unknown, expired, revoked or
@@ -151,16 +152,15 @@ impl AuthService {
         if let Some(rotated_at) = stored.rotated_at {
             return self.reused(&stored, rotated_at, now).await;
         }
+        let successor = self
+            .store_refresh_token(stored.user_id, stored.family_id, now)
+            .await?;
         if !self.refresh_tokens.mark_rotated(stored.id, now).await? {
-            // A concurrent request used it first, or it was just revoked.
             let current = self.find_active(token, now).await?;
             return self
                 .reused(&current, current.rotated_at.unwrap_or(now), now)
                 .await;
         }
-        let successor = self
-            .store_refresh_token(stored.user_id, stored.family_id, now)
-            .await?;
         Ok(Grant {
             access: self.issue(stored.user_id, now)?,
             refresh: Some(successor),
@@ -178,6 +178,12 @@ impl AuthService {
                 .await?;
         }
         Ok(())
+    }
+
+    async fn purge_expired_refresh_tokens(&self, now: Timestamp) {
+        if let Err(error) = self.refresh_tokens.purge_expired(now).await {
+            tracing::warn!(%error, "could not delete expired refresh tokens");
+        }
     }
 
     async fn find_active(

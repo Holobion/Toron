@@ -11,8 +11,7 @@ use std::{
 
 /// Port the frontend dev server proxies `/api` to (see `toron_frontend/Dioxus.toml`).
 pub const BACKEND_PORT: u16 = 3000;
-/// Auth requests allowed per minute: every test signs up from the same address.
-const AUTH_RATE_LIMIT_PER_MINUTE: &str = "100000";
+const SIGN_UP_FROM_ONE_ADDRESS_RATE_LIMIT_PER_MINUTE: &str = "100000";
 
 /// A running backend built from the backend crate, stopped when dropped.
 #[derive(Debug)]
@@ -42,7 +41,10 @@ impl BackendServer {
             .env("JWT_PRIVATE_KEY", signing_key)
             .env("JWT_PRIVATE_KEY_FILE", "")
             .env("PORT", BACKEND_PORT.to_string())
-            .env("AUTH_RATE_LIMIT_PER_MINUTE", AUTH_RATE_LIMIT_PER_MINUTE)
+            .env(
+                "AUTH_RATE_LIMIT_PER_MINUTE",
+                SIGN_UP_FROM_ONE_ADDRESS_RATE_LIMIT_PER_MINUTE,
+            )
             .env("TRUST_PROXY_HEADERS", "false")
             .env("RUST_LOG", "warn");
         let mut process = ProcessGuard::spawn(command)?;

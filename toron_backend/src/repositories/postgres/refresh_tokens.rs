@@ -92,6 +92,14 @@ impl RefreshTokenRepository for PgRefreshTokenRepository {
         Ok(result.rows_affected() == 1)
     }
 
+    async fn purge_expired(&self, now: Timestamp) -> Result<(), RepositoryError> {
+        sqlx::query("DELETE FROM refresh_tokens WHERE expires_at < $1")
+            .bind(now.as_datetime())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     async fn revoke_family(&self, family_id: Uuid, at: Timestamp) -> Result<(), RepositoryError> {
         sqlx::query(
             "UPDATE refresh_tokens SET revoked_at = $2

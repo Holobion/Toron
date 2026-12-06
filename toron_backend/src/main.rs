@@ -60,6 +60,11 @@ enum StartupError {
 async fn serve(config: &Config) -> Result<(), StartupError> {
     let token_key = Arc::new(TokenKey::load(&config.signing_key)?);
     tracing::info!(kid = token_key.key_id(), "token signing key loaded");
+    if config.auth.secure_cookies {
+        tracing::info!(
+            "refresh cookie is Secure: browsers only keep it over HTTPS or on localhost; set REFRESH_COOKIE_SECURE=false to serve plain HTTP on another host"
+        );
+    }
     let pool = postgres::connect(&config.database_url).await?;
     postgres::migrate(&pool).await?;
     tracing::info!("database migrations applied");

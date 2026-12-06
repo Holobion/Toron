@@ -73,10 +73,11 @@ services:
       AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-30}
       # Clients reach the API through Nginx, which sets X-Real-IP (rate limiting key)
       TRUST_PROXY_HEADERS: "true"
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
     secrets:
       - jwt_private_key
     ports:
-      - "${BACKEND_PORT:-3000}:3000"
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD", "toron_backend", "healthcheck"]
       interval: 10s
