@@ -23,10 +23,6 @@ pub struct QueueStatus {
 pub const QUEUE_STATUS_QUERY: &str = "SELECT (SELECT count(*) FROM ps_crud) AS pending, \
      (SELECT count(*) FROM upload_failures) AS failed";
 
-#[allow(
-    dead_code,
-    reason = "shown by the synchronization status interface (story 4.7)"
-)]
 /// What the user is told about the synchronization as a whole.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SyncSummary {
@@ -47,10 +43,6 @@ pub struct SyncState {
     pub queue: QueueStatus,
 }
 
-#[allow(
-    dead_code,
-    reason = "shown by the synchronization status interface (story 4.7)"
-)]
 impl SyncState {
     /// Summarizes the state for the global indicator: offline wins over everything, then
     /// connecting, then syncing (transfers running or changes waiting), else up to date.
@@ -68,11 +60,6 @@ impl SyncState {
         } else {
             SyncSummary::Offline
         }
-    }
-
-    /// Returns how many local changes are not on the server yet (waiting or refused).
-    pub fn unsynced_changes(&self) -> u32 {
-        self.queue.pending + self.queue.failed
     }
 }
 
@@ -131,7 +118,7 @@ mod tests {
     fn offline_with_changes_waiting_stays_offline() {
         let offline = state(false, false, false, true, 3);
         assert_eq!(offline.summary(), SyncSummary::Offline);
-        assert_eq!(offline.unsynced_changes(), 3);
+        assert_eq!(offline.queue.pending, 3);
     }
 
     #[test]

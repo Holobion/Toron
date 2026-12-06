@@ -146,6 +146,20 @@ Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
 | `TORON_E2E_HEADLESS` | `true` | Set to `false` to watch the browser |
 | `TORON_E2E_STARTUP_TIMEOUT_SECS` | `600` | How long to wait for the first build |
 
+The sync tests (`e2e/tests/sync.rs`) need the whole Compose stack, since they
+check that two browser sessions signed in as the same user see each other's
+changes and that changes made offline (Chrome network emulation) are uploaded when
+the connection returns. They are `#[ignore]`d in a plain `cargo test`; start the
+stack (`docker compose up -d --build --wait`, which publishes the backend on port
+`3000`, so stop any other backend first) and run:
+
+```bash
+TORON_E2E_FRONTEND_URL=http://localhost:8000 cargo test --test sync -- --include-ignored
+```
+
+The `Compose stack` job of the Backend CI workflow runs them. `TestApp::second_session`
+opens the second device, and `network::set_offline` cuts or restores the network.
+
 Invalid values stop the run with an error naming the variable. In CI, the
 `End-to-end tests` job of Frontend CI uses the Chrome and chromedriver
 preinstalled on the GitHub runner and a PostgreSQL service container, builds
@@ -383,12 +397,26 @@ Each row also carries a `sync_status` computed in SQL: `pending` while its chang
 are in `ps_crud`, `failed` when recorded in `upload_failures`, otherwise `synced`
 (`sync_status_label` gives the French labels). `TaskStore::sync_state` exposes the
 connection (`ConnectionStatus`: connected, connecting, offline) and the queue
-(`QueueStatus`: pending and failed counts); the interface for them is story 4.7.
+(`QueueStatus`: pending and failed counts).
 
-Covered by unit tests (the contract tests in `repositories/contract_tests.rs` run the
+The interface shows them in two places:
+
+- **Per item**: each task in the list and its detail page show its `sync_status`
+  label ("en attente de synchronisation", "synchronisée", "échec de synchronisation").
+- **Globally**: `SyncIndicator` (`#sync-indicator`, under the navbar, with
+  `data-state` = `offline`, `connecting`, `syncing` or `up-to-date`) reads
+  `SyncState::summary()`: "Hors ligne", "Connexion…", "Synchronisation en cours" or
+  "À jour", followed by "— N modification(s) en attente" or, when the server refused
+  some, "— N modification(s) refusée(s)". The bridge follows the browser's `online` /
+  `offline` events: it disconnects at once when the device loses its network (so the
+  indicator reads "Hors ligne" without waiting for a request to fail) and connects
+  again when it is back; the SDK also retries by itself while the service is down.
+
+Covered by unit tests (the labels and status summary, the contract tests in `repositories/contract_tests.rs` run the
 same scenarios against the mock, `Stored*` and PowerSync repositories on SQLite;
 upload mapping, retry and backoff tests in `sync/`) and by the existing end-to-end
-tests, which now run on the PowerSync database.
+tests, which now run on the PowerSync database, and by `e2e/tests/sync.rs` (see
+[End-to-end tests](#end-to-end-tests)).
 
 ### Task details
 

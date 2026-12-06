@@ -132,10 +132,6 @@ impl TaskStore {
         self.read_or_empty(outcome)
     }
 
-    #[allow(
-        dead_code,
-        reason = "shown by the synchronization status interface (story 4.7)"
-    )]
     /// Returns the synchronization state: connection to the sync service and changes not uploaded yet.
     pub fn sync_state(&self) -> SyncState {
         self.sync.read().clone()

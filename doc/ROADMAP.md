@@ -213,7 +213,7 @@ to the user reflects reality.
 starts healthy and replicates user by user (Sync Streams, checked by
 `scripts/check-sync.sh` in CI). 4.3 to 4.5 done: the repositories run on the
 local PowerSync database, local changes are uploaded to the write API (refresh
-on 401, backoff, failures recorded) and views update from watch queries. 4.6 done: the first sign-in offers to import the data saved in the browser by earlier versions.
+on 401, backoff, failures recorded) and views update from watch queries. 4.6 done: the first sign-in offers to import the data saved in the browser by earlier versions. 4.7 done: a global online/offline indicator and a per-item sync badge, with E2E tests on two browsers and simulated offline mode (`e2e/tests/sync.rs`, run against the Compose stack). Phase 4 is complete.
 
 | # | Story | How |
 | --- | --- | --- |

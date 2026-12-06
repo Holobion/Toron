@@ -16,6 +16,7 @@ pub struct TestApp {
     pub driver: WebDriver,
     base_url: String,
     startup_timeout: Duration,
+    headless: bool,
     _chromedriver: Chromedriver,
     _dev_server: Option<DevServer>,
     _backend: Option<BackendServer>,
@@ -50,6 +51,7 @@ impl TestApp {
             driver,
             base_url,
             startup_timeout: config.startup_timeout,
+            headless: config.headless,
             _chromedriver: chromedriver,
             _dev_server: dev_server,
             _backend: backend,
@@ -65,6 +67,14 @@ impl TestApp {
     /// Returns how long a test may wait for the first page to render (the dev server may still be compiling).
     pub fn startup_timeout(&self) -> Duration {
         self.startup_timeout
+    }
+
+    /// Opens another browser session with its own storage and cookies, like a second device.
+    /// The caller ends it with `quit`.
+    ///
+    /// Returns an [`E2eError::WebDriver`] if the session cannot be created.
+    pub async fn second_session(&self) -> Result<WebDriver, E2eError> {
+        self._chromedriver.new_session(self.headless).await
     }
 
     /// Closes the browser session.

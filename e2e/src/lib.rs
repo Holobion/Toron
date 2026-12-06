@@ -8,6 +8,7 @@ pub mod browser;
 pub mod config;
 pub mod dev_server;
 pub mod error;
+pub mod network;
 pub mod page;
 pub mod process;
 pub mod readiness;

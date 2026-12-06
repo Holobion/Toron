@@ -29,6 +29,9 @@ pub use task_filter_bar::TaskFilterBar;
 mod legacy_import_offer;
 pub use legacy_import_offer::LegacyImportOffer;
 
+mod sync_indicator;
+pub use sync_indicator::SyncIndicator;
+
 mod quick_capture;
 pub use quick_capture::QuickCapture;
 

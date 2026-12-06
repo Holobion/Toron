@@ -305,3 +305,13 @@ body {
 .auth-switch a {
     color: #6ea8fe;
 }
+
+#sync-indicator {
+  margin: 0.25rem 1rem;
+  font-size: 0.85rem;
+  color: var(--secondary-color-5, #888);
+}
+
+#sync-indicator[data-state="offline"] {
+  color: #b45309;
+}

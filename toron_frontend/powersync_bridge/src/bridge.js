@@ -71,6 +71,7 @@ export class ToronDatabase {
    */
   constructor(database) {
     this.database = database;
+    this.stopFollowingNetwork = () => {};
   }
 
   /**
@@ -173,7 +174,22 @@ export class ToronDatabase {
         }
       },
     };
-    await database.connect(connector, { retryDelayMs, crudUploadThrottleMs: 200 });
+    const options = { retryDelayMs, crudUploadThrottleMs: 200 };
+    this.stopFollowingNetwork();
+    const goOffline = () => database.disconnect();
+    const goOnline = () => database.connect(connector, options);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    this.stopFollowingNetwork = () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+      this.stopFollowingNetwork = () => {};
+    };
+    // The browser says when the device loses or regains its network: stop syncing at once (so the
+    // status reads "offline") and connect again as soon as it is back.
+    if (navigator.onLine) {
+      await goOnline();
+    }
   }
 
   /**
@@ -181,6 +197,7 @@ export class ToronDatabase {
    * @returns {Promise<void>}
    */
   async disconnect() {
+    this.stopFollowingNetwork();
     await this.database.disconnect();
   }
 
@@ -189,6 +206,7 @@ export class ToronDatabase {
    * @returns {Promise<void>}
    */
   async close() {
+    this.stopFollowingNetwork();
     await this.database.close();
   }
 }

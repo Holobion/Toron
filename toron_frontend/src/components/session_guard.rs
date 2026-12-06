@@ -1,4 +1,5 @@
 use crate::{
+    components::SyncIndicator,
     models::UserId,
     state::{provide_task_store, use_session_store},
     Route,
@@ -30,6 +31,7 @@ fn UserWorkspace(user_id: UserId) -> Element {
     let store = provide_task_store(&user_id);
     rsx! {
         span { id: "local-writes", hidden: true, "data-pending": "{store.is_saving()}" }
+        SyncIndicator {}
         Outlet::<Route> {}
     }
 }

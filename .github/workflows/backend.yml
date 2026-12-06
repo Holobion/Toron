@@ -11,6 +11,8 @@ on:
       - "docker-compose.yml"
       - "powersync/**"
       - "scripts/check-sync.sh"
+      - "toron_frontend/**"
+      - "e2e/**"
   pull_request:
     paths:
       - "toron_backend/**"
@@ -19,6 +21,8 @@ on:
       - "docker-compose.yml"
       - "powersync/**"
       - "scripts/check-sync.sh"
+      - "toron_frontend/**"
+      - "e2e/**"
   workflow_dispatch:
 
 permissions:
@@ -112,6 +116,18 @@ jobs:
 
       - name: Nginx proxies the sync stream
         run: scripts/check-sync.sh http://localhost:3000 http://localhost:8000/powersync
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: e2e
+
+      - name: Sync end-to-end tests (two browsers, offline mode) against the stack
+        working-directory: e2e
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER:?CHROMEWEBDRIVER is not set on this runner}/chromedriver" cargo test --locked --test sync -- --include-ignored
+        env:
+          TORON_E2E_FRONTEND_URL: http://localhost:8000
 
       - name: Logs on failure
         if: failure()

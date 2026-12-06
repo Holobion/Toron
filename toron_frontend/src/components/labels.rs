@@ -8,7 +8,7 @@ use crate::{
     services::AuthError,
     state::StoreError,
     storage::StorageError,
-    sync::DatabaseError,
+    sync::{DatabaseError, SyncState, SyncSummary},
 };
 
 /// Returns the French UI label describing a task's synchronization status.
@@ -17,6 +17,39 @@ pub fn sync_status_label(status: &SyncStatus) -> &'static str {
         SyncStatus::Pending => "en attente de synchronisation",
         SyncStatus::Synced => "synchronisée",
         SyncStatus::Failed => "échec de synchronisation",
+    }
+}
+
+/// Returns the French UI label describing the synchronization as a whole: the connection, then
+/// the changes still waiting to be uploaded or refused by the server.
+pub fn sync_state_label(state: &SyncState) -> String {
+    let connection = match state.summary() {
+        SyncSummary::Offline => "Hors ligne",
+        SyncSummary::Connecting => "Connexion…",
+        SyncSummary::Syncing => "Synchronisation en cours",
+        SyncSummary::UpToDate => "À jour",
+    };
+    let changes = |count: u32, singular: &str, plural: &str| match count {
+        1 => format!("1 modification {singular}"),
+        count => format!("{count} modifications {plural}"),
+    };
+    match (state.queue.failed, state.queue.pending) {
+        (0, 0) => connection.to_owned(),
+        (0, pending) => format!(
+            "{connection} — {}",
+            changes(pending, "en attente", "en attente")
+        ),
+        (failed, _) => format!("{connection} — {}", changes(failed, "refusée", "refusées")),
+    }
+}
+
+/// Returns the identifier of the global indicator's state, for styling and tests.
+pub fn sync_summary_name(summary: SyncSummary) -> &'static str {
+    match summary {
+        SyncSummary::Offline => "offline",
+        SyncSummary::Connecting => "connecting",
+        SyncSummary::Syncing => "syncing",
+        SyncSummary::UpToDate => "up-to-date",
     }
 }
 
@@ -191,6 +224,33 @@ mod tests {
         assert_eq!(
             sync_status_label(&SyncStatus::Failed),
             "échec de synchronisation"
+        );
+    }
+
+    #[test]
+    fn labels_the_global_sync_state() {
+        use crate::sync::{ConnectionStatus, QueueStatus};
+        let state = |connected: bool, pending: u32, failed: u32| SyncState {
+            connection: ConnectionStatus {
+                connected,
+                has_synced: true,
+                ..ConnectionStatus::default()
+            },
+            queue: QueueStatus { pending, failed },
+        };
+        assert_eq!(sync_state_label(&state(true, 0, 0)), "À jour");
+        assert_eq!(sync_state_label(&state(false, 0, 0)), "Hors ligne");
+        assert_eq!(
+            sync_state_label(&state(false, 1, 0)),
+            "Hors ligne — 1 modification en attente"
+        );
+        assert_eq!(
+            sync_state_label(&state(true, 3, 0)),
+            "Synchronisation en cours — 3 modifications en attente"
+        );
+        assert_eq!(
+            sync_state_label(&state(true, 0, 2)),
+            "À jour — 2 modifications refusées"
         );
     }
 
