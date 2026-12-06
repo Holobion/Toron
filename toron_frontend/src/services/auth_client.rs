@@ -151,14 +151,16 @@ fn failure(response: &reqwest::Response) -> AuthError {
     AuthError::from_status(response.status().as_u16(), retry_after)
 }
 
+/// Returns the origin (`scheme://host:port`) of the page, where the backend is served too.
 #[cfg(target_arch = "wasm32")]
-fn current_origin() -> String {
+pub fn current_origin() -> String {
     web_sys::window()
         .and_then(|window| window.location().origin().ok())
         .unwrap_or_default()
 }
 
+/// Returns the origin of the page; native builds have none yet, so a local default.
 #[cfg(not(target_arch = "wasm32"))]
-fn current_origin() -> String {
+pub fn current_origin() -> String {
     "http://localhost:8080".to_owned()
 }

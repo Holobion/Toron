@@ -1,61 +1,229 @@
-use super::StoreError;
+use super::{use_session_store, user_sync::UserSync, StoreError};
 use crate::{
     models::{
         Contribution, ContributionContent, NewTask, Task, TaskDescription, TaskFilter, TaskId,
         TaskStatus, TaskTitle, UserId,
     },
-    repositories::{StoredContributionRepository, StoredTaskRepository, TaskRepositoryError},
+    repositories::{
+        contributions_from_json, tasks_from_json, LoadedRows, PowerSyncContributionRepository,
+        PowerSyncTaskRepository, TaskRepositoryError,
+    },
     services::{ContributionService, SystemClock, TaskService, UuidGenerator},
-    storage::{default_storage, AppStorage, ScopedStorage},
+    storage::StorageError,
+    sync::{
+        write_queue, ConnectionStatus, DatabaseError, QueueStatus, Snapshot, SyncState, WriteQueue,
+    },
 };
 use dioxus::prelude::*;
+use std::{cell::RefCell, rc::Rc};
 
-type UserStorage = ScopedStorage<AppStorage>;
-type AppTaskService = TaskService<StoredTaskRepository<UserStorage>, UuidGenerator, SystemClock>;
+type AppTaskService = TaskService<PowerSyncTaskRepository, UuidGenerator, SystemClock>;
 type AppContributionService =
-    ContributionService<StoredContributionRepository<UserStorage>, UuidGenerator, SystemClock>;
+    ContributionService<PowerSyncContributionRepository, UuidGenerator, SystemClock>;
 
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    allow(
+        dead_code,
+        reason = "native builds have no local database yet, only the browser build reads and writes these"
+    )
+)]
 /// The task state of the signed-in user: views read it and write through it, and every
-/// view that read it re-renders after a change. It is `Copy`, so it can be moved into event handlers.
+/// view that read it re-renders after a change, made here or by the synchronization. It is
+/// `Copy`, so it can be moved into event handlers.
+///
+/// Reads come from snapshots of the user's local database, which a watch query keeps current:
+/// changes made on another device appear as soon as they are downloaded. Writes are applied to
+/// the snapshots right away and to the local database in order, from where PowerSync uploads them.
 #[derive(Clone, Copy)]
 pub struct TaskStore {
     tasks: Signal<AppTaskService>,
     contributions: Signal<AppContributionService>,
+    task_rows: Signal<Snapshot<Task>>,
+    contribution_rows: Signal<Snapshot<Contribution>>,
+    writes: Signal<WriteQueue>,
+    revision: Signal<u64>,
+    loaded: Signal<LoadedTables>,
+    saving: Signal<bool>,
+    sync: Signal<SyncState>,
     filter: Signal<TaskFilter>,
     last_error: Signal<Option<StoreError>>,
 }
 
+/// Which tables of the local database have been read at least once.
+#[derive(Clone, Copy, Debug, Default)]
+struct LoadedTables {
+    tasks: bool,
+    contributions: bool,
+}
+
+impl LoadedTables {
+    fn is_complete(self) -> bool {
+        self.tasks && self.contributions
+    }
+}
+
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    allow(
+        dead_code,
+        reason = "the synchronization hooks are called by the browser build only"
+    )
+)]
 impl TaskStore {
-    fn for_user(user: &UserId) -> Self {
-        let storage = || ScopedStorage::new(default_storage(), user);
+    fn create(user: &UserId) -> (Self, UserSync) {
+        let task_rows = Snapshot::default();
+        let contribution_rows = Snapshot::default();
+        let (writes, receiver) = write_queue();
         let tasks = TaskService::new(
-            StoredTaskRepository::new(storage()),
+            PowerSyncTaskRepository::new(user.clone(), task_rows.clone(), writes.clone()),
             UuidGenerator,
             SystemClock,
         );
         let contributions = ContributionService::new(
-            StoredContributionRepository::new(storage()),
+            PowerSyncContributionRepository::new(
+                user.clone(),
+                contribution_rows.clone(),
+                writes.clone(),
+            ),
             UuidGenerator,
             SystemClock,
         );
-        Self {
+        let store = Self {
             tasks: Signal::new(tasks),
             contributions: Signal::new(contributions),
+            task_rows: Signal::new(task_rows.clone()),
+            contribution_rows: Signal::new(contribution_rows.clone()),
+            writes: Signal::new(writes),
+            revision: Signal::new(0),
+            loaded: Signal::new(LoadedTables::default()),
+            saving: Signal::new(false),
+            sync: Signal::new(SyncState::default()),
             filter: Signal::new(TaskFilter::default()),
             last_error: Signal::new(None),
-        }
+        };
+        let sync = UserSync {
+            user: user.clone(),
+            receiver,
+        };
+        (store, sync)
     }
 
     /// Returns the tasks that are not deleted, or an empty list if they cannot be read (the error is then in [`Self::last_error`]).
     pub fn tasks(&self) -> Vec<Task> {
+        self.watch_changes();
         let outcome = self.tasks.read().list();
         self.read_or_empty(outcome)
     }
 
+    /// Returns whether the local database has been read once, so an empty list means "nothing
+    /// stored" rather than "not loaded yet".
+    pub fn is_loaded(&self) -> bool {
+        self.loaded.read().is_complete()
+    }
+
     /// Returns the activity log of the task `id`, oldest entry first, or an empty list if it cannot be read.
     pub fn contributions_for(&self, id: &TaskId) -> Vec<Contribution> {
+        self.watch_changes();
         let outcome = self.contributions.read().list_for_task(id);
         self.read_or_empty(outcome)
+    }
+
+    #[allow(
+        dead_code,
+        reason = "shown by the synchronization status interface (story 4.7)"
+    )]
+    /// Returns the synchronization state: connection to the sync service and changes not uploaded yet.
+    pub fn sync_state(&self) -> SyncState {
+        self.sync.read().clone()
+    }
+
+    /// Replaces the tasks with `loaded`, rows read from the local database (a watch query result),
+    /// unless local changes are still being applied: the next result will include them.
+    pub(super) fn apply_task_rows(&self, json: &str) {
+        if !self.writes.read().is_idle() {
+            return;
+        }
+        match tasks_from_json(json) {
+            Ok(loaded) => self.replace_task_rows(loaded),
+            Err(error) => self.report_database_error(error),
+        }
+    }
+
+    /// Replaces the activity entries, like [`Self::apply_task_rows`].
+    pub(super) fn apply_contribution_rows(&self, json: &str) {
+        if !self.writes.read().is_idle() {
+            return;
+        }
+        match contributions_from_json(json) {
+            Ok(loaded) => self.replace_contribution_rows(loaded),
+            Err(error) => self.report_database_error(error),
+        }
+    }
+
+    pub(super) fn replace_task_rows(&self, loaded: LoadedRows<Task>) {
+        self.task_rows.read().replace(loaded.rows);
+        let mut tables = self.loaded;
+        tables.write().tasks = true;
+        self.report_unreadable(loaded.error);
+        self.bump();
+    }
+
+    pub(super) fn replace_contribution_rows(&self, loaded: LoadedRows<Contribution>) {
+        self.contribution_rows.read().replace(loaded.rows);
+        let mut tables = self.loaded;
+        tables.write().contributions = true;
+        self.report_unreadable(loaded.error);
+        self.bump();
+    }
+
+    pub(super) fn set_connection(&self, connection: ConnectionStatus) {
+        let mut sync = self.sync;
+        sync.write().connection = connection;
+    }
+
+    pub(super) fn set_queue(&self, queue: QueueStatus) {
+        let mut sync = self.sync;
+        sync.write().queue = queue;
+    }
+
+    /// Shows `error` as the latest failure.
+    pub(super) fn report_database_error(&self, error: DatabaseError) {
+        let mut last_error = self.last_error;
+        last_error.set(Some(error.into()));
+    }
+
+    fn report_unreadable(&self, error: Option<StorageError>) {
+        if let Some(error) = error {
+            let mut last_error = self.last_error;
+            last_error.set(Some(TaskRepositoryError::Storage(error).into()));
+        }
+    }
+
+    fn watch_changes(&self) {
+        let _ = *self.revision.read();
+    }
+
+    fn bump(&self) {
+        let mut revision = self.revision;
+        revision += 1;
+        let mut saving = self.saving;
+        saving.set(!self.writes.read().is_idle());
+    }
+
+    /// Returns whether changes are still being written to the local database. Leaving the page
+    /// at that moment would lose them.
+    pub fn is_saving(&self) -> bool {
+        *self.saving.read()
+    }
+
+    pub(super) fn mark_saved(&self) {
+        let mut saving = self.saving;
+        saving.set(false);
+    }
+
+    pub(super) fn writes_are_applied(&self) -> bool {
+        self.writes.read().is_idle()
     }
 
     /// Returns the filter of the home list; it is kept while navigating between pages.
@@ -149,6 +317,7 @@ impl TaskStore {
     fn record<T, E: Into<StoreError>>(&self, outcome: Result<T, E>) {
         let mut last_error = self.last_error;
         last_error.set(outcome.err().map(Into::into));
+        self.bump();
     }
 
     fn read_or_empty<T, E: Into<StoreError>>(&self, outcome: Result<Vec<T>, E>) -> Vec<T> {
@@ -163,11 +332,25 @@ impl TaskStore {
     }
 }
 
-/// Creates the [`TaskStore`] of `user`, on local storage scoped to that user, and makes it
+/// Creates the [`TaskStore`] of `user`, on that user's local database, starts the database and
+/// its synchronization (stopped when the calling component goes away), and makes the store
 /// available to every descendant of the calling component.
 pub fn provide_task_store(user: &UserId) -> TaskStore {
+    let sessions = use_session_store();
     let user = user.clone();
-    use_context_provider(move || TaskStore::for_user(&user))
+    let (store, sync) = use_hook(move || {
+        let (store, sync) = TaskStore::create(&user);
+        (store, Rc::new(RefCell::new(Some(sync))))
+    });
+    use_future(move || {
+        let sync = sync.borrow_mut().take();
+        async move {
+            if let Some(sync) = sync {
+                sync.run(store, sessions).await;
+            }
+        }
+    });
+    use_context_provider(move || store)
 }
 
 /// Returns the [`TaskStore`] provided by an ancestor; it must have been created with [`provide_task_store`].

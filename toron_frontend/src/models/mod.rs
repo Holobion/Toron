@@ -35,5 +35,9 @@ pub use task_id::TaskId;
 pub use task_status::TaskStatus;
 #[allow(unused_imports)]
 pub use task_title::{TaskTitle, TaskTitleError, MAX_TITLE_LENGTH};
-pub use timestamp::Timestamp;
+#[allow(
+    unused_imports,
+    reason = "the error is returned by Timestamp::parse_rfc3339"
+)]
+pub use timestamp::{Timestamp, TimestampError};
 pub use user_id::UserId;

@@ -11,6 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev \
     curl \
     binaryen \
+    nodejs \
+    npm \
     && rm -rf /var/lib/apt/lists/*
 
 # Add WebAssembly compilation target
@@ -23,6 +25,13 @@ RUN curl -fsSL --proto '=https' --tlsv1.2 \
       "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
     | tar -xz -C /usr/local/cargo/bin \
     && cargo binstall --no-confirm "dioxus-cli@${DIOXUS_CLI_VERSION}"
+
+# Bundle the PowerSync web SDK and its worker into assets/powersync (see doc/adr/0002)
+COPY powersync_bridge/package.json powersync_bridge/package-lock.json ./powersync_bridge/
+RUN cd powersync_bridge && npm ci
+COPY powersync_bridge/build.mjs ./powersync_bridge/build.mjs
+COPY powersync_bridge/src ./powersync_bridge/src
+RUN cd powersync_bridge && npm run build
 
 # Pre-cache dependencies
 COPY Cargo.toml Cargo.lock ./

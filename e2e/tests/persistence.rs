@@ -3,10 +3,11 @@ use thirtyfour::{By, Key, WebDriver, prelude::ElementQueryable};
 use toron_e2e::{
     E2eError, TestApp,
     account::sign_up,
-    page::{create_todo_task, open_and_wait_for, select_filter},
+    page::{create_todo_task, open_and_wait_for, select_filter, wait_until_saved},
 };
 
 async fn reload_and_wait_for(driver: &WebDriver, css: &str) -> Result<(), E2eError> {
+    wait_until_saved(driver).await?;
     driver.refresh().await?;
     driver
         .query(By::Css(css))
@@ -98,35 +99,6 @@ async fn a_deleted_task_does_not_come_back() -> Result<(), E2eError> {
 
     reload_and_wait_for(&app.driver, "#tasks h2").await?;
 
-    assert!(
-        app.driver
-            .find_all(By::Css("#tasks .task-item"))
-            .await?
-            .is_empty()
-    );
-
-    app.shutdown().await
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn corrupted_data_is_reported_and_not_trusted() -> Result<(), E2eError> {
-    let app = TestApp::start().await?;
-    sign_up(&app).await?;
-    app.driver
-        .execute(
-            "const session = JSON.parse(localStorage.getItem('toron.session.v1'));
-             localStorage.setItem('toron.user.' + session.user_id + '.toron.tasks.v1', '{broken');",
-            vec![],
-        )
-        .await?;
-
-    reload_and_wait_for(&app.driver, "[role=alert]").await?;
-
-    let alert = app.driver.find(By::Css("[role=alert]")).await?;
-    assert_eq!(
-        alert.text().await?,
-        "Les données enregistrées sont illisibles."
-    );
     assert!(
         app.driver
             .find_all(By::Css("#tasks .task-item"))

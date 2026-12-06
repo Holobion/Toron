@@ -19,6 +19,8 @@ mod services;
 mod state;
 /// Define the key-value storage used to persist data locally.
 mod storage;
+/// Define the local PowerSync database and the synchronization of local changes.
+mod sync;
 /// Define the views module that contains the application routes.
 mod views;
 

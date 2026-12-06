@@ -8,15 +8,27 @@ use crate::{
     storage::{KeyValueStorage, StorageError},
 };
 
+#[allow(
+    dead_code,
+    reason = "used by the import of the browser storage data (story 4.6)"
+)]
 const TASKS_KEY: &str = "toron.tasks.v1";
 
 /// A task repository that keeps every task in a [`KeyValueStorage`] as JSON,
 /// validating each record again when it is read.
 #[derive(Clone, Debug)]
+#[allow(
+    dead_code,
+    reason = "used by the import of the browser storage data (story 4.6)"
+)]
 pub struct StoredTaskRepository<S> {
     storage: S,
 }
 
+#[allow(
+    dead_code,
+    reason = "used by the import of the browser storage data (story 4.6)"
+)]
 impl<S: KeyValueStorage> StoredTaskRepository<S> {
     pub fn new(storage: S) -> Self {
         Self { storage }

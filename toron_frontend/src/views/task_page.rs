@@ -12,6 +12,7 @@ pub fn TaskPage(id: TaskId) -> Element {
     let store = use_task_store();
     let navigator = use_navigator();
     let task = store.tasks().into_iter().find(|task| task.id == id);
+    let loaded = store.is_loaded();
 
     rsx! {
         section { id: "tasks",
@@ -47,6 +48,8 @@ pub fn TaskPage(id: TaskId) -> Element {
                         },
                     }
                 }
+            } else if !loaded {
+                p { class: "task-loading", role: "status", "Chargement…" }
             } else {
                 div { class: "task-not-found",
                     h2 { "Tâche introuvable" }

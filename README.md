@@ -19,7 +19,7 @@ synchronized yet (Phase 4).
 
 | Area | What exists today |
 | --- | --- |
-| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are saved in the browser's `localStorage` (validated again when read) and survive a reload, scoped per signed-in user. Sign-up (`/inscription`), sign-in (`/connexion`) and sign-out against the backend; every other page needs a signed-in user, and a new account starts with an empty list. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
+| Frontend | Dioxus 0.7 web app with a layered design (`models` → `services` → `repositories`). Tasks and activity entries are stored in a local SQLite database per signed-in user (PowerSync web SDK, validated again when read), survive a reload and work offline; local changes are uploaded to the backend with retries, and changes from other devices appear live. Sign-up (`/inscription`), sign-in (`/connexion`) and sign-out against the backend; every other page needs a signed-in user, and a new account starts with an empty list. Home list showing `En cours` then `À faire` tasks (filters for `Backlog` and `Terminées`, friendly empty states, arrow-key navigation) whose checkboxes mark a task done or not, through a state shared by all views (Dioxus context); a floating "+" button adds a task from its title, into the backlog; each task has an activity log where entries are added; each task has its own page (`/tasks/:id`) with a "not found" page for unknown ids; a task can be deleted after a confirmation (soft delete); a task's title and description can be edited from its detail view; each task shows a status badge and can be moved from `À faire` to `En cours` to `Terminée` from its detail view; clicking a task (or pressing Enter) opens a detail view with its title, status and sync status. |
 | Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `Contribution` (activity entry); `TaskService` and `ContributionService` (with an injected `IdGenerator` and `Clock`) can list, create, edit, change the status of and delete tasks, and add activity entries (unit tested, used by the UI through a shared store). Rules: [data model](doc/DATA_MODEL.md). |
 | Backend | Axum server layered like the frontend (`domain` → `services` → `repositories` → `routes`), with a typed configuration read from the environment (fails fast), `GET /api/health` (checks the database) and structured `tracing` logs. SQLx migrations create the `users`, `tasks` and `contributions` tables at startup. Write API: `PUT`, `PATCH` and `DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`, with every request validated and authenticated: each user only writes their own rows. Accounts: `POST /api/auth/register` and `/api/auth/login` (Argon2id, rate limited, never revealing whether an address is registered) return a 15-minute access token signed by an Ed25519 key, whose public part is published at `GET /.well-known/jwks.json`, and an `HttpOnly` refresh cookie (`/api/auth/refresh` rotates it, `/api/auth/logout` revokes it; stored hashed, reuse revokes the session). See [doc/BACKEND.md](doc/BACKEND.md). |
 | Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `db/` creates the PowerSync replication role and storage database. The PowerSync service (`powersync/`) streams each user their own tasks and activity entries (Sync Streams filtered on `owner_id`, authenticated with the backend's tokens); the whole Compose stack starts healthy. |
@@ -36,8 +36,8 @@ synchronized yet (Phase 4).
 
 ### Run the frontend (recommended)
 
-Requirements: Rust and Cargo, the `wasm32-unknown-unknown` target and the
-Dioxus CLI (`dx`).
+Requirements: Rust and Cargo, the `wasm32-unknown-unknown` target, the
+Dioxus CLI (`dx`) and Node.js 22 with npm (to build the PowerSync bridge).
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -48,10 +48,18 @@ cargo install dioxus-cli --version 0.7.10 --locked
 ```
 
 ```bash
+cd toron_frontend/powersync_bridge && npm ci && npm run build
+```
+
+```bash
 cd toron_frontend && dx serve
 ```
 
-The app opens at <http://localhost:8080> with live reload. More details in
+The app opens at <http://localhost:8080> with live reload. Without the Compose
+stack the app works offline from its local database; to sync during development,
+start the stack and build the app with
+`TORON_POWERSYNC_URL=http://localhost:8080 dx serve --port 8090` (the Compose
+PowerSync service owns port `8080`). More details in
 [doc/FRONTEND.md](doc/FRONTEND.md).
 
 ### Run the Docker stack

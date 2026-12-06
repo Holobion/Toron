@@ -59,6 +59,9 @@ services:
       dockerfile: Dockerfile.dev
     ports:
       - "${FRONTEND_DEV_PORT:-8081}:8080"
+    environment:
+      # The page is served on another port than the PowerSync service, so it cannot use `/powersync`.
+      TORON_POWERSYNC_URL: http://localhost:${POWERSYNC_PORT:-8080}
     develop:
       watch:
         - action: sync

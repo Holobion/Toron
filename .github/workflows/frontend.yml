@@ -72,6 +72,18 @@ jobs:
 
       - uses: cargo-bins/cargo-binstall@v1.29.0
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: toron_frontend/powersync_bridge/package-lock.json
+
+      - name: Build the PowerSync bridge
+        working-directory: toron_frontend/powersync_bridge
+        run: |
+          npm ci
+          npm run build
+
       - name: Install Dioxus CLI
         run: cargo binstall --no-confirm dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}
 
@@ -116,6 +128,18 @@ jobs:
             toron_backend
 
       - uses: cargo-bins/cargo-binstall@v1.29.0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: toron_frontend/powersync_bridge/package-lock.json
+
+      - name: Build the PowerSync bridge
+        working-directory: toron_frontend/powersync_bridge
+        run: |
+          npm ci
+          npm run build
 
       - name: Install Dioxus CLI
         run: cargo binstall --no-confirm dioxus-cli@${{ env.DIOXUS_CLI_VERSION }}

@@ -33,11 +33,43 @@ impl TaskStatus {
     pub fn is_done(self) -> bool {
         self == Self::Done
     }
+
+    /// Returns the lowercase name stored in the databases and sent to the backend (`backlog`, ...).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Backlog => "backlog",
+            Self::Todo => "todo",
+            Self::Doing => "doing",
+            Self::Done => "done",
+        }
+    }
+
+    /// Parses a lowercase status name, as written by [`Self::as_str`].
+    ///
+    /// Returns `None` when `raw` names no status.
+    pub fn from_name(raw: &str) -> Option<Self> {
+        [Self::Backlog, Self::Todo, Self::Doing, Self::Done]
+            .into_iter()
+            .find(|status| status.as_str() == raw)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_round_trip() {
+        for status in [
+            TaskStatus::Backlog,
+            TaskStatus::Todo,
+            TaskStatus::Doing,
+            TaskStatus::Done,
+        ] {
+            assert_eq!(TaskStatus::from_name(status.as_str()), Some(status));
+        }
+        assert_eq!(TaskStatus::from_name("Done"), None);
+    }
 
     #[test]
     fn only_done_is_done() {

@@ -112,20 +112,21 @@ export class ToronDatabase {
    * Runs a query now and again whenever one of the tables it reads changes.
    * @param {string} sql the query
    * @param {string} paramsJson its parameters, as a JSON array
+   * @param {string[]} tables the tables whose changes re-run the query
    * @param {(rowsJson: string) => void} onRows called with the rows, as a JSON array of objects
    * @param {(message: string) => void} onError called when the query fails
    * @returns {() => void} stops watching
    */
-  watch(sql, paramsJson, onRows, onError) {
+  watch(sql, paramsJson, tables, onRows, onError) {
     const controller = new AbortController();
     this.database.watch(
       sql,
       JSON.parse(paramsJson),
       {
-        onResult: (result) => onRows(JSON.stringify(result.rows?._array ?? [])),
+        onResult: (result) => onRows(JSON.stringify(result.array ?? [])),
         onError: (error) => onError(String(error?.message ?? error)),
       },
-      { signal: controller.signal, throttleMs: 30 },
+      { signal: controller.signal, throttleMs: 30, tables },
     );
     return () => controller.abort();
   }
@@ -145,7 +146,7 @@ export class ToronDatabase {
   /**
    * Connects to the PowerSync service and keeps syncing in the background.
    * @param {string} endpoint the PowerSync service URL
-   * @param {() => Promise<string | undefined>} fetchToken returns an access token, or nothing when signed out
+   * @param {() => Promise<string | undefined>} fetchToken returns an access token, or nothing when none can be had now
    * @param {(crudJson: string) => Promise<void>} uploadTransaction uploads one transaction; rejects to retry it later
    * @param {number} retryDelayMs wait before retrying a failed connection or upload
    * @returns {Promise<void>}
@@ -155,7 +156,11 @@ export class ToronDatabase {
     const connector = {
       async fetchCredentials() {
         const token = await fetchToken();
-        return token ? { endpoint, token } : null;
+        if (!token) {
+          // Throwing (rather than returning null) makes the SDK retry later, e.g. once back online.
+          throw new Error('No access token available');
+        }
+        return { endpoint, token };
       },
       async uploadData() {
         for (;;) {

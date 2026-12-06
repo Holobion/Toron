@@ -8,6 +8,7 @@ use crate::{
     services::AuthError,
     state::StoreError,
     storage::StorageError,
+    sync::DatabaseError,
 };
 
 /// Returns the French UI label describing a task's synchronization status.
@@ -163,6 +164,15 @@ pub fn store_error_label(error: &StoreError) -> &'static str {
         StoreError::Task(TaskRepositoryError::Storage(error))
         | StoreError::Contribution(ContributionRepositoryError::Storage(error)) => {
             storage_error_label(error)
+        }
+        StoreError::Database(DatabaseError::Unavailable) => {
+            "La base de données locale est indisponible."
+        }
+        StoreError::Database(DatabaseError::Rejected { .. }) => {
+            "La base de données locale a refusé une modification."
+        }
+        StoreError::Database(DatabaseError::InvalidRows) => {
+            "Certaines données locales sont illisibles."
         }
     }
 }

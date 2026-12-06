@@ -37,8 +37,8 @@ the pipeline stops at the registry.
 | Job | Runs in | Commands |
 | --- | --- | --- |
 | Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
-| WASM build | `toron_frontend/` | `dx build --platform web` |
-| End-to-end tests | `e2e/` | fmt, clippy, a build of the backend, then `cargo test --locked` against a PostgreSQL service container (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
+| WASM build | `toron_frontend/` | Node.js 22, `npm ci && npm run build` in `powersync_bridge/` (the PowerSync bridge), then `dx build --platform web` |
+| End-to-end tests | `e2e/` | the bridge build (as above), fmt, clippy, a build of the backend, then `cargo test --locked` against a PostgreSQL service container (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
 | Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait` (the whole stack), then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication, and run [`scripts/check-sync.sh`](../scripts/check-sync.sh) directly and through Nginx (a task written through the API reaches its owner's sync stream, and nobody else's) |
 | Docker image | repository root | Build the crate's `Dockerfile`, push to GHCR (see [Container images](#container-images)) |
 
@@ -131,7 +131,7 @@ never packaged.
 | File | Purpose |
 | --- | --- |
 | [`docker-compose.yml`](../docker-compose.yml) | Production-like stack: PostgreSQL, PowerSync, backend, frontend (Nginx) |
-| [`docker-compose.dev.yml`](../docker-compose.dev.yml) | Override for development: dev Dockerfiles, `docker compose watch` sync and rebuild rules |
+| [`docker-compose.dev.yml`](../docker-compose.dev.yml) | Override for development: dev Dockerfiles, `docker compose watch` sync and rebuild rules, and the PowerSync URL the dev server is built with (`TORON_POWERSYNC_URL`, the service is on another port than the page) |
 
 All four services start healthy: `postgres`, then `backend` (it applies its
 migrations at startup), then `powersync` (it reads the backend's JWKS), then
@@ -216,6 +216,8 @@ tests use `8090` and `9515`.
 | Dioxus CLI (`dx`) | `0.7.10` | `DIOXUS_CLI_VERSION` in `frontend.yml`, `ARG DIOXUS_CLI_VERSION` in both frontend Dockerfiles |
 | cargo-binstall | `1.29.0` | `cargo-bins/cargo-binstall` action in `frontend.yml`, `ARG CARGO_BINSTALL_VERSION` in both frontend Dockerfiles |
 | `dioxus-primitives` | commit `9a758255` | `rev` in `toron_frontend/Cargo.toml` |
+| PowerSync web SDK | `2.7.1` | `@powersync/web` in `toron_frontend/powersync_bridge/package.json` (exact versions locked by `package-lock.json`) |
+| Node.js | `22` | `actions/setup-node` in `frontend.yml`, `nodejs npm` from Debian in both frontend Dockerfiles |
 | PowerSync service | `1.29.1` | `journeyapps/powersync-service` in `docker-compose.yml` |
 | PostgreSQL | `16` (Alpine) | `postgres:16-alpine` in `docker-compose.yml` |
 | GitHub Actions | major versions (`checkout@v6`, `rust-cache@v2`, Docker actions `@v4`–`@v7`) | workflow files |

@@ -157,6 +157,9 @@
   }
 }
 @layer utilities {
+  .absolute {
+    position: absolute;
+  }
   .relative {
     position: relative;
   }
@@ -180,6 +183,18 @@
     @media (width >= 96rem) {
       max-width: 96rem;
     }
+  }
+  .block {
+    display: block;
+  }
+  .hidden {
+    display: none;
+  }
+  .table {
+    display: table;
+  }
+  .grow {
+    flex-grow: 1;
   }
   .lowercase {
     text-transform: lowercase;

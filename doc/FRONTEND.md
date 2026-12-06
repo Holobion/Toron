@@ -6,7 +6,8 @@ For standalone frontend development, install:
 
 - Rust and Cargo;
 - the WebAssembly target: `wasm32-unknown-unknown`;
-- the Dioxus CLI (`dx`).
+- the Dioxus CLI (`dx`);
+- Node.js 22 and npm, to build the PowerSync bridge (see [Local database and synchronization](#local-database-and-synchronization)).
 
 From the repository root, enter the frontend directory:
 
@@ -15,6 +16,15 @@ cd toron_frontend
 ```
 
 ## Run the frontend locally
+
+Build the PowerSync bridge once (and again after changing `powersync_bridge/`):
+
+```bash
+cd powersync_bridge && npm ci && npm run build && cd ..
+```
+
+It writes the generated `assets/powersync/` folder (ignored by Git), which the
+app loads at run time.
 
 Start the Dioxus web development server with live reload:
 
@@ -229,8 +239,8 @@ two injected ports, `IdGenerator` and `Clock` (`SequentialIdGenerator` and
 `SystemClock` today, deterministic doubles in tests). Deleting a task only sets
 `deleted_at`; `list` hides deleted tasks. `TaskRepository` is defined in
 `toron_frontend/src/repositories/task_repository.rs`; it is the persistence
-port where a PowerSync adapter will be added later without changing the
-service or views.
+port implemented by `PowerSyncTaskRepository` (see
+[Local database and synchronization](#local-database-and-synchronization)).
 
 ### Accounts and sessions
 
@@ -282,36 +292,86 @@ password; a second user on the same browser does not see the first one's
 tasks; a reload stays signed in with a working refresh cookie; sign-out
 revokes it; a session ended by the server signs out at the next start).
 
-### Local persistence
+### Local database and synchronization
 
-Tasks and activity entries are stored in the browser's `localStorage`, so they
-survive a reload (decision: localStorage rather than IndexedDB, see the
-[roadmap](ROADMAP.md#open-decisions)). The layers:
+Since Phase 4 the signed-in user's data lives in a local SQLite database kept in
+sync by PowerSync ([ADR 0002](adr/0002-powersync-client.md)); the services and
+views did not change, only the repositories behind the ports.
 
-- `storage/` defines `KeyValueStorage` (`get`/`set`/`remove` on strings) with the browser
-  implementation (`BrowserStorage`, WASM only) and an in-memory one for tests
-  and native builds; failures are a typed `StorageError` (`Unavailable`,
-  `Corrupted`, `WriteFailed`).
-- `StoredTaskRepository` and `StoredContributionRepository` implement the
-  repository ports on top of it. Each collection is one JSON array under a
-  versioned key (`toron.tasks.v1`, `toron.contributions.v1`). The JSON shape is a
-  plain DTO (`StoredTask`, `StoredContribution`); every record is validated
-  again with the domain `parse` rules when read, so corrupted or hand-edited data
-  is reported (`Les données enregistrées sont illisibles.`) and never trusted.
-- Ids are random UUID v4 (`UuidGenerator`), unique across sessions.
-- Data is scoped per user: `ScopedStorage` stores every key of the signed-in
-  user under `toron.user.<user id>.` (for example
-  `toron.user.<user id>.toron.tasks.v1`), so two accounts on one browser never
-  see each other's tasks. A new account starts with an empty list (no sample
-  task any more). Tasks saved before Phase 3 under the unscoped keys are left
-  untouched and not shown; importing them into an account is Phase 4.6.
+```text
+views ─ TaskStore (state/) ─ services ─ repository traits ─ PowerSync repositories
+                │                                              │ snapshot + write queue
+                └─ UserSync (state/user_sync.rs) ── WebDatabase ── JS bridge ── PowerSync web SDK
+```
+
+- `powersync_bridge/` is a small JavaScript package (PowerSync web SDK 2.7.1,
+  bundled with esbuild into `assets/powersync/`) exposing a `ToronDatabase` with
+  string-only methods, called from Rust through `wasm-bindgen`. `npm run build`
+  produces `bridge.js` and the SDK worker. The Docker images and the CI jobs
+  build it before `dx build`.
+- `sync/` is the typed side. `LocalDatabase` is the port to the database
+  (`execute_batch`, `query_json`); `sync/web/` (WASM only) implements it with the
+  bridge, and tests implement it with an in-memory SQLite (`rusqlite`) that has the
+  same `ps_crud` triggers. `SqlStatement` carries a constant SQL text and typed
+  `SqlValue` parameters, never concatenated input. `LOCAL_SCHEMA` mirrors
+  `DATA_MODEL.md` (timestamps as RFC 3339 text) plus a local-only
+  `upload_failures` table.
+- `PowerSyncTaskRepository` and `PowerSyncContributionRepository` implement the
+  synchronous repository traits. Reads come from a `Snapshot` (the last rows read
+  from SQLite). Writes update the snapshot at once and enqueue their SQL in an
+  ordered `WriteQueue`, applied to the database in one transaction per change.
+  A watch query refreshes the snapshot whenever the tables change, and is ignored
+  while queued writes are not applied yet, so a view never flickers back to old
+  data. Rows read from SQLite are validated again with the domain `parse` rules; an
+  unreadable row is left out and reported (`Certaines données locales sont illisibles.`).
+- `UserSync` (`state/user_sync.rs`) runs next to the `TaskStore` of the signed-in
+  user: it opens `toron-<user id>.db` (one database per user, so accounts on one
+  browser never see each other's data), applies the write queue, starts the
+  watches, and connects to the PowerSync service. Dropping it disconnects and
+  closes the database (sign-out).
+- The sync endpoint is `TORON_POWERSYNC_URL` when the app was built with it,
+  otherwise `<page origin>/powersync` (Nginx forwards that path to the service).
+  With `dx serve`, build with `TORON_POWERSYNC_URL=http://localhost:8080`.
+- Until the first read of the database finishes, the task page shows
+  "Chargement…" instead of "Tâche introuvable" (`TaskStore::is_loaded`).
 - The in-memory `MockTaskRepository`, `MockContributionRepository` and
-  `SequentialIdGenerator` remain, for unit tests only.
+  `SequentialIdGenerator` remain for unit tests, and the `Stored*` repositories
+  over `localStorage` (`storage/`, `ScopedStorage`) are kept only to import data
+  saved by Phase 1 and 3 (story 4.6).
 
-No backend request is made yet; the `Pending` sync status represents the write
-queue that PowerSync will own in the production adapter. Covered by
-`e2e/tests/persistence.rs` (reload keeps tasks, status and entries; a deleted
-task stays deleted; corrupted data is reported).
+#### Uploading local changes
+
+PowerSync records every local change in its `ps_crud` queue. The bridge hands each
+transaction to `TransactionUploader` (`sync/upload_transaction.rs`), which turns it
+into requests (`UploadRequest`) sent by `ChangeUploader` to the backend write API
+(`PUT`/`PATCH`/`DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`) with
+the user's access token (`HttpWriteApi`). A soft-deleted row is sent as `DELETE`.
+
+- `401`: the token is refreshed once through the refresh cookie
+  (`SessionStore::refreshed_token`) and the request is repeated; the token is also
+  refreshed before it expires (`valid_token`, one minute margin, read from the JWT
+  `exp`). Tokens are never logged.
+- Network failure, `5xx`, `408`, `429` or no token: the transaction stays queued and
+  is retried with exponential backoff (1 s, doubling, up to 60 s: `Backoff`).
+- Any other refusal (`400`, `403`, `404` on an update, `409`, `422`) can never
+  succeed: the row is recorded in `upload_failures` (kind and attempts), the
+  transaction is completed so the queue moves on, and the row shows "échec de
+  synchronisation". A `DELETE` of a row the backend does not know is a success.
+
+#### Live updates and sync status
+
+The task and activity lists, and the status below, come from watch queries on the
+local tables, so a change downloaded from another device appears without a reload.
+Each row also carries a `sync_status` computed in SQL: `pending` while its changes
+are in `ps_crud`, `failed` when recorded in `upload_failures`, otherwise `synced`
+(`sync_status_label` gives the French labels). `TaskStore::sync_state` exposes the
+connection (`ConnectionStatus`: connected, connecting, offline) and the queue
+(`QueueStatus`: pending and failed counts); the interface for them is story 4.7.
+
+Covered by unit tests (the contract tests in `repositories/contract_tests.rs` run the
+same scenarios against the mock, `Stored*` and PowerSync repositories on SQLite;
+upload mapping, retry and backoff tests in `sync/`) and by the existing end-to-end
+tests, which now run on the PowerSync database.
 
 ### Task details
 
@@ -400,14 +460,6 @@ task and switches the home list to the `Backlog` filter so the new task is
 visible (the detail view's `Planifier` action then moves it to `À faire`); an
 empty or too long title keeps the form open with a French message
 (`task_title_error_label`); Escape closes the form.
-
-### PowerSync integration boundary
-
-The current frontend intentionally does not add a PowerSync SDK dependency.
-The repository trait keeps that dependency isolated because the compatible
-PowerSync client and its WASM/browser initialization still need to be selected.
-The future adapter should map repository operations to local PowerSync SQL
-mutations and expose PowerSync watch results as `Task` values.
 
 ### Validation
 

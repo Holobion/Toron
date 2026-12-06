@@ -3,3 +3,5 @@ target/
 .gitignore
 .env
 *.md
+assets/powersync/
+powersync_bridge/node_modules/

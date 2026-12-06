@@ -211,7 +211,9 @@ to the user reflects reality.
 **Progress:** 4.1 done: PowerSync web SDK through a JavaScript bridge
 ([ADR 0002](adr/0002-powersync-client.md)). 4.2 done: the whole Compose stack
 starts healthy and replicates user by user (Sync Streams, checked by
-`scripts/check-sync.sh` in CI).
+`scripts/check-sync.sh` in CI). 4.3 to 4.5 done: the repositories run on the
+local PowerSync database, local changes are uploaded to the write API (refresh
+on 401, backoff, failures recorded) and views update from watch queries.
 
 | # | Story | How |
 | --- | --- | --- |

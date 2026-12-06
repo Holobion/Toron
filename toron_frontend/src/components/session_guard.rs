@@ -27,8 +27,11 @@ pub fn RequireSession() -> Element {
 /// The pages of one signed-in user, with that user's task store.
 #[component]
 fn UserWorkspace(user_id: UserId) -> Element {
-    provide_task_store(&user_id);
-    rsx! { Outlet::<Route> {} }
+    let store = provide_task_store(&user_id);
+    rsx! {
+        span { id: "local-writes", hidden: true, "data-pending": "{store.is_saving()}" }
+        Outlet::<Route> {}
+    }
 }
 
 /// Layout of the sign-in and sign-up pages: a signed-in user is sent to their tasks.

@@ -6,6 +6,23 @@ use tokio::time::{Instant, sleep};
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
 
+/// Waits until the page has written every change to its local database, so that leaving or
+/// reloading the page cannot lose one. Returns at once when the page is not a signed-in workspace.
+///
+/// Returns an [`E2eError::WebDriver`] if the page cannot be queried.
+pub async fn wait_until_saved(driver: &WebDriver) -> Result<(), E2eError> {
+    let deadline = Instant::now() + ATTEMPT_TIMEOUT;
+    loop {
+        let pending = driver
+            .find_all(By::Css("#local-writes[data-pending=true]"))
+            .await?;
+        if pending.is_empty() || Instant::now() >= deadline {
+            return Ok(());
+        }
+        sleep(POLL_INTERVAL).await;
+    }
+}
+
 /// Opens `url` and returns the first element matching `selector`, reloading the page until it appears.
 ///
 /// Returns an [`E2eError::WebDriver`] if the page cannot be loaded or the element is still missing after `timeout`.
@@ -15,6 +32,7 @@ pub async fn open_and_wait_for(
     selector: By,
     timeout: Duration,
 ) -> Result<WebElement, E2eError> {
+    wait_until_saved(driver).await?;
     let deadline = Instant::now() + timeout;
     loop {
         let attempt = find_after_navigation(driver, url, selector.clone()).await;

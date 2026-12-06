@@ -1,10 +1,18 @@
 use crate::{
     models::{AccessToken, Session},
     repositories::StoredSessionRepository,
-    services::{restore_action, AuthClient, RestoreAction, SignedIn},
+    services::{restore_action, AuthClient, Clock, RestoreAction, SignedIn, SystemClock},
     storage::{default_storage, AppStorage, StorageError},
+    sync::TokenSource,
 };
 use dioxus::prelude::*;
+
+/// Tokens that expire sooner than this are refreshed before use.
+const TOKEN_MARGIN_SECONDS: u64 = 60;
+
+fn now_seconds() -> u64 {
+    SystemClock.now().as_millis() / 1000
+}
 
 /// Who is signed in, shared by every view.
 ///
@@ -39,9 +47,38 @@ impl SessionStore {
     }
 
     /// Returns the access token of this page's sign-in, if it still has one.
-    #[allow(dead_code, reason = "used by the sync API calls of Phase 4")]
     pub fn access_token(&self) -> Option<AccessToken> {
         self.access_token.read().clone()
+    }
+
+    /// Returns an access token that stays valid for at least a minute, refreshing it with the
+    /// refresh cookie when needed. Returns `None` when nobody is signed in or the backend cannot
+    /// be reached (the user stays signed in and the caller retries later).
+    pub async fn valid_token(&self) -> Option<AccessToken> {
+        let current = self.access_token()?;
+        if current.is_valid_for(now_seconds(), TOKEN_MARGIN_SECONDS) {
+            return Some(current);
+        }
+        self.refreshed_token().await
+    }
+
+    /// Gets a new access token with the refresh cookie, whatever the current one looks like.
+    /// A refusal from the backend signs the user out. Returns `None` when no token could be had.
+    pub async fn refreshed_token(&self) -> Option<AccessToken> {
+        let session = self.current()?;
+        let outcome = AuthClient::for_current_origin().refresh().await;
+        match restore_action(&session, outcome) {
+            RestoreAction::UseToken(token) => {
+                let mut access_token = self.access_token;
+                access_token.set(Some(token.clone()));
+                Some(token)
+            }
+            RestoreAction::SignOut => {
+                self.forget();
+                None
+            }
+            RestoreAction::StayOffline => None,
+        }
     }
 
     /// Records a successful sign-in.
@@ -97,4 +134,14 @@ pub fn provide_session_store() -> SessionStore {
 /// Returns the [`SessionStore`] provided by an ancestor; it must have been created with [`provide_session_store`].
 pub fn use_session_store() -> SessionStore {
     use_context::<SessionStore>()
+}
+
+impl TokenSource for SessionStore {
+    async fn valid_token(&self) -> Option<AccessToken> {
+        SessionStore::valid_token(self).await
+    }
+
+    async fn refreshed_token(&self) -> Option<AccessToken> {
+        SessionStore::refreshed_token(self).await
+    }
 }

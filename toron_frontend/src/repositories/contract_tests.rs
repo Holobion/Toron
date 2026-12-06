@@ -1,0 +1,247 @@
+//! Behaviour every repository implementation must have, run against each of them: the mocks,
+//! the browser storage repositories and the PowerSync repositories (on a real SQLite database).
+
+use super::{
+    ContributionRepository, ContributionRepositoryError, TaskRepository, TaskRepositoryError,
+};
+use crate::models::{
+    Contribution, ContributionContent, ContributionId, SyncStatus, Task, TaskDescription, TaskId,
+    TaskStatus, TaskTitle, Timestamp,
+};
+
+fn task(id: &str, title: &str, created_at: u64) -> Task {
+    Task {
+        id: TaskId::parse(id).expect("id"),
+        title: TaskTitle::parse(title).expect("title"),
+        description: TaskDescription::parse("détail").expect("description"),
+        status: TaskStatus::Backlog,
+        created_at: Timestamp::from_millis(created_at),
+        updated_at: Timestamp::from_millis(created_at),
+        deleted_at: None,
+        sync_status: SyncStatus::Pending,
+    }
+}
+
+fn contribution(id: &str, task_id: &str, created_at: u64) -> Contribution {
+    Contribution {
+        id: ContributionId::parse(id).expect("id"),
+        task_id: TaskId::parse(task_id).expect("task id"),
+        content: ContributionContent::parse("avancé").expect("content"),
+        created_at: Timestamp::from_millis(created_at),
+        updated_at: Timestamp::from_millis(created_at),
+        deleted_at: None,
+        sync_status: SyncStatus::Pending,
+    }
+}
+
+/// Checks the [`TaskRepository`] contract. `settle` lets an asynchronous implementation finish
+/// its pending work (and reload what it stored) before each read.
+pub fn task_repository_contract<R: TaskRepository>(
+    mut repository: R,
+    mut settle: impl FnMut(&mut R),
+) {
+    assert_eq!(repository.list(), Ok(Vec::new()), "starts empty");
+
+    let first = task("11111111-1111-4111-8111-111111111111", "Première", 1_000);
+    let second = task("22222222-2222-4222-8222-222222222222", "Seconde", 2_000);
+    assert_eq!(repository.insert(first.clone()), Ok(first.clone()));
+    assert_eq!(repository.insert(second.clone()), Ok(second.clone()));
+    settle(&mut repository);
+    assert_eq!(
+        repository.list(),
+        Ok(vec![first.clone(), second.clone()]),
+        "keeps inserted tasks, oldest first"
+    );
+
+    let mut changed = first.clone();
+    changed.title = TaskTitle::parse("Première modifiée").expect("title");
+    changed.description = TaskDescription::default();
+    changed.status = TaskStatus::Done;
+    changed.updated_at = Timestamp::from_millis(3_000);
+    changed.deleted_at = Some(Timestamp::from_millis(3_000));
+    assert_eq!(repository.update(changed.clone()), Ok(changed.clone()));
+    settle(&mut repository);
+    assert_eq!(
+        repository.list(),
+        Ok(vec![changed, second]),
+        "replaces the updated task, deleted ones included"
+    );
+
+    let unknown = task("33333333-3333-4333-8333-333333333333", "Inconnue", 4_000);
+    assert_eq!(
+        repository.update(unknown.clone()),
+        Err(TaskRepositoryError::NotFound(unknown.id)),
+        "refuses to update an unknown task"
+    );
+}
+
+/// Checks the [`ContributionRepository`] contract (see [`task_repository_contract`]).
+pub fn contribution_repository_contract<R: ContributionRepository>(
+    mut repository: R,
+    mut settle: impl FnMut(&mut R),
+) {
+    assert_eq!(repository.list(), Ok(Vec::new()), "starts empty");
+
+    let task_id = "11111111-1111-4111-8111-111111111111";
+    let first = contribution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", task_id, 1_000);
+    let second = contribution("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", task_id, 2_000);
+    assert_eq!(repository.insert(first.clone()), Ok(first.clone()));
+    assert_eq!(repository.insert(second.clone()), Ok(second.clone()));
+    settle(&mut repository);
+    assert_eq!(repository.list(), Ok(vec![first.clone(), second.clone()]));
+
+    let mut deleted = first.clone();
+    deleted.updated_at = Timestamp::from_millis(3_000);
+    deleted.deleted_at = Some(Timestamp::from_millis(3_000));
+    assert_eq!(repository.update(deleted.clone()), Ok(deleted.clone()));
+    settle(&mut repository);
+    assert_eq!(repository.list(), Ok(vec![deleted, second]));
+
+    let unknown = contribution("cccccccc-cccc-4ccc-8ccc-cccccccccccc", task_id, 4_000);
+    assert_eq!(
+        repository.update(unknown.clone()),
+        Err(ContributionRepositoryError::NotFound(unknown.id))
+    );
+}
+
+mod mock {
+    use super::*;
+    use crate::repositories::{MockContributionRepository, MockTaskRepository};
+
+    #[test]
+    fn mock_task_repository_meets_the_contract() {
+        task_repository_contract(MockTaskRepository::new(), |_| {});
+    }
+
+    #[test]
+    fn mock_contribution_repository_meets_the_contract() {
+        contribution_repository_contract(MockContributionRepository::new(), |_| {});
+    }
+}
+
+mod browser_storage {
+    use super::*;
+    use crate::{
+        repositories::{StoredContributionRepository, StoredTaskRepository},
+        storage::InMemoryStorage,
+    };
+
+    #[test]
+    fn stored_task_repository_meets_the_contract() {
+        task_repository_contract(
+            StoredTaskRepository::new(InMemoryStorage::default()),
+            |_| {},
+        );
+    }
+
+    #[test]
+    fn stored_contribution_repository_meets_the_contract() {
+        contribution_repository_contract(
+            StoredContributionRepository::new(InMemoryStorage::default()),
+            |_| {},
+        );
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod powersync {
+    use super::*;
+    use crate::{
+        models::UserId,
+        repositories::{
+            load_contributions, load_tasks, PowerSyncContributionRepository,
+            PowerSyncTaskRepository,
+        },
+        sync::{write_queue, Snapshot, SqliteTestDatabase},
+    };
+    use futures::executor::block_on;
+
+    fn owner() -> UserId {
+        UserId::parse("99999999-9999-4999-8999-999999999999").expect("owner")
+    }
+
+    #[test]
+    fn powersync_task_repository_meets_the_contract_on_sqlite() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let snapshot = Snapshot::default();
+        let repository = PowerSyncTaskRepository::new(owner(), snapshot.clone(), writes);
+        task_repository_contract(repository, |_| {
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            let loaded = block_on(load_tasks(&database)).expect("tasks read");
+            assert_eq!(loaded.error, None);
+            snapshot.replace(loaded.rows);
+        });
+    }
+
+    #[test]
+    fn powersync_contribution_repository_meets_the_contract_on_sqlite() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let snapshot = Snapshot::default();
+        let repository = PowerSyncContributionRepository::new(owner(), snapshot.clone(), writes);
+        contribution_repository_contract(repository, |_| {
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            let loaded = block_on(load_contributions(&database)).expect("contributions read");
+            assert_eq!(loaded.error, None);
+            snapshot.replace(loaded.rows);
+        });
+    }
+
+    #[test]
+    fn sync_status_follows_the_upload_queue_and_the_failures() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let mut repository = PowerSyncTaskRepository::new(owner(), Snapshot::default(), writes);
+        repository
+            .insert(task("11111111-1111-4111-8111-111111111111", "Une", 1_000))
+            .expect("inserted");
+        repository
+            .insert(task("22222222-2222-4222-8222-222222222222", "Deux", 2_000))
+            .expect("inserted");
+        block_on(receiver.apply_queued(&database)).expect("writes applied");
+        let statuses = |database: &SqliteTestDatabase| -> Vec<SyncStatus> {
+            block_on(load_tasks(database))
+                .expect("read")
+                .rows
+                .into_iter()
+                .map(|task| task.sync_status)
+                .collect()
+        };
+        assert_eq!(
+            statuses(&database),
+            vec![SyncStatus::Pending, SyncStatus::Pending]
+        );
+
+        database.run(
+            "DELETE FROM ps_crud;
+             INSERT INTO upload_failures (id, table_name, kind, attempts, failed_at)
+             VALUES ('22222222-2222-4222-8222-222222222222', 'tasks', 'rejected', 1, '');",
+        );
+        assert_eq!(
+            statuses(&database),
+            vec![SyncStatus::Synced, SyncStatus::Failed]
+        );
+    }
+
+    #[test]
+    fn rows_written_by_the_sync_service_are_read_back_and_invalid_ones_reported() {
+        let database = SqliteTestDatabase::open();
+        database.run(
+            "INSERT INTO tasks VALUES ('11111111-1111-4111-8111-111111111111', 'o', 'Synchronisée',
+                NULL, 'doing', '2026-01-31T09:30:00.123456Z', '2026-01-31 09:31:00Z', NULL);
+             INSERT INTO tasks VALUES ('22222222-2222-4222-8222-222222222222', 'o', '   ',
+                '', 'todo', '2026-01-31T09:30:00Z', '2026-01-31T09:30:00Z', NULL);
+             DELETE FROM ps_crud;",
+        );
+        let loaded = block_on(load_tasks(&database)).expect("read");
+        assert_eq!(loaded.rows.len(), 1);
+        let synced = &loaded.rows[0];
+        assert_eq!(synced.title.as_str(), "Synchronisée");
+        assert_eq!(synced.description.as_str(), "");
+        assert_eq!(synced.status, TaskStatus::Doing);
+        assert_eq!(synced.created_at, Timestamp::from_millis(1_769_851_800_123));
+        assert_eq!(synced.sync_status, SyncStatus::Synced);
+        assert!(loaded.error.is_some(), "the blank title is reported");
+    }
+}
