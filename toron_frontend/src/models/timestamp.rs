@@ -73,7 +73,7 @@ impl Timestamp {
             digits(raw, 14..16)?,
             digits(raw, 17..19)?,
         );
-        if [bytes[4], bytes[7], bytes[13], bytes[16]] != [b'-', b'-', b':', b':']
+        if [bytes[4], bytes[7], bytes[13], bytes[16]] != *b"--::"
             || !(1..=12).contains(&month)
             || day < 1
             || day > days_in_month(year, month)
