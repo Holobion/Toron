@@ -10,28 +10,29 @@ crate-specific checks, see [FRONTEND.md](FRONTEND.md) and [BACKEND.md](BACKEND.m
 
 ```mermaid
 flowchart LR
-    push[Push / pull request / tag] --> fe{toron_frontend, e2e or toron_backend changed?}
-    push --> be{toron_backend changed?}
-    fe -- yes --> fchecks[Format, lint and test]
-    fe -- yes --> wasm[WASM build]
-    fe -- yes --> e2e[End-to-end tests]
-    fchecks & wasm & e2e --> fimg[Docker image: toron-frontend]
-    be -- yes --> bchecks[Format, lint and test]
-    bchecks --> bimg[Docker image: toron-backend]
-    fimg & bimg --> ghcr[(ghcr.io/holobion)]
+    pr[Pull request] --> checks[Checks of what changed: title, code, chart, images]
+    checks -- squash and merge --> main[main]
+    main --> rpr[Release PR kept up to date by release-please]
+    rpr -- a maintainer merges it --> tag[Tag vX.Y.Z and GitHub Release]
+    tag --> img[Docker images built and published]
+    img --> ghcr[(ghcr.io/holobion)]
 ```
 
-There is one workflow per deliverable. Each workflow checks its code, and only
-then builds the matching production image. The pipeline stops at the registry:
-clusters pull the images with the [Helm chart](../helm/README.md).
+The shared parts (pull request title, releases, image publishing) come from the
+[Holobion project template](https://github.com/Holobion/project-template),
+adapted to the two images of Toron. The pipeline stops at the registry: clusters
+pull the images with the [Helm chart](../helm/README.md).
 
 ## CI workflows
 
 | Workflow | File | Jobs |
 | --- | --- | --- |
-| Frontend CI | [`.github/workflows/frontend.yml`](../.github/workflows/frontend.yml) | `Format, lint and test`, `WASM build`, `End-to-end tests`, `Docker image` |
-| Backend CI | [`.github/workflows/backend.yml`](../.github/workflows/backend.yml) | `Format, lint and test`, `Compose stack`, `Docker image` |
+| Frontend CI | [`.github/workflows/frontend.yml`](../.github/workflows/frontend.yml) | `Format, lint and test`, `WASM build`, `End-to-end tests` |
+| Backend CI | [`.github/workflows/backend.yml`](../.github/workflows/backend.yml) | `Format, lint and test`, `Compose stack` |
 | Helm CI | [`.github/workflows/helm.yml`](../.github/workflows/helm.yml) | `Lint and render the chart` |
+| Docker | [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) | `Build` and `Publish`, once per image |
+| PR title | [`.github/workflows/pr-title.yml`](../.github/workflows/pr-title.yml) | `Validate PR title` |
+| Release | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | `Release PR`, `Docker images` |
 
 ### Jobs
 
@@ -41,10 +42,13 @@ clusters pull the images with the [Helm chart](../helm/README.md).
 | WASM build | `toron_frontend/` | Node.js 22, `npm ci && npm run build` in `powersync_bridge/` (the PowerSync bridge), then `dx build --platform web` |
 | End-to-end tests | `e2e/` | the bridge build (as above), fmt, clippy, a build of the backend, then `cargo test --locked` against a PostgreSQL service container (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
 | Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait` (the whole stack), then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication, and run [`scripts/check-sync.sh`](../scripts/check-sync.sh) directly and through Nginx (a task written through the API reaches its owner's sync stream, and nobody else's), then the sync end-to-end tests of `e2e/` (two browsers, offline mode) against the stack |
-| Docker image | repository root | Build the crate's `Dockerfile`, push to GHCR (see [Container images](#container-images)) |
+| Build (Docker) | each crate directory | Build the crate's `Dockerfile` into an archive, without any right to publish |
+| Publish (Docker) | — | Push those exact archives to GHCR, once both images are built (see [Container images](#container-images)) |
+| Validate PR title | — | Check the title against the [commit convention](../CONTRIBUTING.md#commit-convention): it becomes the commit message release-please reads |
 
-The `Docker image` job declares `needs:` on every other job of its workflow, so
-an image is never built from code that fails a check. The end-to-end job uses
+The images of a release are built from `main` without waiting for Frontend CI
+and Backend CI: make sure both are green before merging the Release PR. The
+end-to-end job uses
 the Chrome and chromedriver preinstalled on the GitHub `ubuntu-latest` runner
 (`$CHROMEWEBDRIVER`).
 
@@ -54,15 +58,15 @@ the Chrome and chromedriver preinstalled on the GitHub `ubuntu-latest` runner
 | --- | --- | --- |
 | Push to any branch | if `toron_frontend/**`, `e2e/**`, `toron_backend/**` or `frontend.yml` changed | if `toron_backend/**`, `db/**`, `docker-compose.yml` or `backend.yml` changed |
 | Pull request | same path filter | same path filter |
-| Tag `vX.Y.Z` | always | always |
 | Manual (Actions tab, "Run workflow") | always | always |
 
 A change that only touches documentation, `docker-compose.dev.yml` or `.env.example` runs
-no workflow. GitHub does not apply path filters to tag pushes, so a release tag
-always runs both workflows.
+no code check.
 
-Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed, and
-on every release tag, where it also checks that the chart deploys that version.
+Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed.
+PR title runs on every pull request, and Release on every push to `main`. Docker
+runs on pull requests that change `toron_frontend/**`, `toron_backend/**` or
+`docker.yml` (build only), when Release calls it, and by hand.
 
 A new push on the same branch cancels the run still in progress for that
 workflow (`concurrency` with `cancel-in-progress`).
@@ -79,9 +83,10 @@ workflow (`concurrency` with `cancel-in-progress`).
 
 ### Permissions and secrets
 
-Workflows default to `contents: read`. Only the `Docker image` jobs get
+Workflows default to `contents: read`. Only the `Publish` jobs get
 `packages: write`, and they log in to GHCR with the built-in `GITHUB_TOKEN`.
-No repository secret is needed. Pull requests never log in and never push.
+Release may also write contents, issues and pull requests, to maintain the
+Release PR. No repository secret is needed. Pull requests never log in and never push.
 
 ## Container images
 
@@ -94,10 +99,10 @@ No repository secret is needed. Pull requests never log in and never push.
 
 | Event | Pushed tags |
 | --- | --- |
-| Push to `main` | `latest`, `sha-<short sha>` |
-| Tag `vX.Y.Z` | `X.Y.Z`, `X.Y`, `sha-<short sha>` |
+| Release `vX.Y.Z` | `X.Y.Z`, `latest`, `sha-<short sha>` |
+| Docker started by hand | the last released version, `sha-<short sha>`, and `latest` from `main` |
 | Pull request | none (image built only, as a check) |
-| Push to another branch | no image job |
+| Push to a branch, `main` included | no image job |
 
 Tags and OCI labels (source repository, revision, creation date) are computed
 by `docker/metadata-action`; the source label links each package to the
@@ -228,7 +233,7 @@ tests use `8090` and `9515`.
 | PowerSync service | `1.29.1` | `journeyapps/powersync-service` in `docker-compose.yml` and `helm/values.yaml` |
 | PostgreSQL | `16` (Alpine) | `postgres:16-alpine` in `docker-compose.yml` and `helm/values.yaml` |
 | Helm | `3.19.4` (the one of Argo CD 3.4) | `azure/setup-helm` in `helm.yml` |
-| GitHub Actions | major versions (`checkout@v6`, `rust-cache@v2`, Docker actions `@v4`–`@v7`) | workflow files |
+| GitHub Actions | major versions (`checkout@v7`, `rust-cache@v2`, Docker actions `@v4`–`@v7`) | workflow files |
 
 ### Updating a version
 
@@ -248,27 +253,47 @@ tests use `8090` and `9515`.
 
 ## Releasing
 
-1. Set the new version as `appVersion` in `helm/Chart.yaml`, without the `v`.
-2. Make sure `main` is green in every workflow.
-3. Tag the commit and push the tag:
+[release-please](https://github.com/googleapis/release-please) computes the
+version and writes the changelog from the commit messages. Nobody edits a
+version or pushes a tag by hand; the rules are in
+[CONTRIBUTING.md](../CONTRIBUTING.md#how-a-release-happens).
 
-   ```bash
-   git tag v0.1.0
-   ```
+1. Each merge into `main` updates the **Release PR**.
+2. Make sure `main` is green in every workflow. The checks of the Release PR
+   itself only start when a maintainer runs them from its page, because a bot
+   opens it.
+3. Merge the Release PR. The `Release` workflow creates the tag and the GitHub
+   Release, then publishes both images.
 
-   ```bash
-   git push origin v0.1.0
-   ```
+| File | Role |
+| --- | --- |
+| `release-please-config.json` | How versions are computed, and the files that hold them: `helm/Chart.yaml` (`appVersion`), `Cargo.toml` and `Cargo.lock` of `toron_frontend` and `toron_backend` |
+| `.release-please-manifest.json` | The last released version (`0.0.0` until the first release, which is `0.1.0`) |
 
-4. Frontend CI and Backend CI run their checks, then push `0.1.0` and `0.1` image tags.
+The `e2e` crate is never published, so its version does not follow the releases.
 
-Use [semantic versioning](https://semver.org/); the roadmap targets `v0.1` as
-the first local MVP.
+### One-time repository setup
+
+Allow the release workflow to open the Release PR:
+
+```bash
+gh api --method PUT repos/Holobion/Toron/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
+```
+
+Allow only squash merges, and use the pull request title as the commit message:
+
+```bash
+gh api --method PATCH repos/Holobion/Toron -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY --silent
+```
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 | --- | --- |
+| No Release PR appears | No `feat`, `fix`, `perf` or `revert` was merged since the last release, or a title does not follow the convention. Read the logs of the `Release` run. |
+| The tag exists but there is no image | The `Docker images` job failed. Fix the cause, then start `docker.yml` by hand from `main`. |
+| The Release PR proposes the wrong version | Add a `Release-As: x.y.z` footer to a commit message. |
+| `PR title` fails | Rename the pull request. The check runs again by itself. |
 | A workflow did not run after a push | Path filters: the push changed no file the workflow watches. Start it from the Actions tab if needed. |
 | `cargo ... --locked` fails in CI | `Cargo.lock` is out of date: run the command locally without `--locked` and commit the lock file. |
 | `dx and dioxus versions are incompatible` warning | The installed `dx` differs from the `dioxus` crate in `Cargo.lock`; see [Updating a version](#updating-a-version). |

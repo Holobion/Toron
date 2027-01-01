@@ -23,7 +23,7 @@ synchronized yet (Phase 4).
 | Domain | `Task` with typed values (`TaskId`, `TaskTitle`, `TaskDescription`, `TaskStatus`, `Timestamp`), soft delete (`deleted_at`) and a sync status; `Contribution` (activity entry); `TaskService` and `ContributionService` (with an injected `IdGenerator` and `Clock`) can list, create, edit, change the status of and delete tasks, and add activity entries (unit tested, used by the UI through a shared store). Rules: [data model](doc/DATA_MODEL.md). |
 | Backend | Axum server layered like the frontend (`domain` → `services` → `repositories` → `routes`), with a typed configuration read from the environment (fails fast), `GET /api/health` (checks the database) and structured `tracing` logs. SQLx migrations create the `users`, `tasks` and `contributions` tables at startup. Write API: `PUT`, `PATCH` and `DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`, with every request validated and authenticated: each user only writes their own rows. Accounts: `POST /api/auth/register` and `/api/auth/login` (Argon2id, rate limited, never revealing whether an address is registered) return a 15-minute access token signed by an Ed25519 key, whose public part is published at `GET /.well-known/jwks.json`, and an `HttpOnly` refresh cookie (`/api/auth/refresh` rotates it, `/api/auth/logout` revokes it; stored hashed, reuse revokes the session). See [doc/BACKEND.md](doc/BACKEND.md). |
 | Database and sync | PostgreSQL 16 with logical replication: the backend migrations create the core tables and the `powersync` publication, `db/` creates the PowerSync replication role and storage database. The PowerSync service (`powersync/`) streams each user their own tasks and activity entries (Sync Streams filtered on `owner_id`, authenticated with the backend's tokens); the whole Compose stack starts healthy. |
-| Tooling | GitHub Actions: one workflow per crate (fmt, clippy, tests, WASM build, end-to-end tests with thirtyfour), then the Docker image published to GHCR once checks pass. See [doc/DEVOPS.md](doc/DEVOPS.md). |
+| Tooling | GitHub Actions: one workflow per crate (fmt, clippy, tests, WASM build, end-to-end tests with thirtyfour); release-please prepares the releases, which publish the Docker images to GHCR. See [doc/DEVOPS.md](doc/DEVOPS.md). |
 
 ### Known issues
 
@@ -114,7 +114,7 @@ Ports can be changed in `.env` (see [.env.example](.env.example)).
 
 Production images of the frontend and the backend are published to the GitHub
 Container Registry (`ghcr.io/holobion/toron-frontend`,
-`ghcr.io/holobion/toron-backend`) after the CI checks pass. Tags, triggers and
+`ghcr.io/holobion/toron-backend`) at each release. Tags, triggers and
 usage are described in [doc/DEVOPS.md](doc/DEVOPS.md#container-images).
 
 ## Development
@@ -150,14 +150,18 @@ on the `PATH`, and a PostgreSQL database. They start the backend on port
 cd e2e && TORON_E2E_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 ```
 
+Commit messages, pull requests and releases follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Repository layout
 
 ```text
 .
-├── .github/workflows/ CI and image publishing (frontend, backend)
+├── .github/workflows/ CI, releases and image publishing
 ├── db/               PostgreSQL initialization (PowerSync role and storage database)
 ├── doc/              About, roadmap and technical documentation
 ├── e2e/              End-to-end tests (Rust, thirtyfour)
+├── helm/             Helm chart for Kubernetes
 ├── powersync/        PowerSync service configuration and Sync Streams
 ├── scripts/          Stack checks (check-sync.sh)
 ├── toron_frontend/   Dioxus app: models, services, repositories, components, views

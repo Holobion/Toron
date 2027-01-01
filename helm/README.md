@@ -65,6 +65,12 @@ To try it without an Ingress, open <http://localhost:8000> after:
 kubectl port-forward -n toron svc/toron 8000:80
 ```
 
+## Versions
+
+`appVersion` follows the releases automatically. Raise the chart `version` by
+hand when you change the templates or the default values (see
+[CONTRIBUTING.md](../CONTRIBUTING.md#helm-chart-changes)).
+
 ## Limits
 
 - PostgreSQL runs its scripts and reads its passwords only when its volume is
