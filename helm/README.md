@@ -3,9 +3,23 @@
 Deploys Toron on Kubernetes: PostgreSQL, the backend, the PowerSync service and
 the frontend. It is the counterpart of `docker-compose.yml`.
 
-`files/db` and `files/powersync` are links to the folders Docker Compose uses, so
-both deployments share the same database scripts and sync rules. Render the chart
-from a clone of the repository, as Argo CD does.
+## The `files` folder
+
+PostgreSQL and PowerSync need configuration files when they start. Docker Compose
+mounts them from the repository; on Kubernetes, the chart copies their content
+into ConfigMaps. Helm only reads files inside the chart, so `files` holds
+symbolic links to the originals rather than copies:
+
+| Link | Original | Used by |
+| --- | --- | --- |
+| `files/db` | [`db/`](../db) | `templates/postgresql/configmap.yaml` |
+| `files/powersync` | [`powersync/`](../powersync) | `templates/powersync/configmap.yaml` |
+
+- Edit the originals. Docker Compose and Kubernetes then share the same files.
+- A change in `powersync/` restarts the PowerSync pod on the next deployment.
+- A change in `db/` has no effect on an existing database (see [Limits](#limits)).
+- Render the chart from a clone of the repository, as Argo CD does: the links
+  lead nowhere if the `helm` folder is copied alone.
 
 ## Before installing
 
