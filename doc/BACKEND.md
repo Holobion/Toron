@@ -553,7 +553,7 @@ docker run -d --rm --name toron-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5
 DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres cargo test -- --include-ignored
 ```
 
-The same commands run in CI on pushes and pull requests that change
+The same commands run in CI on pull requests and pushes to `main` that change
 `toron_backend/` or the workflow file, through the Backend CI workflow
 (`.github/workflows/backend.yml`); CI starts a `postgres:16-alpine` service
 container and always runs the ignored tests too.

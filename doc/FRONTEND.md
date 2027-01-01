@@ -85,7 +85,7 @@ dx build --platform web
 ```
 
 The Frontend CI workflow (`.github/workflows/frontend.yml`) runs the same
-checks on pushes and pull requests that change `toron_frontend/` or the
+checks on pull requests and pushes to `main` that change `toron_frontend/` or the
 workflow file, with Dioxus CLI `0.7.10` installed through `cargo-binstall`.
 Keep `DIOXUS_CLI_VERSION` in the workflow and the Dockerfiles aligned with the
 `dioxus` version in `Cargo.lock`; `dx` warns when they differ.

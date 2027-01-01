@@ -1,0 +1,114 @@
+name: Docker
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "toron_frontend/**"
+      - "toron_backend/**"
+      - ".github/workflows/docker.yml"
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_ARCHIVE: image.tar
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.image }}
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - image: toron-frontend
+            context: toron_frontend
+          - image: toron-backend
+            context: toron_backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Read the version from the release-please manifest
+        id: version
+        run: |
+          VERSION=$(jq --exit-status --raw-output '.["."]' .release-please-manifest.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $VERSION"
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}
+          # Produce tags:
+          #   - <version>: the last released version
+          #   - latest: on the default branch
+          #   - sha-<short>: always, for traceability
+          tags: |
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+
+      - name: Build the image into an archive
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          outputs: type=docker,dest=${{ runner.temp }}/${{ env.IMAGE_ARCHIVE }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Hand the image over to the publish job
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.image }}
+          path: ${{ runner.temp }}/${{ env.IMAGE_ARCHIVE }}
+          retention-days: 1
+
+  publish:
+    name: Publish ${{ matrix.image }}
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [ toron-frontend, toron-backend ]
+    permissions:
+      packages: write
+
+    steps:
+      - name: Get the image from the build job
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.image }}
+
+      - name: Load the image with its tags
+        run: docker load --input "$IMAGE_ARCHIVE"
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push every tag
+        # Registry names must be lowercase, unlike the GitHub organisation name.
+        run: docker push --all-tags "$REGISTRY/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.image }}"
