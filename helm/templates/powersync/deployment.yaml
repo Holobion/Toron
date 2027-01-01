@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "toron.fullname" . }}-powersync
+  labels:
+    {{- include "toron.labels" (dict "root" . "component" "powersync") | nindent 4 }}
+spec:
+  replicas: 1
+  {{- /* A single process may hold the replication slot. */}}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "toron.selectorLabels" (dict "root" . "component" "powersync") | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ (.Files.Glob "files/powersync/*.yaml").AsConfig | sha256sum }}
+      labels:
+        {{- include "toron.selectorLabels" (dict "root" . "component" "powersync") | nindent 8 }}
+    spec:
+      {{- include "toron.podDefaults" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 901
+        runAsGroup: 901
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: powersync
+          image: "{{ .Values.powersync.image.repository }}:{{ .Values.powersync.image.tag }}"
+          imagePullPolicy: {{ .Values.powersync.image.pullPolicy }}
+          args: ["start", "-r", "unified"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            {{- include "toron.postgresPasswordEnv" . | nindent 12 }}
+            {{- include "toron.powersyncPasswordEnv" . | nindent 12 }}
+            - name: POWERSYNC_CONFIG_PATH
+              value: /config/powersync.yaml
+            - name: PS_DATA_SOURCE_URI
+              value: postgresql://{{ .Values.postgresql.powersyncUser }}:$(POWERSYNC_DB_PASSWORD)@{{ include "toron.postgresqlHost" . }}:5432/{{ .Values.postgresql.database }}
+            - name: PS_STORAGE_SOURCE_URI
+              value: postgresql://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "toron.postgresqlHost" . }}:5432/{{ .Values.postgresql.powersyncStorageDatabase }}
+            - name: PS_PORT
+              value: "8080"
+            - name: PS_JWKS_URI
+              value: http://backend:3000/.well-known/jwks.json
+            - name: PS_JWT_AUDIENCE
+              value: {{ .Values.backend.jwtAudience | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet: &liveness
+              path: /probes/liveness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: *liveness
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /probes/readiness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.powersync.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "toron.fullname" . }}-powersync

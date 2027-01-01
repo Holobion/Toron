@@ -22,8 +22,8 @@ flowchart LR
 ```
 
 There is one workflow per deliverable. Each workflow checks its code, and only
-then builds the matching production image. No deployment target exists yet:
-the pipeline stops at the registry.
+then builds the matching production image. The pipeline stops at the registry:
+clusters pull the images with the [Helm chart](../helm/README.md).
 
 ## CI workflows
 
@@ -31,6 +31,7 @@ the pipeline stops at the registry.
 | --- | --- | --- |
 | Frontend CI | [`.github/workflows/frontend.yml`](../.github/workflows/frontend.yml) | `Format, lint and test`, `WASM build`, `End-to-end tests`, `Docker image` |
 | Backend CI | [`.github/workflows/backend.yml`](../.github/workflows/backend.yml) | `Format, lint and test`, `Compose stack`, `Docker image` |
+| Helm CI | [`.github/workflows/helm.yml`](../.github/workflows/helm.yml) | `Lint and render the chart` |
 
 ### Jobs
 
@@ -59,6 +60,9 @@ the Chrome and chromedriver preinstalled on the GitHub `ubuntu-latest` runner
 A change that only touches documentation, `docker-compose.dev.yml` or `.env.example` runs
 no workflow. GitHub does not apply path filters to tag pushes, so a release tag
 always runs both workflows.
+
+Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed, and
+on every release tag, where it also checks that the chart deploys that version.
 
 A new push on the same branch cancels the run still in progress for that
 workflow (`concurrency` with `cancel-in-progress`).
@@ -221,8 +225,9 @@ tests use `8090` and `9515`.
 | `dioxus-primitives` | commit `9a758255` | `rev` in `toron_frontend/Cargo.toml` |
 | PowerSync web SDK | `2.7.1` | `@powersync/web` in `toron_frontend/powersync_bridge/package.json` (exact versions locked by `package-lock.json`) |
 | Node.js | `22` | `actions/setup-node` in `frontend.yml`, `nodejs npm` from Debian in both frontend Dockerfiles |
-| PowerSync service | `1.29.1` | `journeyapps/powersync-service` in `docker-compose.yml` |
-| PostgreSQL | `16` (Alpine) | `postgres:16-alpine` in `docker-compose.yml` |
+| PowerSync service | `1.29.1` | `journeyapps/powersync-service` in `docker-compose.yml` and `helm/values.yaml` |
+| PostgreSQL | `16` (Alpine) | `postgres:16-alpine` in `docker-compose.yml` and `helm/values.yaml` |
+| Helm | `3.19.4` (the one of Argo CD 3.4) | `azure/setup-helm` in `helm.yml` |
 | GitHub Actions | major versions (`checkout@v6`, `rust-cache@v2`, Docker actions `@v4`–`@v7`) | workflow files |
 
 ### Updating a version
@@ -236,15 +241,16 @@ tests use `8090` and `9515`.
   cargo binstall dioxus-cli@0.7.10
   ```
 
-- **PowerSync and PostgreSQL:** change the image tag in `docker-compose.yml`,
-  then update this table and the README services table.
+- **PowerSync and PostgreSQL:** change the image tag in `docker-compose.yml`
+  and `helm/values.yaml`, then update this table and the README services table.
 - **Rust dependencies:** run `cargo update` in the crate, run its checks, and
   commit the new `Cargo.lock`.
 
 ## Releasing
 
-1. Make sure `main` is green in both workflows.
-2. Tag the commit and push the tag:
+1. Set the new version as `appVersion` in `helm/Chart.yaml`, without the `v`.
+2. Make sure `main` is green in every workflow.
+3. Tag the commit and push the tag:
 
    ```bash
    git tag v0.1.0
@@ -254,7 +260,7 @@ tests use `8090` and `9515`.
    git push origin v0.1.0
    ```
 
-3. Both workflows run their checks, then push `0.1.0` and `0.1` image tags.
+4. Frontend CI and Backend CI run their checks, then push `0.1.0` and `0.1` image tags.
 
 Use [semantic versioning](https://semver.org/); the roadmap targets `v0.1` as
 the first local MVP.

@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "toron.fullname" . }}-backend
+  labels:
+    {{- include "toron.labels" (dict "root" . "component" "backend") | nindent 4 }}
+spec:
+  {{- /* Rate limits are kept in memory, so a second replica would double them. */}}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "toron.selectorLabels" (dict "root" . "component" "backend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "toron.selectorLabels" (dict "root" . "component" "backend") | nindent 8 }}
+    spec:
+      {{- include "toron.podDefaults" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            {{- include "toron.postgresPasswordEnv" . | nindent 12 }}
+            - name: DATABASE_URL
+              value: postgres://{{ .Values.postgresql.user }}:$(POSTGRES_PASSWORD)@{{ include "toron.postgresqlHost" . }}:5432/{{ .Values.postgresql.database }}
+            - name: PORT
+              value: "3000"
+            - name: RUST_LOG
+              value: {{ .Values.backend.logFilter | quote }}
+            - name: JWT_PRIVATE_KEY_FILE
+              value: /run/secrets/toron/jwt-private-key
+            - name: JWT_AUDIENCE
+              value: {{ .Values.backend.jwtAudience | quote }}
+            - name: ACCESS_TOKEN_TTL_SECONDS
+              value: {{ .Values.backend.accessTokenTtlSeconds | quote }}
+            - name: AUTH_RATE_LIMIT_PER_MINUTE
+              value: {{ .Values.backend.authRateLimitPerMinute | quote }}
+            - name: TRUST_PROXY_HEADERS
+              value: "true"
+            - name: REFRESH_COOKIE_SECURE
+              value: {{ .Values.backend.secureRefreshCookie | quote }}
+          ports:
+            - name: http
+              containerPort: 3000
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          volumeMounts:
+            - name: signing-key
+              mountPath: /run/secrets/toron
+              readOnly: true
+      volumes:
+        - name: signing-key
+          secret:
+            secretName: {{ .Values.backend.existingSigningKeySecret }}
+            defaultMode: 0440
+            items:
+              - key: jwt-private-key
+                path: jwt-private-key
