@@ -31,3 +31,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+
+  packages:
+    name: Installable packages
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    uses: ./.github/workflows/packages.yml
+    with:
+      tag_name: ${{ needs.release-please.outputs.tag_name }}
+    permissions:
+      contents: write
