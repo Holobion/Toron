@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "toron.fullname" . }}-frontend
+  labels:
+    {{- include "toron.labels" (dict "root" . "component" "frontend") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "toron.selectorLabels" (dict "root" . "component" "frontend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "toron.selectorLabels" (dict "root" . "component" "frontend") | nindent 8 }}
+    spec:
+      {{- include "toron.podDefaults" . | nindent 6 }}
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "NET_BIND_SERVICE", "SETGID", "SETUID"]
+          ports:
+            - name: http
+              containerPort: 80
+          livenessProbe:
+            httpGet: &home
+              path: /
+              port: http
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: *home
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}

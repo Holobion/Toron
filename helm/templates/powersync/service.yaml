@@ -1,0 +1,14 @@
+{{- /* The Nginx configuration of the frontend image forwards /powersync to this fixed name. */ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: powersync
+  labels:
+    {{- include "toron.labels" (dict "root" . "component" "powersync") | nindent 4 }}
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+  selector:
+    {{- include "toron.selectorLabels" (dict "root" . "component" "powersync") | nindent 4 }}

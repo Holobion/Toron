@@ -1,0 +1,90 @@
+# ─── PostgreSQL ───────────────────────────────────────────────────────────────
+postgresql:
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+  # Secret with the keys `postgres-password` and `powersync-password`.
+  # Both are inserted in connection URIs: use letters and digits only.
+  existingSecret: toron-postgresql
+  user: postgres
+  database: toron
+  powersyncUser: powersync_role
+  powersyncStorageDatabase: powersync_storage
+  # Disk the write-ahead log may take while PowerSync is stopped. Beyond it, PowerSync replicates from scratch.
+  maxSlotWalKeepSize: 1GB
+  persistence:
+    size: 5Gi
+    # Empty: default StorageClass of the cluster
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# ─── Backend (Axum API) ───────────────────────────────────────────────────────
+backend:
+  image:
+    repository: ghcr.io/holobion/toron-backend
+    # Empty: appVersion of the chart
+    tag: ""
+    pullPolicy: IfNotPresent
+  # Secret with the key `jwt-private-key`: Ed25519 private key, PKCS#8 PEM
+  existingSigningKeySecret: toron-signing-key
+  logFilter: info
+  jwtAudience: toron
+  accessTokenTtlSeconds: 900
+  authRateLimitPerMinute: 30
+  # Browsers drop a Secure cookie over plain HTTP, except on localhost
+  secureRefreshCookie: true
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# ─── PowerSync service ────────────────────────────────────────────────────────
+powersync:
+  image:
+    repository: journeyapps/powersync-service
+    tag: "1.29.1"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 768Mi
+
+# ─── Frontend (Nginx: web app and reverse proxy) ──────────────────────────────
+frontend:
+  image:
+    repository: ghcr.io/holobion/toron-frontend
+    # Empty: appVersion of the chart
+    tag: ""
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+# ─── Ingress ──────────────────────────────────────────────────────────────────
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  # - toron.example.com
+  tls: []
+  # - secretName: toron-tls
+  #   hosts:
+  #     - toron.example.com
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
