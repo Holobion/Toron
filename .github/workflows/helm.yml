@@ -2,13 +2,14 @@ name: Helm CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [ "main" ]
     paths: &chartPaths
       - "helm/**"
       - "db/**"
       - "powersync/**"
       - ".github/workflows/helm.yml"
   pull_request:
+    branches: [ "main" ]
     paths: *chartPaths
   workflow_dispatch:
 
@@ -16,12 +17,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: helm-ci-${{ github.ref }}
+  group: helm-ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   chart:
     name: Lint and render the chart
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

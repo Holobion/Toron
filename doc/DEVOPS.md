@@ -56,20 +56,29 @@ the Chrome and chromedriver preinstalled on the GitHub `ubuntu-latest` runner
 
 | Event | Frontend CI | Backend CI |
 | --- | --- | --- |
-| Push to any branch | if `toron_frontend/**`, `e2e/**`, `toron_backend/**` or `frontend.yml` changed | if `toron_backend/**`, `db/**`, `docker-compose.yml` or `backend.yml` changed |
-| Pull request | same path filter | same path filter |
+| Push to `main` | if `toron_frontend/**`, `e2e/**`, `toron_backend/**` or `frontend.yml` changed | if `toron_backend/**`, `toron_frontend/**`, `e2e/**`, `db/**`, `powersync/**`, `scripts/check-sync.sh`, `docker-compose.yml` or `backend.yml` changed |
+| Pull request to `main` | same path filter | same path filter |
+| Release PR | skipped | skipped |
 | Manual (Actions tab, "Run workflow") | always | always |
 
 A change that only touches documentation, `docker-compose.dev.yml` or `.env.example` runs
-no code check.
+no code check. Neither does a branch without a pull request: open one, as a draft
+if needed, or start the workflow by hand.
 
 Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed.
-PR title runs on every pull request, and Release on every push to `main`. Docker
+PR title runs on every pull request except the Release PR, and Release on every push to `main`. Docker
 runs on pull requests that change `toron_frontend/**`, `toron_backend/**` or
 `docker.yml` (build only), when Release calls it, and by hand.
 
-A new push on the same branch cancels the run still in progress for that
-workflow (`concurrency` with `cancel-in-progress`).
+Two rules keep the runs useful. Give them to every new workflow that runs on pull
+requests:
+
+- `concurrency`: a new push to a pull request cancels the run of the previous
+  push. Runs on `main`, release builds and runs started by hand are never
+  cancelled.
+- `if: ${{ !startsWith(github.head_ref, 'release-please--') }}` on every job that
+  does not depend on another one: skips the Release PR, which only changes
+  version numbers and the changelog.
 
 ### Caching and reproducibility
 
@@ -259,9 +268,9 @@ version or pushes a tag by hand; the rules are in
 [CONTRIBUTING.md](../CONTRIBUTING.md#how-a-release-happens).
 
 1. Each merge into `main` updates the **Release PR**.
-2. Make sure `main` is green in every workflow. The checks of the Release PR
-   itself only start when a maintainer runs them from its page, because a bot
-   opens it.
+2. Make sure `main` is green in every workflow. The checks skip the Release
+   PR itself. GitHub may still show an **Approve workflows to run** button on it,
+   because a bot opens it: you can merge without clicking it.
 3. Merge the Release PR. The `Release` workflow creates the tag and the GitHub
    Release, then publishes both images.
 
@@ -293,6 +302,7 @@ gh api --method PATCH repos/Holobion/Toron -F allow_squash_merge=true -F allow_m
 | No Release PR appears | No `feat`, `fix`, `perf` or `revert` was merged since the last release, or a title does not follow the convention. Read the logs of the `Release` run. |
 | The tag exists but there is no image | The `Docker images` job failed. Fix the cause, then start `docker.yml` by hand from `main`. |
 | The Release PR proposes the wrong version | Add a `Release-As: x.y.z` footer to a commit message. |
+| The checks of the Release PR are skipped | This is expected, see [Triggers](#triggers). |
 | `PR title` fails | Rename the pull request. The check runs again by itself. |
 | A workflow did not run after a push | Path filters: the push changed no file the workflow watches. Start it from the Actions tab if needed. |
 | `cargo ... --locked` fails in CI | `Cargo.lock` is out of date: run the command locally without `--locked` and commit the lock file. |

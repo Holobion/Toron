@@ -2,13 +2,14 @@ name: Frontend CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [ "main" ]
     paths:
       - "toron_frontend/**"
       - "e2e/**"
       - "toron_backend/**"
       - ".github/workflows/frontend.yml"
   pull_request:
+    branches: [ "main" ]
     paths:
       - "toron_frontend/**"
       - "e2e/**"
@@ -20,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: frontend-ci-${{ github.ref }}
+  group: frontend-ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -34,6 +35,7 @@ defaults:
 jobs:
   rust-checks:
     name: Format, lint and test
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -57,6 +59,7 @@ jobs:
 
   wasm-build:
     name: WASM build
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -91,6 +94,7 @@ jobs:
 
   e2e:
     name: End-to-end tests
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:

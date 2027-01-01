@@ -10,6 +10,10 @@ on:
   workflow_call:
   workflow_dispatch:
 
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   IMAGE_ARCHIVE: image.tar
@@ -20,6 +24,7 @@ permissions:
 jobs:
   build:
     name: Build ${{ matrix.image }}
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:

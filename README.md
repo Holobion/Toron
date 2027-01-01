@@ -120,7 +120,7 @@ usage are described in [doc/DEVOPS.md](doc/DEVOPS.md#container-images).
 ## Development
 
 Run the checks from `toron_frontend/` or `toron_backend/`. CI runs the same
-commands on pushes and pull requests that touch the crate (see
+commands on pull requests and pushes to `main` that touch the crate (see
 [doc/DEVOPS.md](doc/DEVOPS.md#ci-workflows)):
 
 ```bash
