@@ -166,6 +166,7 @@ Commit messages, pull requests and releases follow
 ├── scripts/          Stack checks (check-sync.sh)
 ├── toron_frontend/   Dioxus app: models, services, repositories, components, views
 ├── toron_backend/    Axum backend
+├── toron_desktop/    Linux application: a window on the web frontend of your server
 ├── docker-compose.yml
 ├── docker-compose.dev.yml
 └── .env.example

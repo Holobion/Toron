@@ -27,7 +27,9 @@
         { "type": "toml", "path": "toron_backend/Cargo.toml", "jsonpath": "$.package.version" },
         { "type": "toml", "path": "toron_backend/Cargo.lock", "jsonpath": "$.package[?(@.name.value == 'toron_backend')].version" },
         { "type": "toml", "path": "toron_frontend/Cargo.toml", "jsonpath": "$.package.version" },
-        { "type": "toml", "path": "toron_frontend/Cargo.lock", "jsonpath": "$.package[?(@.name.value == 'toron_frontend')].version" }
+        { "type": "toml", "path": "toron_frontend/Cargo.lock", "jsonpath": "$.package[?(@.name.value == 'toron_frontend')].version" },
+        { "type": "toml", "path": "toron_desktop/Cargo.toml", "jsonpath": "$.package.version" },
+        { "type": "toml", "path": "toron_desktop/Cargo.lock", "jsonpath": "$.package[?(@.name.value == 'toron_desktop')].version" }
       ]
     }
   }

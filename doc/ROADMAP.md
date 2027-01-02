@@ -357,7 +357,7 @@ available and help adjust the workload.
 | # | Story | How |
 | --- | --- | --- |
 | 11.1 | Installable web app | PWA manifest and service worker. |
-| 11.2 | Desktop builds | Dioxus desktop builds for Linux and Windows sharing the same domain and services; native notifications. |
+| 11.2 | Desktop builds | Linux: done, as a window on the web frontend of the server ([ADR 0003](adr/0003-desktop-application.md)). Remaining: Windows, native notifications. |
 | 11.3 | Mobile build | Dioxus mobile build for iOS; native notifications; thumb-friendly layout. |
 | 11.4 | Internationalization | French and English UI texts. |
 | 11.5 | Theming and accessibility | Dark mode, WCAG contrast, screen reader labels. |

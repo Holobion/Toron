@@ -16,6 +16,7 @@ flowchart LR
     rpr -- a maintainer merges it --> tag[Tag vX.Y.Z and GitHub Release]
     tag --> img[Docker images built and published]
     img --> ghcr[(ghcr.io/holobion)]
+    tag --> pkg[Linux packages built and attached to the GitHub Release]
 ```
 
 The shared parts (pull request title, releases, image publishing) come from the
@@ -28,22 +29,26 @@ pull the images with the [Helm chart](../helm/README.md).
 | Workflow | File | Jobs |
 | --- | --- | --- |
 | Frontend CI | [`.github/workflows/frontend.yml`](../.github/workflows/frontend.yml) | `Format, lint and test`, `WASM build`, `End-to-end tests` |
+| Desktop CI | [`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml) | `Format, lint and test` (window tests included, under a virtual display) |
 | Backend CI | [`.github/workflows/backend.yml`](../.github/workflows/backend.yml) | `Format, lint and test`, `Compose stack` |
 | Helm CI | [`.github/workflows/helm.yml`](../.github/workflows/helm.yml) | `Lint and render the chart` |
 | Docker | [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) | `Build` and `Publish`, once per image |
+| Packages | [`.github/workflows/packages.yml`](../.github/workflows/packages.yml) | `Build for Linux`, `Attach to the GitHub Release` |
 | PR title | [`.github/workflows/pr-title.yml`](../.github/workflows/pr-title.yml) | `Validate PR title` |
-| Release | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | `Release PR`, `Docker images` |
+| Release | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | `Release PR`, `Docker images`, `Installable packages` |
 
 ### Jobs
 
 | Job | Runs in | Commands |
 | --- | --- | --- |
 | Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
-| WASM build | `toron_frontend/` | Node.js 22, `npm ci && npm run build` in `powersync_bridge/` (the PowerSync bridge), then `dx build --platform web` |
+| WASM build | `toron_frontend/` | Node.js 22, `npm ci`, `npm test` and `npm run build` in `powersync_bridge/` (the PowerSync bridge), then `dx build --platform web` |
 | End-to-end tests | `e2e/` | the bridge build (as above), fmt, clippy, a build of the backend, then `cargo test --locked` against a PostgreSQL service container (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
 | Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait` (the whole stack), then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication, and run [`scripts/check-sync.sh`](../scripts/check-sync.sh) directly and through Nginx (a task written through the API reaches its owner's sync stream, and nobody else's), then the sync end-to-end tests of `e2e/` (two browsers, offline mode) against the stack |
 | Build (Docker) | each crate directory | Build the crate's `Dockerfile` into an archive, without any right to publish |
 | Publish (Docker) | — | Push those exact archives to GHCR, once both images are built (see [Container images](#container-images)) |
+| Build for Linux | `toron_desktop/` | `dx bundle --platform desktop --release` (`.deb` and AppImage), then install the `.deb` and check that the application stays open under a virtual display |
+| Attach to the GitHub Release | — | Upload the packages and their `SHA256SUMS`, for a release only |
 | Validate PR title | — | Check the title against the [commit convention](../CONTRIBUTING.md#commit-convention): it becomes the commit message release-please reads |
 
 The images of a release are built from `main` without waiting for Frontend CI
@@ -65,10 +70,12 @@ A change that only touches documentation, `docker-compose.dev.yml` or `.env.exam
 no code check. Neither does a branch without a pull request: open one, as a draft
 if needed, or start the workflow by hand.
 
-Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed.
+Desktop CI runs when `toron_desktop/**` or `desktop.yml` changed. Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed.
 PR title runs on every pull request except the Release PR, and Release on every push to `main`. Docker
 runs on pull requests that change `toron_frontend/**`, `toron_backend/**` or
-`docker.yml` (build only), when Release calls it, and by hand.
+`docker.yml` (build only), when Release calls it, and by hand. Packages follows the
+same rules for `toron_desktop/**` and `packages.yml`; outside a release, the
+packages are only kept as workflow artifacts, for 7 days.
 
 Two rules keep the runs useful. Give them to every new workflow that runs on pull
 requests:
@@ -83,7 +90,7 @@ requests:
 ### Caching and reproducibility
 
 - `Cargo.lock` is committed for every crate (`toron_frontend`, `toron_backend`,
-  `e2e`), and CI runs clippy and tests with `--locked`. A lock file that no
+  `toron_desktop`, `e2e`), and CI runs clippy and tests with `--locked`. A lock file that no
   longer matches `Cargo.toml` fails the build instead of being updated
   silently.
 - [Swatinem/rust-cache](https://github.com/Swatinem/rust-cache) caches the
@@ -95,7 +102,8 @@ requests:
 Workflows default to `contents: read`. Only the `Publish` jobs get
 `packages: write`, and they log in to GHCR with the built-in `GITHUB_TOKEN`.
 Release may also write contents, issues and pull requests, to maintain the
-Release PR. No repository secret is needed. Pull requests never log in and never push.
+Release PR. So may `Attach to the GitHub Release`, the only job of
+Packages with that right. No repository secret is needed. Pull requests never log in and never push.
 
 ## Container images
 
@@ -146,6 +154,22 @@ docker build -t toron-backend:local toron_backend
 
 The frontend build fails when `dx build --release` fails, so a broken bundle is
 never packaged.
+
+## Installable packages
+
+| File | For |
+| --- | --- |
+| `toron-X.Y.Z-linux-amd64.deb` | Debian 13, Ubuntu 24.04, Linux Mint 22 and later |
+| `toron-X.Y.Z-linux-x86_64.AppImage` | Other x86-64 distributions with glibc 2.39 or later |
+| `SHA256SUMS` | Checking a download: `sha256sum --check --ignore-missing SHA256SUMS` |
+
+They contain [`toron_desktop`](DESKTOP.md), the window on the web frontend of the
+user's server. Their name, identifier and icon are in
+[`Dioxus.toml`](../toron_desktop/Dioxus.toml). Keep the identifier: systems use it
+to recognise an update of the same application.
+
+Android, Windows and iOS come next, in that order, each as one more build job
+whose artifact is named `packages-<platform>`: the publish job collects them all.
 
 ## Docker Compose
 
@@ -203,6 +227,16 @@ Clients reach PowerSync through Nginx at `/powersync/` (the prefix is removed
 before proxying); the published port `8080` is for development and the
 end-to-end tests. The service answers CORS preflights for any origin.
 
+A reverse proxy placed in front of Toron must forward WebSocket upgrades on
+`/powersync/`: the [Linux application](DESKTOP.md) syncs over WebSocket, and
+receives nothing without them. Other browsers use an HTTP stream. With Nginx:
+
+```nginx
+proxy_http_version 1.1;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection "upgrade";
+```
+
 Check that a running stack replicates user by user (needs `curl` and
 `python3`; the second form goes through Nginx):
 
@@ -234,8 +268,8 @@ tests use `8090` and `9515`.
 | Tool or image | Version | Where it is set |
 | --- | --- | --- |
 | Rust toolchain | latest stable | `dtolnay/rust-toolchain@stable` in workflows, `rust:1-slim-bookworm` in Dockerfiles |
-| Dioxus CLI (`dx`) | `0.7.10` | `DIOXUS_CLI_VERSION` in `frontend.yml`, `ARG DIOXUS_CLI_VERSION` in both frontend Dockerfiles |
-| cargo-binstall | `1.29.0` | `cargo-bins/cargo-binstall` action in `frontend.yml`, `ARG CARGO_BINSTALL_VERSION` in both frontend Dockerfiles |
+| Dioxus CLI (`dx`) | `0.7.10` | `DIOXUS_CLI_VERSION` in `frontend.yml` and `packages.yml`, `ARG DIOXUS_CLI_VERSION` in both frontend Dockerfiles |
+| cargo-binstall | `1.29.0` | `cargo-bins/cargo-binstall` action in `frontend.yml` and `packages.yml`, `ARG CARGO_BINSTALL_VERSION` in both frontend Dockerfiles |
 | `dioxus-primitives` | commit `9a758255` | `rev` in `toron_frontend/Cargo.toml` |
 | PowerSync web SDK | `2.7.1` | `@powersync/web` in `toron_frontend/powersync_bridge/package.json` (exact versions locked by `package-lock.json`) |
 | Node.js | `22` | `actions/setup-node` in `frontend.yml`, `nodejs npm` from Debian in both frontend Dockerfiles |
@@ -248,7 +282,7 @@ tests use `8090` and `9515`.
 
 - **Dioxus:** keep `dx` aligned with the `dioxus` version in
   `toron_frontend/Cargo.lock` (`dx` warns when they differ). Update the
-  workflow variable and both Dockerfile `ARG`s together, and install the same
+  variable of both workflows and both Dockerfile `ARG`s together, and install the same
   version locally:
 
   ```bash

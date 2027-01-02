@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Toron</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f1116; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  main { width: min(360px, calc(100vw - 40px)); }
+  section, form { display: grid; gap: 12px; }
+  [hidden] { display: none; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  p { margin: 0; color: #a9b4c6; overflow-wrap: anywhere; }
+  p[role=alert] { color: #ff9b8f; }
+  input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #3c4658; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+  button { padding: 10px 16px; border: 1px solid #3c4658; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  button.primary { background: #fff; color: #0f1116; }
+  input:focus-visible, button:focus-visible { outline: 2px solid #6ea8fe; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <form id="form" novalidate hidden>
+    <h1>Connecte-toi à ton serveur</h1>
+    <label for="address">Adresse de ton serveur Toron</label>
+    <input id="address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://toron.exemple.fr" aria-describedby="form-error">
+    <p id="form-error" role="alert"></p>
+    <button class="primary" type="submit">Continuer</button>
+    <button id="cancel" type="button">Annuler</button>
+  </form>
+  <section id="connecting" role="status" hidden>
+    <h1>Connexion…</h1>
+    <p class="server"></p>
+  </section>
+  <section id="unavailable" hidden>
+    <h1>Serveur indisponible</h1>
+    <p class="server"></p>
+    <p id="unavailable-error" role="alert"></p>
+    <button class="primary" id="retry" type="button">Réessayer</button>
+    <button id="change" type="button">Changer de serveur</button>
+  </section>
+</main>
+<script>
+  const element = (id) => document.getElementById(id);
+  const send = (message) => window.ipc.postMessage(JSON.stringify(message));
+
+  function show(content) {
+    for (const view of ['form', 'connecting', 'unavailable']) {
+      element(view).hidden = view !== content.view;
+    }
+    for (const server of document.querySelectorAll('.server')) {
+      server.textContent = content.address;
+    }
+    if (content.view === 'form') {
+      element('address').value = content.address;
+      element('form-error').textContent = content.error ?? '';
+      element('form-error').hidden = !content.error;
+      element('cancel').hidden = !content.can_cancel;
+      element('address').focus();
+    }
+    if (content.view === 'unavailable') {
+      element('unavailable-error').textContent = content.error;
+      element('retry').focus();
+    }
+  }
+
+  element('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    send({ type: 'submit', address: element('address').value });
+  });
+  element('cancel').addEventListener('click', () => send({ type: 'cancel' }));
+  element('retry').addEventListener('click', () => send({ type: 'retry' }));
+  element('change').addEventListener('click', () => send({ type: 'change' }));
+  send({ type: 'ready' });
+</script>
+</body>
+</html>
