@@ -6,7 +6,7 @@ use crate::{
 };
 
 /// Daily planning use cases of one user. Every decision is stored as soon as it is made, so a
-/// planning left midway loses nothing.
+/// planning left midway loses nothing. Making the same decision again stores nothing.
 pub struct PlanningService<R, C> {
     owner: UserId,
     repository: R,
@@ -77,10 +77,14 @@ where
         apply: impl FnOnce(&mut DailyPlan, Timestamp),
     ) -> Result<DailyPlan, StorageError> {
         let now = self.clock.now();
-        let mut plan = self
-            .plan_of(day)?
+        let stored = self.plan_of(day)?;
+        let mut plan = stored
+            .clone()
             .unwrap_or_else(|| DailyPlan::new(&self.owner, day, now));
         apply(&mut plan, now);
+        if stored.as_ref() == Some(&plan) {
+            return Ok(plan);
+        }
         plan.updated_at = now.max(plan.created_at);
         self.repository.save(plan)
     }
@@ -142,5 +146,13 @@ mod tests {
         assert_eq!(first.id, second.id);
         assert_eq!(second.created_at, first.created_at);
         assert_eq!(service.repository.list().expect("plans"), vec![second]);
+    }
+
+    #[test]
+    fn choosing_the_same_most_important_task_again_changes_nothing() {
+        let mut service = service();
+        let id = TaskId::parse("11111111-1111-4111-8111-111111111111").expect("id");
+        let chosen = service.choose_top_task(day("2027-01-04"), &id);
+        assert_eq!(service.choose_top_task(day("2027-01-04"), &id), chosen);
     }
 }

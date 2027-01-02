@@ -156,6 +156,28 @@ async fn a_task_abandoned_on_its_page_cannot_be_undone_later_by_accident() -> Re
     app.shutdown().await
 }
 
+/// Pressing a choice again uploads nothing: the backend would refuse a change without content.
+#[tokio::test(flavor = "multi_thread")]
+async fn pressing_the_chosen_day_again_does_not_fail() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    sign_up(&app).await?;
+    let driver = &app.driver;
+    capture_task(driver, "Courses", None, None).await?;
+    driver.query(task_containing("Courses")).first().await?;
+    open_planning(driver).await?;
+    for _ in 0..2 {
+        choose(driver, "Courses", "[data-day=tomorrow]").await?;
+        wait_until_saved(driver).await?;
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    click(driver, "#navbar a[href='/']").await?;
+    select_filter(driver, "À faire et en cours").await?;
+    let item = driver.query(task_containing("Courses")).first().await?;
+    let text = item.text().await?;
+    assert!(!text.contains("échec"), "{text}");
+    app.shutdown().await
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the Compose stack: TORON_E2E_FRONTEND_URL=http://localhost:8000"]
 async fn a_triage_reaches_the_other_device() -> Result<(), E2eError> {

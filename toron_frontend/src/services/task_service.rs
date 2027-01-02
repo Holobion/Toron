@@ -9,7 +9,8 @@ use crate::{
 use super::{Clock, IdGenerator};
 
 /// Task use cases. Identifiers and timestamps come from the injected generator and clock,
-/// and every change marks the task as waiting for synchronization.
+/// and every change marks the task as waiting for synchronization. An action that leaves a task as it
+/// was is not a change: nothing is stored.
 pub struct TaskService<R, I, C> {
     repository: R,
     ids: I,
@@ -189,13 +190,17 @@ where
         id: &TaskId,
         apply: impl FnOnce(&mut Task),
     ) -> Result<Task, TaskRepositoryError> {
-        let mut task = self
+        let stored = self
             .repository
             .list()?
             .into_iter()
             .find(|task| &task.id == id && !task.is_deleted())
             .ok_or_else(|| TaskRepositoryError::NotFound(id.clone()))?;
+        let mut task = stored.clone();
         apply(&mut task);
+        if task == stored {
+            return Ok(stored);
+        }
         task.updated_at = self.clock.now();
         task.sync_status = SyncStatus::Pending;
         self.repository.update(task)
@@ -444,5 +449,29 @@ mod tests {
             TaskPriority::P1,
             "not part of the planning"
         );
+    }
+
+    #[test]
+    fn a_change_that_changes_nothing_is_not_stored() {
+        let mut service = service();
+        let today = today();
+        let id = create(&mut service, "Write").id;
+        let planned = service.assign_to_day(&id, today, today).expect("planned");
+        let edit = TaskEdit {
+            title: planned.title.clone(),
+            description: planned.description.clone(),
+            schedule: planned.schedule,
+            priority: planned.priority,
+        };
+        assert_eq!(
+            service.assign_to_day(&id, today, today),
+            Ok(planned.clone())
+        );
+        assert_eq!(service.edit(&id, edit, today), Ok(planned.clone()));
+        assert_eq!(
+            service.prioritize(&id, planned.priority),
+            Ok(planned.clone())
+        );
+        assert_eq!(service.list(), Ok(vec![planned]));
     }
 }
