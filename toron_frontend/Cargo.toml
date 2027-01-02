@@ -1,6 +1,6 @@
 [package]
 name = "toron_frontend"
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Vivelis <maceo.jalbert@gmail.com>"]
 edition = "2021"
 
