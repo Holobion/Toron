@@ -7,6 +7,7 @@ mod extract;
 mod fields;
 mod health;
 mod jwks;
+mod reminders;
 mod state;
 mod tasks;
 
@@ -52,7 +53,8 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/daily-plans/{id}",
             put(daily_plans::put).patch(daily_plans::patch),
-        );
+        )
+        .route("/reminders/{id}", put(reminders::put));
     Router::new()
         .nest(API_PREFIX, api)
         .route(JWKS_PATH, get(jwks::jwks))

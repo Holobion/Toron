@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, time::Duration};
 
 use chrono::{DateTime, SecondsFormat, SubsecRound, Utc};
 use thiserror::Error;
@@ -25,6 +25,11 @@ impl Timestamp {
         DateTime::parse_from_rfc3339(raw.trim())
             .map(|instant| Self::from_datetime(instant.with_timezone(&Utc)))
             .map_err(|_| TimestampError)
+    }
+
+    /// Returns the instant `duration` earlier.
+    pub fn minus(self, duration: Duration) -> Self {
+        Self(self.0 - duration)
     }
 
     /// Returns the instant as a UTC date and time.
@@ -54,6 +59,15 @@ mod tests {
     fn keeps_microseconds_only() {
         let parsed = Timestamp::parse("2026-01-31T09:30:00.123456789Z").expect("valid");
         assert_eq!(parsed.to_string(), "2026-01-31T09:30:00.123456Z");
+    }
+
+    #[test]
+    fn goes_back_in_time() {
+        let noon = Timestamp::parse("2026-01-31T12:00:00Z").expect("valid");
+        assert_eq!(
+            noon.minus(Duration::from_secs(3_600)),
+            Timestamp::parse("2026-01-31T11:00:00Z").expect("valid")
+        );
     }
 
     #[test]

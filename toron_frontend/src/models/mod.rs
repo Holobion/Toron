@@ -15,6 +15,9 @@ mod email_address;
 mod home_view;
 mod local_time;
 mod password;
+mod reminder;
+mod reminder_id;
+mod reminder_queue;
 mod ritual_step;
 mod schedule_draft;
 mod session;
@@ -51,6 +54,13 @@ pub use home_view::HomeView;
 pub use local_time::{LocalDate, LocalDateTime, LocalTimeError, TimeOfDay, Weekday};
 #[allow(unused_imports)]
 pub use password::{Password, PasswordError, MAX_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH};
+pub use reminder::{planning_reminder, task_reminder, undated_count, Reminder, ReminderSubject};
+pub use reminder_id::ReminderId;
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    allow(unused_imports, reason = "only the browser build shows reminders")
+)]
+pub use reminder_queue::ReminderQueue;
 pub use ritual_step::{RitualBacklog, RitualStep};
 pub use schedule_draft::{captured_schedule, ScheduleDraft, ScheduleDraftError, ScheduleKind};
 pub use session::Session;

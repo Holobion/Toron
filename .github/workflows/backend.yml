@@ -111,7 +111,7 @@ jobs:
             "SELECT 1 FROM pg_roles WHERE rolname = 'powersync_role' AND rolreplication" | grep -qx 1
           docker compose exec -T postgres psql -U postgres -d toron -v ON_ERROR_STOP=1 -tAc \
             "SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_publication_tables WHERE pubname = 'powersync'" \
-            | grep -qx 'contributions,daily_plans,tasks,users'
+            | grep -qx 'contributions,daily_plans,reminders,tasks,users'
 
       - name: PowerSync replicates each user's rows, and only theirs
         run: scripts/check-sync.sh http://localhost:3000 http://localhost:8080

@@ -11,6 +11,7 @@ pub enum Entity {
     Task,
     Contribution,
     DailyPlan,
+    Reminder,
 }
 
 impl fmt::Display for Entity {
@@ -19,6 +20,7 @@ impl fmt::Display for Entity {
             Self::Task => "task",
             Self::Contribution => "contribution",
             Self::DailyPlan => "daily plan",
+            Self::Reminder => "reminder",
         })
     }
 }

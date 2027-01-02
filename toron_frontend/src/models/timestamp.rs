@@ -40,6 +40,15 @@ impl Timestamp {
         self.0
     }
 
+    /// Returns how long after `earlier` this instant is, or zero when it is not after it.
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        allow(dead_code, reason = "only the browser build shows reminders")
+    )]
+    pub fn duration_since(self, earlier: Self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.0.saturating_sub(earlier.0))
+    }
+
     /// Formats the instant as RFC 3339 in UTC with milliseconds, such as `2026-01-31T09:30:00.000Z`,
     /// the text exchanged with the local database and the backend.
     pub fn to_rfc3339(self) -> String {

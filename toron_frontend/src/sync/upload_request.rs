@@ -1,4 +1,4 @@
-use super::schema::{CONTRIBUTIONS_TABLE, DAILY_PLANS_TABLE, TASKS_TABLE};
+use super::schema::{CONTRIBUTIONS_TABLE, DAILY_PLANS_TABLE, REMINDERS_TABLE, TASKS_TABLE};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::fmt;
@@ -67,7 +67,7 @@ struct WritableTable {
     clearable_fields: &'static [&'static str],
 }
 
-const WRITABLE_TABLES: [WritableTable; 3] = [
+const WRITABLE_TABLES: [WritableTable; 4] = [
     WritableTable {
         name: TASKS_TABLE,
         collection: "tasks",
@@ -116,6 +116,13 @@ const WRITABLE_TABLES: [WritableTable; 3] = [
         ],
         patch_fields: &["triaged_at", "top_task_id", "completed_at", "updated_at"],
         clearable_fields: &["top_task_id"],
+    },
+    WritableTable {
+        name: REMINDERS_TABLE,
+        collection: "reminders",
+        put_fields: &["owner_id", "task_id", "due_at", "shown_at"],
+        patch_fields: &[],
+        clearable_fields: &[],
     },
 ];
 
@@ -252,6 +259,18 @@ mod tests {
         );
         let put = upload_requests(&entry("PUT", "tasks", data)).expect("requests");
         assert_eq!(put[0].body, Some(json!({"updated_at": "u"})));
+    }
+
+    #[test]
+    fn a_shown_reminder_is_put_without_its_empty_task() {
+        let data = json!({"owner_id": "o", "task_id": null, "due_at": "2027-01-04T18:00",
+                          "shown_at": "s"});
+        let requests = upload_requests(&entry("PUT", "reminders", data)).expect("requests");
+        assert_eq!(requests[0].path, format!("/api/reminders/{ID}"));
+        assert_eq!(
+            requests[0].body,
+            Some(json!({"owner_id": "o", "due_at": "2027-01-04T18:00", "shown_at": "s"}))
+        );
     }
 
     #[test]

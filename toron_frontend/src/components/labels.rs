@@ -3,8 +3,9 @@ use crate::{
     models::{
         ContributionContentError, EmailError, HomeView, LocalDate, MissingField, PasswordError,
         RitualStep, SyncStatus, TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus,
-        TaskTitleError,
+        TaskTitleError, TimeOfDay,
     },
+    notifications::NotificationAccess,
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     services::AuthError,
     state::{StoreError, Undo, UndoableAction},
@@ -163,6 +164,41 @@ pub fn ritual_invitation_label(day: LocalDate, today: LocalDate) -> &'static str
         "Quelques clics pour préparer demain."
     } else {
         "Ta journée n'est pas encore planifiée."
+    }
+}
+
+/// Returns the French text of the notification of a task planned at `time`.
+pub fn task_reminder_label(time: TimeOfDay) -> String {
+    format!("Prévue à {time}.")
+}
+
+/// Returns the French text of the end-of-day notification, with `undated` tasks without a date.
+pub fn planning_reminder_label(undated: usize) -> String {
+    match undated {
+        0 => "Quelques clics suffisent.".to_owned(),
+        1 => "1 tâche sans date attend un jour. Quelques clics suffisent.".to_owned(),
+        count => format!("{count} tâches sans date attendent un jour. Quelques clics suffisent."),
+    }
+}
+
+/// Returns what the user is told, in French, about the reminders on this device.
+pub fn reminder_access_label(access: NotificationAccess) -> &'static str {
+    match access {
+        NotificationAccess::Undecided => {
+            "Un rappel à l'heure de tes tâches, et le soir pour préparer demain ? \
+             Il ne s'affiche que si Toron est ouvert dans un onglet."
+        }
+        NotificationAccess::Granted => {
+            "Rappels activés sur cet appareil, tant que Toron est ouvert dans un onglet."
+        }
+        NotificationAccess::Denied => {
+            "Rappels bloqués. Pour en recevoir, autorise les notifications de ce site dans les \
+             réglages du navigateur."
+        }
+        NotificationAccess::Unavailable => {
+            "Ce navigateur ne peut pas afficher de rappels. Essaie sur un ordinateur, avec une \
+             adresse en https."
+        }
     }
 }
 
@@ -442,6 +478,15 @@ mod tests {
     fn counts_undated_tasks() {
         assert_eq!(undated_tasks_label(1), "1 tâche sans date");
         assert_eq!(undated_tasks_label(3), "3 tâches sans date");
+    }
+
+    #[test]
+    fn says_that_reminders_need_an_open_tab() {
+        for access in [NotificationAccess::Undecided, NotificationAccess::Granted] {
+            assert!(reminder_access_label(access).contains("ouvert dans un onglet"));
+        }
+        assert!(planning_reminder_label(3).starts_with("3 tâches sans date"));
+        assert!(!planning_reminder_label(0).contains("sans date"));
     }
 
     #[test]

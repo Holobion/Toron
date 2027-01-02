@@ -11,6 +11,8 @@ const SCHEMA: &str = "
         created_at TEXT, updated_at TEXT, deleted_at TEXT);
     CREATE TABLE contributions (id TEXT PRIMARY KEY, task_id TEXT, owner_id TEXT, content TEXT,
         created_at TEXT, updated_at TEXT, deleted_at TEXT);
+    CREATE TABLE reminders (id TEXT PRIMARY KEY, owner_id TEXT, task_id TEXT, due_at TEXT,
+        shown_at TEXT);
     CREATE TABLE daily_plans (id TEXT PRIMARY KEY, owner_id TEXT, day TEXT, triaged_at TEXT,
         top_task_id TEXT, completed_at TEXT,
         created_at TEXT, updated_at TEXT);

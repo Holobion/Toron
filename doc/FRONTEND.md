@@ -362,8 +362,8 @@ views ─ TaskStore (state/) ─ services ─ repository traits ─ PowerSync re
 PowerSync records every local change in its `ps_crud` queue. The bridge hands each
 transaction to `TransactionUploader` (`sync/upload_transaction.rs`), which turns it
 into requests (`UploadRequest`) sent by `ChangeUploader` to the backend write API
-(`PUT`/`PATCH`/`DELETE` on `/api/tasks/{id}`, `/api/contributions/{id}` and
-`/api/daily-plans/{id}`) with
+(`PUT`/`PATCH`/`DELETE` on `/api/tasks/{id}`, `/api/contributions/{id}`,
+`/api/daily-plans/{id}` and `/api/reminders/{id}`) with
 the user's access token (`HttpWriteApi`). A soft-deleted row is sent as `DELETE`.
 
 - `401`: the token is refreshed once through the refresh cookie
@@ -584,6 +584,34 @@ action, until the user goes to another step or leaves the page.
 **Abandoned tasks** leave every list and are found under the `Abandonnées`
 filter, which appears once there is one. `Reprendre` on the task page brings the
 task back as it was. Covered by `e2e/tests/triage.rs`.
+
+### Reminders
+
+A task is reminded at its time, and the evening reminds to plan the next day (see
+[the rules](DATA_MODEL.md#reminder)). A click on a notification opens the task, or
+the planning page. Covered by `e2e/tests/reminders.rs`.
+
+**They only work while Toron is open in a tab**, even in the background, and the
+interface says so: there is no push service. They also need HTTPS (or
+`localhost`), and do not work in the browsers of Android, which only accept
+notifications from a service worker, nor on an iPhone. `ReminderSettings`, under
+the lists of the home page, asks for the permission only when the user presses
+`Activer les rappels`, and otherwise says whether reminders are on, blocked or
+unavailable. Nothing else depends on the permission.
+
+- `models/reminder.rs` derives the reminders from the tasks; `ReminderService`
+  keeps those due now that no device has shown.
+- `state/reminder_watch.rs` checks every 5 seconds, from 15 seconds after the page
+  opens, so that what other devices showed is downloaded first. A browser slows
+  down the timers of a background tab: a reminder may then be a minute late.
+- `notifications/` holds the browser APIs. Native builds have no notifications yet
+  and compile without them.
+
+**Showing a reminder once.** In one browser, the first tab to take a lock named after
+the reminder (Web Locks API) shows it. Between devices, a shown reminder is a
+synchronized row: a page on screen shows a reminder at once, and a page in the
+background waits 15 to 45 seconds for that row first (`ReminderQueue`). Two
+devices still both show it when both are on screen, or when one is offline.
 
 ### Activity log
 

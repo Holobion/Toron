@@ -188,9 +188,11 @@ mod browser_storage {
 mod powersync {
     use super::*;
     use crate::{
+        models::{LocalDateTime, Reminder, ReminderSubject},
         repositories::{
-            load_contributions, load_daily_plans, load_tasks, PowerSyncContributionRepository,
-            PowerSyncDailyPlanRepository, PowerSyncTaskRepository,
+            load_contributions, load_daily_plans, load_shown_reminders, load_tasks,
+            PowerSyncContributionRepository, PowerSyncDailyPlanRepository,
+            PowerSyncReminderRepository, PowerSyncTaskRepository, ReminderRepository,
         },
         sync::{write_queue, LocalDatabase, Snapshot, SqlStatement, SqliteTestDatabase},
     };
@@ -240,6 +242,40 @@ mod powersync {
             assert_eq!(loaded.error, None);
             snapshot.replace(loaded.rows);
         });
+    }
+
+    #[test]
+    fn shown_reminders_are_recorded_once_on_sqlite() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let snapshot = Snapshot::default();
+        let mut repository = PowerSyncReminderRepository::new(owner(), snapshot.clone(), writes);
+        let due_at = LocalDateTime::parse("2027-01-04T18:00").expect("moment");
+        let task_id = task("11111111-1111-4111-8111-111111111111", "Une", 1_000).id;
+        for subject in [ReminderSubject::Task(task_id), ReminderSubject::Planning] {
+            let reminder = Reminder::new(&owner(), subject, due_at);
+            assert!(!repository.was_shown(reminder.id));
+            for shown_at in [1_000, 2_000] {
+                let shown_at = Timestamp::from_millis(shown_at);
+                repository.record(&reminder, shown_at).expect("recorded");
+                block_on(receiver.apply_queued(&database)).expect("writes applied");
+            }
+            let loaded = block_on(load_shown_reminders(&database)).expect("reminders read");
+            assert_eq!(loaded.error, None);
+            snapshot.replace(loaded.rows);
+            assert!(repository.was_shown(reminder.id));
+        }
+        let query = SqlStatement::new(
+            "SELECT owner_id, task_id, due_at, shown_at FROM reminders ORDER BY task_id",
+            Vec::new(),
+        );
+        let rows: Vec<serde_json::Value> = block_on(database.query(&query)).expect("read");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["task_id"], serde_json::Value::Null);
+        assert_eq!(rows[1]["task_id"], "11111111-1111-4111-8111-111111111111");
+        assert_eq!(rows[1]["due_at"], "2027-01-04T18:00");
+        assert_eq!(rows[1]["shown_at"], "1970-01-01T00:00:01.000Z");
+        assert_eq!(rows[1]["owner_id"], owner().as_str());
     }
 
     fn stored_task(database: &SqliteTestDatabase) -> serde_json::Value {

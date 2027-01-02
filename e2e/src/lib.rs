@@ -11,6 +11,7 @@ pub mod dev_server;
 pub mod devices;
 pub mod error;
 pub mod network;
+pub mod notifications;
 pub mod page;
 pub mod process;
 pub mod readiness;

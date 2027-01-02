@@ -1,8 +1,8 @@
 use crate::{
     components::{
         labels::{empty_list_label, store_error_label},
-        HomeViewBar, LegacyImportOffer, QuickCapture, RitualBanner, TaskList, TaskListActions,
-        TodayView,
+        HomeViewBar, LegacyImportOffer, QuickCapture, ReminderSettings, RitualBanner, TaskList,
+        TaskListActions, TodayView,
     },
     models::{DayPlan, HomeView, TaskFilter, TaskId},
     state::use_task_store,
@@ -56,6 +56,7 @@ pub fn Home() -> Element {
                     }
                 },
             }
+            ReminderSettings {}
             QuickCapture { today, on_add: move |task| store.add_task(task) }
         }
     }

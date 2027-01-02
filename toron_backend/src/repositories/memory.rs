@@ -8,14 +8,14 @@ use uuid::Uuid;
 
 use super::{
     AccountRepository, ContributionRepository, DailyPlanRepository, DatabaseProbe, NewAccount,
-    NewRefreshToken, RefreshTokenRepository, RepositoryError, StoredAccount, StoredRefreshToken,
-    TaskRepository, UserRepository, WriteOutcome,
+    NewRefreshToken, RefreshTokenRepository, ReminderRepository, RepositoryError, StoredAccount,
+    StoredRefreshToken, TaskRepository, UserRepository, WriteOutcome,
 };
 use crate::{
     auth::RefreshTokenDigest,
     domain::{
-        Contribution, ContributionId, DailyPlan, DailyPlanId, EmailAddress, Task, TaskId,
-        Timestamp, UserId,
+        Contribution, ContributionId, DailyPlan, DailyPlanId, EmailAddress, Reminder, ReminderId,
+        Task, TaskId, Timestamp, UserId,
     },
 };
 
@@ -28,6 +28,7 @@ pub struct MemoryStore {
     tasks: Mutex<HashMap<TaskId, Task>>,
     contributions: Mutex<HashMap<ContributionId, Contribution>>,
     daily_plans: Mutex<HashMap<DailyPlanId, DailyPlan>>,
+    reminders: Mutex<HashMap<ReminderId, Reminder>>,
     refresh_tokens: Mutex<HashMap<RefreshTokenDigest, StoredRefreshToken>>,
 }
 
@@ -44,6 +45,11 @@ fn outcome(applied: bool) -> WriteOutcome {
 }
 
 impl MemoryStore {
+    /// Returns how many shown reminders are stored, for any owner.
+    pub fn reminder_count(&self) -> usize {
+        lock(&self.reminders).len()
+    }
+
     /// Returns whether the user `id` exists.
     pub fn has_user(&self, id: UserId) -> bool {
         lock(&self.users).contains(&id)
@@ -202,6 +208,27 @@ impl DailyPlanRepository for MemoryStore {
             plans.insert(plan.id, plan.clone());
         }
         Ok(outcome(replaceable))
+    }
+}
+
+#[async_trait]
+impl ReminderRepository for MemoryStore {
+    async fn record(&self, reminder: &Reminder) -> Result<WriteOutcome, RepositoryError> {
+        let mut reminders = lock(&self.reminders);
+        let stored = reminders
+            .entry(reminder.id)
+            .or_insert_with(|| reminder.clone());
+        let is_owned = stored.owner_id == reminder.owner_id;
+        if is_owned {
+            stored.shown_at = stored.shown_at.min(reminder.shown_at);
+        }
+        Ok(outcome(is_owned))
+    }
+
+    async fn forget_before(&self, owner: UserId, limit: Timestamp) -> Result<(), RepositoryError> {
+        lock(&self.reminders)
+            .retain(|_, reminder| reminder.owner_id != owner || reminder.shown_at >= limit);
+        Ok(())
     }
 }
 

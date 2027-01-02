@@ -57,7 +57,7 @@ Fields, types and validation rules: [DATA_MODEL.md](DATA_MODEL.md).
 | `Task.abandoned_at` | When the user gave the task up | 5 |
 | `Task.carried_from` | The day an unfinished task was first planned for | 5 |
 | `DailyPlan` | The planning of one day: when captures were sorted, the most important task, when it was finished | 5 |
-| `Reminder` | When to notify about a task | 5 |
+| `Reminder` | A reminder already shown, about a task or about planning the next day | 5 |
 | `Task.estimate` | Expected duration, used by planning and the end-of-task check-in | 6 |
 | `FocusSession` | Start and end time of work on a task (timer, statistics), end kind (`Done` or `Stopped`), stop reason and estimated progress | 6 |
 | `Task.objective` | Expected outcome ("definition of done"), compared with the result when the task is closed | 6 |
@@ -253,7 +253,10 @@ decided on the same page, and show since when they are carried over. 5.6 done: t
 [daily ritual](FRONTEND.md#planning-page) plans the next day in four steps, or
 the current one when it was skipped; its suggestions use deadlines, dates and
 priorities, while periods, placement on the timeline and overload warnings come
-with Phase 9 (9.5). The evening starts at 18:00 until 9.1 makes it a setting.
+with Phase 9 (9.5). The evening starts at 18:00 until 9.1 makes it a setting. 5.5 done:
+[reminders](FRONTEND.md#reminders) are browser notifications, shown only while
+Toron is open in a tab; notifications with the app closed need a push service or
+the native builds (11.2, 11.3).
 
 | # | Story | How |
 | --- | --- | --- |
@@ -422,7 +425,8 @@ These choices should be confirmed before the phase that needs them:
 5. **Tasks without a date** (Phase 5) — decided: `Whenever` is allowed, and is
    the default, but such tasks are brought back daily to be planned. The notes
    said both "a task must always have a date" and "to do whenever possible (no
-   date)". The daily reminder comes with stories 5.5 and 5.6.
+   date)". An end-of-day reminder (5.5) leads to
+   the daily ritual (5.6), which proposes them.
 6. **User stories vs parent tasks** (Phase 8): separate `UserStory` entity, or
    a task that has subtasks and is hidden from the working view.
 7. **Priority display** (Phase 7): whether project tasks show their own priority

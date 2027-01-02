@@ -242,7 +242,16 @@ async fn powersync_publication_lists_the_synchronized_tables(pool: PgPool) {
     .await
     .expect("publication tables");
 
-    assert_eq!(tables, ["contributions", "daily_plans", "tasks", "users"]);
+    assert_eq!(
+        tables,
+        [
+            "contributions",
+            "daily_plans",
+            "reminders",
+            "tasks",
+            "users"
+        ]
+    );
 }
 
 /// Version of the last migration of release 0.1.0.

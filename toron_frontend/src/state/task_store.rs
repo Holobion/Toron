@@ -1,19 +1,21 @@
 mod planning;
+mod reminders;
 
 use super::{day_changes, use_session_store, user_sync::UserSync, StoreError, Undo};
 use crate::{
     models::{
-        Contribution, ContributionContent, DailyPlan, DayPart, HomeView, LocalDate, NewTask, Task,
-        TaskEdit, TaskId, TaskStatus, UserId,
+        Contribution, ContributionContent, DailyPlan, DayPart, HomeView, LocalDate, NewTask,
+        ReminderId, Task, TaskEdit, TaskId, TaskStatus, UserId,
     },
     repositories::{
-        contributions_from_json, daily_plans_from_json, tasks_from_json, ContributionRepository,
-        LoadedRows, PowerSyncContributionRepository, PowerSyncDailyPlanRepository,
-        PowerSyncTaskRepository, TaskRepository, TaskRepositoryError,
+        contributions_from_json, daily_plans_from_json, shown_reminders_from_json, tasks_from_json,
+        ContributionRepository, LoadedRows, PowerSyncContributionRepository,
+        PowerSyncDailyPlanRepository, PowerSyncReminderRepository, PowerSyncTaskRepository,
+        TaskRepository, TaskRepositoryError,
     },
     services::{
-        local_now, ContributionService, LegacyData, PlanningService, SystemClock, TaskService,
-        UuidGenerator,
+        local_now, ContributionService, LegacyData, PlanningService, ReminderService, SystemClock,
+        TaskService, UuidGenerator,
     },
     storage::StorageError,
     sync::{
@@ -27,6 +29,7 @@ type AppTaskService = TaskService<PowerSyncTaskRepository, UuidGenerator, System
 type AppContributionService =
     ContributionService<PowerSyncContributionRepository, UuidGenerator, SystemClock>;
 type AppPlanningService = PlanningService<PowerSyncDailyPlanRepository, SystemClock>;
+type AppReminderService = ReminderService<PowerSyncReminderRepository, SystemClock>;
 
 #[cfg_attr(
     not(target_arch = "wasm32"),
@@ -48,9 +51,11 @@ pub struct TaskStore {
     tasks: Signal<AppTaskService>,
     contributions: Signal<AppContributionService>,
     planning: Signal<AppPlanningService>,
+    reminders: Signal<AppReminderService>,
     task_rows: Signal<Snapshot<Task>>,
     contribution_rows: Signal<Snapshot<Contribution>>,
     daily_plan_rows: Signal<Snapshot<DailyPlan>>,
+    shown_reminder_rows: Signal<Snapshot<ReminderId>>,
     writes: Signal<WriteQueue>,
     revision: Signal<u64>,
     loaded: Signal<LoadedTables>,
@@ -69,11 +74,12 @@ struct LoadedTables {
     tasks: bool,
     contributions: bool,
     daily_plans: bool,
+    shown_reminders: bool,
 }
 
 impl LoadedTables {
     fn is_complete(self) -> bool {
-        self.tasks && self.contributions && self.daily_plans
+        self.tasks && self.contributions && self.daily_plans && self.shown_reminders
     }
 }
 
@@ -89,6 +95,7 @@ impl TaskStore {
         let task_rows = Snapshot::default();
         let contribution_rows = Snapshot::default();
         let daily_plan_rows = Snapshot::default();
+        let shown_reminder_rows = Snapshot::default();
         let (writes, receiver) = write_queue();
         let tasks = TaskService::new(
             PowerSyncTaskRepository::new(user.clone(), task_rows.clone(), writes.clone()),
@@ -113,15 +120,26 @@ impl TaskStore {
             ),
             SystemClock,
         );
+        let reminders = ReminderService::new(
+            user.clone(),
+            PowerSyncReminderRepository::new(
+                user.clone(),
+                shown_reminder_rows.clone(),
+                writes.clone(),
+            ),
+            SystemClock,
+        );
         let now = local_now();
         let store = Self {
             user: Signal::new(user.clone()),
             tasks: Signal::new(tasks),
             contributions: Signal::new(contributions),
             planning: Signal::new(planning),
+            reminders: Signal::new(reminders),
             task_rows: Signal::new(task_rows.clone()),
             contribution_rows: Signal::new(contribution_rows.clone()),
             daily_plan_rows: Signal::new(daily_plan_rows),
+            shown_reminder_rows: Signal::new(shown_reminder_rows),
             writes: Signal::new(writes),
             revision: Signal::new(0),
             loaded: Signal::new(LoadedTables::default()),
@@ -199,6 +217,17 @@ impl TaskStore {
         }
     }
 
+    /// Replaces the shown reminders, like [`Self::apply_task_rows`].
+    pub(super) fn apply_shown_reminder_rows(&self, json: &str) {
+        if !self.writes.read().is_idle() {
+            return;
+        }
+        match shown_reminders_from_json(json) {
+            Ok(loaded) => self.replace_shown_reminder_rows(loaded),
+            Err(error) => self.report_database_error(error),
+        }
+    }
+
     pub(super) fn replace_task_rows(&self, loaded: LoadedRows<Task>) {
         self.task_rows.read().replace(loaded.rows);
         let mut tables = self.loaded;
@@ -219,6 +248,14 @@ impl TaskStore {
         self.daily_plan_rows.read().replace(loaded.rows);
         let mut tables = self.loaded;
         tables.write().daily_plans = true;
+        self.report_unreadable(loaded.error);
+        self.bump();
+    }
+
+    pub(super) fn replace_shown_reminder_rows(&self, loaded: LoadedRows<ReminderId>) {
+        self.shown_reminder_rows.read().replace(loaded.rows);
+        let mut tables = self.loaded;
+        tables.write().shown_reminders = true;
         self.report_unreadable(loaded.error);
         self.bump();
     }

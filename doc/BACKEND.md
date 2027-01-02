@@ -93,6 +93,7 @@ production and on `repositories::memory::MemoryStore` in tests.
 | --- | --- |
 | `UserId`, `TaskId`, `ContributionId` | UUID, not nil |
 | `DailyPlanId` | UUID derived from the owner and the day, see [DATA_MODEL.md](DATA_MODEL.md#derived-ids) |
+| `ReminderId` | UUID derived from the owner, the task and the moment |
 | `EmailAddress` | Trimmed and lowercased, at most 254 characters, `local@domain.tld` without spaces |
 | `Password` | Exactly as typed (never trimmed); 12 to 128 characters for a new account, 1 to 128 to sign in; wiped from memory when dropped |
 | `TaskTitle` | Trimmed, 1 to 200 characters |
@@ -149,6 +150,7 @@ Rules that apply to every story:
 | `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change of the signed-in user (see [Write API](#write-api)) | 2.5, 3.3 (done) |
 | `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change of the signed-in user | 2.5, 3.3 (done) |
 | `PUT`, `PATCH /api/daily-plans/{id}` | Apply an uploaded daily plan change of the signed-in user | 5.9, 5.6 (done) |
+| `PUT /api/reminders/{id}` | Record a reminder shown to the signed-in user | 5.5 (done) |
 | `POST /api/auth/register` | Create an account (see [Accounts](#accounts)) | 3.2 (done) |
 | `POST /api/auth/login` | Sign in: an access token, and the refresh cookie | 3.2, 3.5 (done) |
 | `POST /api/auth/refresh` | Exchange the refresh cookie for a new access token (see [Refresh tokens](#refresh-tokens)) | 3.5 (done) |
@@ -264,6 +266,7 @@ UTC with microseconds (`2026-01-31T09:30:00.000000Z`).
 | `DELETE /api/contributions/{id}` | none | `204` | Soft delete of the caller's contribution; deleting a deleted one succeeds. |
 | `PUT /api/daily-plans/{id}` | `day`, `created_at`, `updated_at` required; `triaged_at`, `top_task_id`, `completed_at`, `owner_id` optional | `200` with the plan | The id must be the one [derived](DATA_MODEL.md#derived-ids) from the caller and `day`. `top_task_id` must be a task of the caller. Creates the plan, or merges into the stored one. |
 | `PATCH /api/daily-plans/{id}` | At least one of `triaged_at`, `top_task_id` (`null` removes it), `completed_at`; optional `updated_at` | `200` with the plan | Only a plan of the caller. |
+| `PUT /api/reminders/{id}` | `due_at`, `shown_at` required; `task_id`, `owner_id` optional | `200` with the reminder | The id must be the one [derived](DATA_MODEL.md#derived-ids) from the caller, `task_id` and `due_at`. `task_id` must be a task of the caller. Recording it again keeps the earliest `shown_at`. Reminders of the caller shown more than 30 days ago are deleted. |
 
 Validation follows [DATA_MODEL.md](DATA_MODEL.md) (trimmed texts, length
 limits, lowercase status, `updated_at` not before `created_at`). A body with an
@@ -338,6 +341,7 @@ Migrations live in `toron_backend/migrations/` and follow
 | `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `schedule text` (default `whenever`), `priority task_priority` (default `p3`), `abandoned_at` (nullable), `carried_from date` (nullable), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `schedule` in one of the four forms with existing dates and an end after its start, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
 | `contributions` | `id uuid` PK, `task_id`, `owner_id` → `users`, `content`, `created_at`, `updated_at`, `deleted_at` (nullable) | `(task_id, owner_id)` → `tasks (id, owner_id)` so an entry always has its task's owner, content 1–5000 characters, `updated_at >= created_at`, indexes on `(task_id, created_at)` and `owner_id` |
 | `daily_plans` | `id uuid` PK, `owner_id` → `users`, `day date`, `triaged_at`, `top_task_id`, `completed_at` (nullable), `created_at`, `updated_at` | `UNIQUE (owner_id, day)`, `(top_task_id, owner_id)` → `tasks (id, owner_id)`, `updated_at >= created_at` |
+| `reminders` | `id uuid` PK, `owner_id` → `users`, `task_id` (nullable), `due_at text`, `shown_at` | `due_at` is an existing local date and time, `(task_id, owner_id)` → `tasks (id, owner_id)`, index on `(owner_id, shown_at)` |
 
 `task_status` (`backlog`, `todo`, `doing`, `done`) and `task_priority` (`p1` to
 `p5`) are PostgreSQL enums. All timestamps are `timestamptz`. The checks repeat

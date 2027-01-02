@@ -11,6 +11,8 @@ use views::{Home, Planning, SignIn, SignUp, TaskPage};
 mod components;
 /// Define the frontend domain models.
 mod models;
+/// Define how reminders are shown by the browser.
+mod notifications;
 /// Define persistence ports and implementations.
 mod repositories;
 /// Define application use cases.

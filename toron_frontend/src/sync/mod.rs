@@ -36,7 +36,7 @@ pub use local_database::LocalDatabase;
 #[allow(unused_imports, reason = "the schema is used by the browser database")]
 pub use schema::{
     ColumnSchema, ColumnType, LocalSchema, TableSchema, CONTRIBUTIONS_TABLE, DAILY_PLANS_TABLE,
-    LOCAL_SCHEMA, TASKS_TABLE, UPLOAD_FAILURES_TABLE,
+    LOCAL_SCHEMA, REMINDERS_TABLE, TASKS_TABLE, UPLOAD_FAILURES_TABLE,
 };
 pub use snapshot::Snapshot;
 pub use sql::{DatabaseError, SqlStatement, SqlValue};

@@ -159,8 +159,10 @@ impl TimeOfDay {
         Ok(Self { hour, minute })
     }
 
-    pub fn hour(self) -> u32 {
-        self.hour
+    /// Returns `hour` o'clock; panics unless it is between 0 and 23, at compile time in a constant.
+    pub const fn from_hour(hour: u32) -> Self {
+        assert!(hour < 24, "a day has 24 hours");
+        Self { hour, minute: 0 }
     }
 }
 
@@ -178,6 +180,13 @@ impl LocalDateTime {
     pub fn parse(raw: &str) -> Result<Self, LocalTimeError> {
         let (date, time) = raw.split_once('T').ok_or(LocalTimeError)?;
         Ok(LocalDate::parse(date)?.at(TimeOfDay::parse(time)?))
+    }
+
+    /// Returns how many minutes after `self` the moment `other` is (negative when it is before).
+    pub fn minutes_until(self, other: Self) -> i64 {
+        let minute_of_day = |time: TimeOfDay| i64::from(time.hour * 60 + time.minute);
+        self.date.days_until(other.date) * 24 * 60 + minute_of_day(other.time)
+            - minute_of_day(self.time)
     }
 }
 
@@ -203,6 +212,14 @@ mod tests {
         for raw in ["2027-01-02T00:00", "2027-01-02T23:59"] {
             assert_eq!(LocalDateTime::parse(raw).expect(raw).to_string(), raw);
         }
+    }
+
+    #[test]
+    fn counts_the_minutes_between_two_moments() {
+        let moment = |raw| LocalDateTime::parse(raw).expect(raw);
+        let evening = moment("2027-01-02T23:50");
+        assert_eq!(evening.minutes_until(moment("2027-01-03T00:20")), 30);
+        assert_eq!(evening.minutes_until(moment("2027-01-02T22:50")), -60);
     }
 
     #[test]

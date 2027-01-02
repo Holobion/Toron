@@ -106,6 +106,21 @@ pub async fn browser_day(driver: &WebDriver, offset: i32) -> Result<String, E2eE
     day.convert::<String>().map_err(E2eError::from)
 }
 
+/// Returns the browser's current local time, as `HH:MM`.
+///
+/// Returns an [`E2eError::WebDriver`] if the script fails.
+pub async fn browser_time(driver: &WebDriver) -> Result<String, E2eError> {
+    let time = driver
+        .execute(
+            "const pad = (number) => String(number).padStart(2, '0');
+             const now = new Date();
+             return `${pad(now.getHours())}:${pad(now.getMinutes())}`;",
+            Vec::new(),
+        )
+        .await?;
+    time.convert::<String>().map_err(E2eError::from)
+}
+
 /// Opens the capture form, fills its title and optional date and time, and submits it.
 ///
 /// Returns an [`E2eError::WebDriver`] if a step fails.

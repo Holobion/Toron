@@ -31,6 +31,12 @@ daily_plan_id() {
     python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.UUID(sys.argv[1]), "daily-plan:" + sys.argv[2]))' "$1" "$2"
 }
 
+# Prints the id of the reminder of user $1 to plan the next day, due at $2 (see
+# doc/DATA_MODEL.md#reminder).
+planning_reminder_id() {
+    python3 -c 'import sys, uuid; print(uuid.uuid5(uuid.UUID(sys.argv[1]), "reminder:planning@" + sys.argv[2]))' "$1" "$2"
+}
+
 # Prints the first seconds of the sync stream of the user owning token $1.
 read_sync_stream() {
     # The stream never ends on its own: curl stops after the timeout (exit code 28).
@@ -56,21 +62,29 @@ curl -fsS -o /dev/null -X PUT \
     -d "$(printf '{"day":"%s","triaged_at":"2027-01-01T19:00:00Z","top_task_id":"%s","completed_at":"2027-01-01T19:05:00Z","created_at":"2027-01-01T19:00:00Z","updated_at":"2027-01-01T19:00:00Z"}' "$plan_day" "$task_id")" \
     "$backend/api/daily-plans/$plan_id"
 
+reminder_due="2027-01-01T18:00"
+reminder_id="$(planning_reminder_id "$owner_id" "$reminder_due")"
+curl -fsS -o /dev/null -X PUT \
+    -H "authorization: Bearer $owner_token" -H 'content-type: application/json' \
+    -d "$(printf '{"due_at":"%s","shown_at":"%s"}' "$reminder_due" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")" \
+    "$backend/api/reminders/$reminder_id"
+
 for attempt in 1 2 3 4 5; do
     owner_stream="$(read_sync_stream "$owner_token")"
-    if grep -q "$title" <<<"$owner_stream" && grep -q "$plan_id" <<<"$owner_stream"; then
+    if grep -q "$title" <<<"$owner_stream" && grep -q "$plan_id" <<<"$owner_stream" \
+        && grep -q "$reminder_id" <<<"$owner_stream"; then
         grep -q 'at:2027-01-02T14:00' <<<"$owner_stream" || fail "the task arrived without its schedule"
         grep -q 'priority[^,]*p1' <<<"$owner_stream" || fail "the task arrived without its priority"
-        echo "check-sync: the owner receives the task and the daily plan"
+        echo "check-sync: the owner receives the task, the daily plan and the reminder"
         break
     fi
-    [ "$attempt" -lt 5 ] || fail "the owner never received the task $task_id and the daily plan $plan_id"
+    [ "$attempt" -lt 5 ] || fail "the owner never received the task $task_id, the daily plan $plan_id and the reminder $reminder_id"
     sleep 2
 done
 
 other_stream="$(read_sync_stream "$other_token")"
-if grep -q -e "$task_id" -e "$plan_id" <<<"$other_stream"; then
-    fail "another user received the task $task_id or the daily plan $plan_id"
+if grep -q -e "$task_id" -e "$plan_id" -e "$reminder_id" <<<"$other_stream"; then
+    fail "another user received the task $task_id, the daily plan $plan_id or the reminder $reminder_id"
 fi
 echo "check-sync: another user does not receive them"
 

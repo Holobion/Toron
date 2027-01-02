@@ -66,5 +66,6 @@ macro_rules! path_id {
 path_id!(
     crate::domain::TaskId,
     crate::domain::ContributionId,
-    crate::domain::DailyPlanId
+    crate::domain::DailyPlanId,
+    crate::domain::ReminderId
 );

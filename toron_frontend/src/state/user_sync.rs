@@ -27,14 +27,14 @@ mod browser {
     use crate::{
         repositories::{
             contributions_query, daily_plans_query, load_contributions, load_daily_plans,
-            load_tasks, tasks_query,
+            load_shown_reminders, load_tasks, shown_reminders_query, tasks_query,
         },
         services::{current_origin, Clock, SystemClock},
         state::{SessionStore, TaskStore},
         sync::{
             sleep, Backoff, ChangeUploader, DatabaseError, HttpWriteApi, TransactionUploader,
-            WebDatabase, CONTRIBUTIONS_TABLE, DAILY_PLANS_TABLE, LOCAL_SCHEMA, TASKS_TABLE,
-            UPLOAD_FAILURES_TABLE,
+            WebDatabase, CONTRIBUTIONS_TABLE, DAILY_PLANS_TABLE, LOCAL_SCHEMA, REMINDERS_TABLE,
+            TASKS_TABLE, UPLOAD_FAILURES_TABLE,
         },
     };
     use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -120,6 +120,12 @@ mod browser {
                     move |json| store.apply_daily_plan_rows(&json),
                     move |reason| store.report_database_error(DatabaseError::Rejected { reason }),
                 ),
+                database.watch(
+                    &shown_reminders_query(),
+                    &[REMINDERS_TABLE],
+                    move |json| store.apply_shown_reminder_rows(&json),
+                    move |reason| store.report_database_error(DatabaseError::Rejected { reason }),
+                ),
                 database.watch_status(move |status| store.set_connection(status)),
                 database.watch_queue(move |queue| store.set_queue(queue)),
             ];
@@ -184,6 +190,11 @@ mod browser {
         if let Ok(loaded) = load_daily_plans(&database).await {
             if store.writes_are_applied() {
                 store.replace_daily_plan_rows(loaded);
+            }
+        }
+        if let Ok(loaded) = load_shown_reminders(&database).await {
+            if store.writes_are_applied() {
+                store.replace_shown_reminder_rows(loaded);
             }
         }
     }

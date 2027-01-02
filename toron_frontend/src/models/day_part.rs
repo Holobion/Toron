@@ -1,6 +1,6 @@
 use super::{LocalDate, TimeOfDay};
 
-const EVENING_STARTS_AT_HOUR: u32 = 18;
+const EVENING_START: TimeOfDay = TimeOfDay::from_hour(18);
 
 /// The part of the day the user is in, as far as planning is concerned.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -14,11 +14,16 @@ pub enum DayPart {
 impl DayPart {
     /// Returns the part of the day `time` is in.
     pub fn at(time: TimeOfDay) -> Self {
-        if time.hour() >= EVENING_STARTS_AT_HOUR {
+        if time >= EVENING_START {
             Self::Evening
         } else {
             Self::Day
         }
+    }
+
+    /// Returns when the evening starts.
+    pub fn evening_start() -> TimeOfDay {
+        EVENING_START
     }
 
     /// Returns the day to plan at this moment of `today`: the next one in the evening.

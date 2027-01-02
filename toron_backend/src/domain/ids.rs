@@ -3,7 +3,7 @@ use std::fmt;
 use thiserror::Error;
 use uuid::Uuid;
 
-use super::LocalDate;
+use super::{LocalDate, LocalDateTime};
 
 /// Reason a raw value is not a valid identifier.
 #[derive(Clone, Copy, Debug, Error, Eq, PartialEq)]
@@ -75,12 +75,26 @@ uuid_id!(
     /// Identifier of a daily plan, derived from its owner and its day.
     DailyPlanId
 );
+uuid_id!(
+    /// Identifier of a reminder, derived from its owner, its task and its moment.
+    ReminderId
+);
 
 impl DailyPlanId {
     /// Returns the only identifier the plan of `owner` for `day` can have, so that devices
     /// creating it separately create the same record.
     pub fn for_day(owner: UserId, day: LocalDate) -> Self {
         let name = format!("daily-plan:{day}");
+        Self(Uuid::new_v5(&owner.as_uuid(), name.as_bytes()))
+    }
+}
+
+impl ReminderId {
+    /// Returns the only identifier the reminder of `owner` about `task` (or about planning the next
+    /// day) at `due_at` can have, so that every device recognizes it.
+    pub fn for_moment(owner: UserId, task: Option<TaskId>, due_at: LocalDateTime) -> Self {
+        let subject = task.map_or_else(|| "planning".to_owned(), |task| task.to_string());
+        let name = format!("reminder:{subject}@{due_at}");
         Self(Uuid::new_v5(&owner.as_uuid(), name.as_bytes()))
     }
 }
@@ -109,6 +123,22 @@ mod tests {
         assert_eq!(
             DailyPlanId::for_day(owner, day).to_string(),
             "fc841d9d-57dc-588f-8723-19c2a78f6e11"
+        );
+    }
+
+    /// The frontend derives the same identifiers: both tests use the same examples.
+    #[test]
+    fn derives_one_reminder_id_per_task_and_moment() {
+        let owner = UserId::parse(RAW).expect("owner");
+        let task = TaskId::parse("11111111-1111-4111-8111-111111111111").expect("task");
+        let due_at = LocalDateTime::parse("2027-01-03T18:00").expect("moment");
+        assert_eq!(
+            ReminderId::for_moment(owner, Some(task), due_at).to_string(),
+            "ee07d1a2-5983-55d3-bee7-c62248d7b41c"
+        );
+        assert_eq!(
+            ReminderId::for_moment(owner, None, due_at).to_string(),
+            "745a9080-196d-5c6b-9d11-f6027eacd5f5"
         );
     }
 

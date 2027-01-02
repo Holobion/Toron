@@ -253,3 +253,27 @@
     font-weight: 600;
     text-decoration: none;
 }
+
+.reminder-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 24px 0 88px;
+    color: #8b96a8;
+    font-size: 0.85rem;
+}
+
+.reminder-enable {
+    padding: 6px 12px;
+    border: 1px solid #3c4658;
+    border-radius: 6px;
+    color: #6ea8fe;
+    background-color: transparent;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.reminder-enable:hover {
+    background-color: #1b202b;
+}

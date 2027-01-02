@@ -36,6 +36,12 @@ pub use schedule_editor::ScheduleEditor;
 mod schedule_picker;
 pub use schedule_picker::SchedulePicker;
 
+mod reminder_settings;
+pub use reminder_settings::ReminderSettings;
+
+mod reminder_watcher;
+pub use reminder_watcher::ReminderWatcher;
+
 mod day_choice;
 pub use day_choice::DayChoice;
 

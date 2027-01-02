@@ -29,7 +29,7 @@ mobile = ["dioxus/mobile"]
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Window", "Storage", "Location"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "Document", "Navigator", "Notification", "NotificationOptions", "NotificationPermission", "VisibilityState"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 rusqlite = { version = "0.43.0", features = ["bundled"] }
