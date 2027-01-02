@@ -190,6 +190,10 @@ What reaches clients is bounded twice: the `powersync` publication lists only
 `users`, `tasks`, `contributions`, `daily_plans` and `reminders` (never `credentials` nor
 `refresh_tokens`), and the streams only select the user's own rows.
 
+A new synchronized table needs nothing on an existing data volume: its migration
+adds it to the publication, the replication role may already read future tables,
+and PowerSync picks it up even when it restarted before the backend created it.
+
 Bucket storage lives in its own database, `powersync_storage`
 (`POWERSYNC_STORAGE_DB`), created by `db/02-powersync-storage.sh`. On a data
 volume created before that script existed, run it once:

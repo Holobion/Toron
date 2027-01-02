@@ -146,7 +146,8 @@ Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
 | `TORON_E2E_HEADLESS` | `true` | Set to `false` to watch the browser |
 | `TORON_E2E_STARTUP_TIMEOUT_SECS` | `600` | How long to wait for the first build |
 
-The sync tests (`e2e/tests/sync.rs`) need the whole Compose stack, since they
+The sync tests (`e2e/tests/sync.rs`, and the two-device test of `triage.rs`,
+`carry_over.rs`, `daily_ritual.rs` and `reminders.rs`) need the whole Compose stack, since they
 check that two browser sessions signed in as the same user see each other's
 changes and that changes made offline (Chrome network emulation) are uploaded when
 the connection returns. They are `#[ignore]`d in a plain `cargo test`; start the
@@ -154,7 +155,7 @@ stack (`docker compose up -d --build --wait`, which publishes the backend on por
 `3000`, so stop any other backend first) and run:
 
 ```bash
-TORON_E2E_FRONTEND_URL=http://localhost:8000 cargo test --test sync -- --include-ignored
+TORON_E2E_FRONTEND_URL=http://localhost:8000 cargo test -- --ignored
 ```
 
 The `Compose stack` job of the Backend CI workflow runs them. `TestApp::second_session`

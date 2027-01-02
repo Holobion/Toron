@@ -127,7 +127,7 @@ jobs:
 
       - name: Sync end-to-end tests (two browsers, offline mode) against the stack
         working-directory: e2e
-        run: CHROMEDRIVER="${CHROMEWEBDRIVER:?CHROMEWEBDRIVER is not set on this runner}/chromedriver" cargo test --locked --test sync -- --include-ignored
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER:?CHROMEWEBDRIVER is not set on this runner}/chromedriver" cargo test --locked -- --ignored
         env:
           TORON_E2E_FRONTEND_URL: http://localhost:8000
 
