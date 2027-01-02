@@ -3,7 +3,7 @@ name: toron
 description: Toron – capture, order and sync the main thread of your life
 type: application
 version: 0.1.0
-appVersion: 0.1.0
+appVersion: 0.1.1
 home: https://github.com/Holobion/Toron
 maintainers:
   - name: Holobion

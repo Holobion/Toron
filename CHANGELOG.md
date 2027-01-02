@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/Holobion/Toron/compare/v0.1.0...v0.1.1) (2027-01-02)
+
+
+### Features
+
+* **tasks:** plan the day with dates, priorities and a today view ([#5](https://github.com/Holobion/Toron/issues/5)) ([3e1e416](https://github.com/Holobion/Toron/commit/3e1e416d7de7e758bb725dd7edaf2cf9a7b63a34))
+
 ## 0.1.0 (2027-01-01)
 
 
