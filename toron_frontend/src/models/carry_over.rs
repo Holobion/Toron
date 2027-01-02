@@ -1,4 +1,4 @@
-use super::{LocalDate, LocalDateTime, Task, TaskSchedule};
+use super::{DayPart, LocalDate, LocalDateTime, Task, TaskSchedule};
 
 const POSTPONED_BY_DAYS: i64 = 7;
 
@@ -21,13 +21,19 @@ impl Task {
 
     fn is_left_over(&self, day: LocalDate, now: LocalDateTime) -> bool {
         self.is_open()
-            && self.schedule.last_day().is_some_and(|last| last < day)
-            && self.schedule.end_time().is_none_or(|end| end <= now)
+            && self.schedule.last_day().is_some_and(|last_day| {
+                let over_at = self.schedule.end_time().unwrap_or(LocalDateTime {
+                    date: last_day,
+                    time: DayPart::evening_start(),
+                });
+                last_day < day && over_at <= now
+            })
     }
 }
 
 /// Returns the unfinished `tasks` of the days before `day` at the moment `now`, earliest day first,
-/// then the most important. What is planned later today is not one of them yet.
+/// then the most important. What is planned for later today is not one of them yet, nor is what has
+/// no time today before the evening.
 pub fn leftovers(mut tasks: Vec<Task>, day: LocalDate, now: LocalDateTime) -> Vec<Task> {
     tasks.retain(|task| task.is_left_over(day, now));
     tasks.sort_by_key(|task| (task.schedule.last_day(), task.priority));
@@ -131,6 +137,28 @@ mod tests {
         };
         assert_eq!(ids(day("2027-01-07")), ["old", "important", "today"]);
         assert_eq!(ids(day("2027-01-06")), ["old"]);
+    }
+
+    #[test]
+    fn the_tasks_of_today_are_not_left_over_before_the_evening() {
+        let tasks = vec![
+            scheduled("today", "deadline:2027-01-06"),
+            scheduled("this_morning", "at:2027-01-06T08:00"),
+            scheduled("yesterday", "deadline:2027-01-05"),
+        ];
+        let ids = |now: &str| -> Vec<String> {
+            let now = LocalDateTime::parse(now).expect("moment");
+            leftovers(tasks.clone(), day("2027-01-07"), now)
+                .iter()
+                .map(|task| task.id.to_string())
+                .collect()
+        };
+        assert_eq!(ids("2027-01-06T09:00"), ["yesterday", "this_morning"]);
+        assert_eq!(ids("2027-01-06T17:59"), ["yesterday", "this_morning"]);
+        assert_eq!(
+            ids("2027-01-06T18:00"),
+            ["yesterday", "today", "this_morning"]
+        );
     }
 
     #[test]

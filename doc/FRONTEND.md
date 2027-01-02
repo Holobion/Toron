@@ -569,8 +569,8 @@ ritual (story 9.6) can use it with other tasks. Later fields (project, estimate)
 are a new `MissingField` and a new editor.
 
 **Unfinished tasks.** `LeftoverList` shows the open tasks whose last day is before
-the planned day (`leftovers`), earliest first: in the evening those of today too,
-except what is planned for later this evening. Each takes one press: `Garder
+the planned day (`leftovers`), earliest first. What is planned for today joins
+them once its time is over, or from 18:00 when it has no time. Each takes one press: `Garder
 pour demain` (the time is kept), `Reporter d'une semaine`, `C'est fait` or
 `Abandonner`; `Tout garder` keeps them all. New captures are left out until they
 are sorted. A task moved later this way, or any other, shows `Reporté depuis …`
