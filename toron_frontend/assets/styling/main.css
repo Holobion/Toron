@@ -390,7 +390,19 @@ body {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
     color: #8b93a3;
+}
+
+.navbar-email {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#sign-out {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .auth-page {

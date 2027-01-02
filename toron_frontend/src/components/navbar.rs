@@ -10,7 +10,11 @@ pub fn Navbar() -> Element {
             Link { to: Route::Home {}, "Tâches" }
             if let Some(session) = sessions.current() {
                 span { class: "navbar-account",
-                    span { class: "navbar-email", "{session.email.as_str()}" }
+                    span {
+                        class: "navbar-email",
+                        title: "{session.email.as_str()}",
+                        "{session.email.as_str()}"
+                    }
                     Button { id: "sign-out", onclick: move |_| async move { sessions.sign_out().await }, "Se déconnecter" }
                 }
             }
