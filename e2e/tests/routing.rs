@@ -2,7 +2,7 @@ use thirtyfour::By;
 use toron_e2e::{
     E2eError, TestApp,
     account::sign_up,
-    page::{create_todo_task, open_and_wait_for},
+    page::{create_todo_task, open_and_wait_for, select_filter},
 };
 
 const TITLE: &str = "Préparer la première tâche";
@@ -64,6 +64,7 @@ async fn an_unknown_task_shows_a_not_found_page() -> Result<(), E2eError> {
         .await?
         .click()
         .await?;
+    select_filter(&app.driver, "À faire et en cours").await?;
     assert!(
         app.driver
             .find(By::Css(TASK_ITEM))

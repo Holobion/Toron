@@ -1,19 +1,15 @@
 use super::{Task, TaskStatus};
 
-/// Which tasks the home list shows.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// Which statuses a list of tasks shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TaskFilter {
     /// `Doing` tasks first, then `Todo` tasks.
-    #[default]
     Active,
     Backlog,
     Done,
 }
 
 impl TaskFilter {
-    /// Every filter, in the order they are offered.
-    pub const ALL: [TaskFilter; 3] = [Self::Active, Self::Backlog, Self::Done];
-
     /// Keeps the tasks this filter shows, in display order (`Active` puts `Doing` before `Todo`;
     /// ties keep their original order).
     pub fn select(self, mut tasks: Vec<Task>) -> Vec<Task> {
@@ -80,10 +76,5 @@ mod tests {
     fn backlog_and_done_show_only_their_status() {
         assert_eq!(ids(&TaskFilter::Backlog.select(sample())), ["backlog-1"]);
         assert_eq!(ids(&TaskFilter::Done.select(sample())), ["done-1"]);
-    }
-
-    #[test]
-    fn active_is_the_default() {
-        assert_eq!(TaskFilter::default(), TaskFilter::Active);
     }
 }

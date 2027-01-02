@@ -240,7 +240,9 @@ unfinished tasks carry over, and reminders fire at the right time.
 
 **Progress:** 5.1 done: dates are local, without a time zone
 (see [DATA_MODEL.md](DATA_MODEL.md#time-zones)). 5.2 done: the default priority,
-also given to existing tasks, is P3.
+also given to existing tasks, is P3. 5.3 done: the home page opens on today's
+tasks and the next seven days (see
+[FRONTEND.md](FRONTEND.md#today-view)).
 
 | # | Story | How |
 | --- | --- | --- |

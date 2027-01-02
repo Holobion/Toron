@@ -1,9 +1,9 @@
 use crate::{
     components::{
         labels::{empty_list_label, store_error_label},
-        LegacyImportOffer, QuickCapture, TaskFilterBar, TaskList,
+        HomeViewBar, LegacyImportOffer, QuickCapture, TaskList, TaskListActions, TodayView,
     },
-    models::Task,
+    models::{DayPlan, HomeView, TaskFilter, TaskId},
     state::use_task_store,
     Route,
 };
@@ -14,8 +14,15 @@ use dioxus::prelude::*;
 pub fn Home() -> Element {
     let store = use_task_store();
     let navigator = use_navigator();
-    let filter = store.filter();
-    let tasks = filter.select(store.tasks());
+    let today = store.today();
+    let view = store.home_view();
+    let actions = TaskListActions {
+        on_select: use_callback(move |id: TaskId| {
+            navigator.push(Route::TaskPage { id });
+        }),
+        on_toggle: use_callback(move |id: TaskId| store.toggle_done(&id)),
+        on_assign_today: use_callback(move |id: TaskId| store.assign_to_today(&id)),
+    };
 
     rsx! {
         section { id: "tasks",
@@ -24,17 +31,26 @@ pub fn Home() -> Element {
             }
             LegacyImportOffer {}
             h2 { "Mes tâches" }
-            TaskFilterBar { selected: filter, on_select: move |next| store.set_filter(next) }
-            TaskList {
-                tasks,
-                today: store.today(),
-                empty_message: empty_list_label(filter).to_owned(),
-                on_select: move |task: Task| {
-                    navigator.push(Route::TaskPage { id: task.id });
+            HomeViewBar { selected: view, on_select: move |next| store.set_home_view(next) }
+            match view {
+                HomeView::Today => rsx! {
+                    TodayView {
+                        plan: DayPlan::of(store.tasks(), today),
+                        today,
+                        actions,
+                        on_show_undated: move |_| store.set_home_view(HomeView::List(TaskFilter::Active)),
+                    }
                 },
-                on_toggle: move |task: Task| store.toggle_done(&task.id),
+                HomeView::List(filter) => rsx! {
+                    TaskList {
+                        tasks: filter.select(store.tasks()),
+                        today,
+                        empty_message: empty_list_label(filter).to_owned(),
+                        actions,
+                    }
+                },
             }
-            QuickCapture { today: store.today(), on_add: move |task| store.add_task(task) }
+            QuickCapture { today, on_add: move |task| store.add_task(task) }
         }
     }
 }

@@ -1,7 +1,7 @@
 use super::{day_changes, use_session_store, user_sync::UserSync, StoreError};
 use crate::{
     models::{
-        Contribution, ContributionContent, LocalDate, NewTask, Task, TaskEdit, TaskFilter, TaskId,
+        Contribution, ContributionContent, HomeView, LocalDate, NewTask, Task, TaskEdit, TaskId,
         TaskStatus, UserId,
     },
     repositories::{
@@ -48,7 +48,7 @@ pub struct TaskStore {
     loaded: Signal<LoadedTables>,
     saving: Signal<bool>,
     sync: Signal<SyncState>,
-    filter: Signal<TaskFilter>,
+    home_view: Signal<HomeView>,
     today: Signal<LocalDate>,
     last_error: Signal<Option<StoreError>>,
 }
@@ -103,7 +103,7 @@ impl TaskStore {
             loaded: Signal::new(LoadedTables::default()),
             saving: Signal::new(false),
             sync: Signal::new(SyncState::default()),
-            filter: Signal::new(TaskFilter::default()),
+            home_view: Signal::new(HomeView::default()),
             today: Signal::new(today()),
             last_error: Signal::new(None),
         };
@@ -227,15 +227,15 @@ impl TaskStore {
         self.writes.read().is_idle()
     }
 
-    /// Returns the filter of the home list; it is kept while navigating between pages.
-    pub fn filter(&self) -> TaskFilter {
-        *self.filter.read()
+    /// Returns what the home page shows; it is kept while navigating between pages.
+    pub fn home_view(&self) -> HomeView {
+        *self.home_view.read()
     }
 
-    /// Chooses which tasks the home list shows.
-    pub fn set_filter(&self, filter: TaskFilter) {
-        let mut current = self.filter;
-        current.set(filter);
+    /// Chooses what the home page shows.
+    pub fn set_home_view(&self, view: HomeView) {
+        let mut current = self.home_view;
+        current.set(view);
     }
 
     /// Returns the current day on this device; views that read it re-render when the day changes.
@@ -257,14 +257,14 @@ impl TaskStore {
         self.last_error.read().clone()
     }
 
-    /// Creates a `Backlog` task from `input` and switches the home list to the backlog, so the new task is visible.
+    /// Creates a `Backlog` task from `input` and switches the home page to a view that shows it.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn add_task(&self, input: NewTask) {
         let mut tasks = self.tasks;
         let outcome = tasks.write().create(input);
-        if outcome.is_ok() {
-            self.set_filter(TaskFilter::Backlog);
+        if let Ok(task) = &outcome {
+            self.set_home_view(HomeView::showing_captured(task, self.today()));
         }
         self.record(outcome);
     }
@@ -275,6 +275,15 @@ impl TaskStore {
     pub fn edit_task(&self, id: &TaskId, edit: TaskEdit) {
         let mut tasks = self.tasks;
         let outcome = tasks.write().edit(id, edit);
+        self.record(outcome);
+    }
+
+    /// Plans the task `id` for today.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn assign_to_today(&self, id: &TaskId) {
+        let mut tasks = self.tasks;
+        let outcome = tasks.write().assign_to_day(id, self.today());
         self.record(outcome);
     }
 

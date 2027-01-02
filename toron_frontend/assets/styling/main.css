@@ -22,10 +22,77 @@ body {
 }
 
 .task-item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 4px 8px;
     cursor: pointer;
     margin: 8px 0;
     padding: 8px;
     border-radius: 6px;
+}
+
+.task-item .task-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.task-meta {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.task-item .task-meta > * {
+    margin-left: 0;
+}
+
+#tasks .task-assign-today {
+    border: 1px solid #3c4658;
+    color: #a9b4c6;
+    background-color: transparent;
+}
+
+#tasks .task-assign-today:hover,
+#tasks .task-assign-today:focus-visible {
+    color: #ffffff;
+    background-color: #2d3340;
+}
+
+#tasks .task-meta .task-assign-today {
+    height: auto;
+    padding: 4px 10px;
+    font-size: 0.8rem;
+}
+
+#tasks .task-late {
+    color: #ff8a80;
+}
+
+@media (min-width: 768px) {
+    .task-item {
+        grid-template-columns: auto 1fr auto;
+    }
+
+    .task-meta {
+        grid-column: auto;
+    }
+}
+
+.day-plan-heading {
+    margin: 20px 0 4px;
+    color: #a9b4c6;
+    font-weight: 600;
+}
+
+#tasks .undated-tasks {
+    margin-top: 16px;
+    padding: 0;
+    color: #a9b4c6;
+    background-color: transparent;
+    text-decoration: underline;
 }
 
 .task-item:hover,

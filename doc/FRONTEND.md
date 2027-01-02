@@ -480,16 +480,44 @@ by `e2e/tests/priority.rs` and `e2e/tests/sync.rs`.
 
 ### Calm home view
 
-The home list shows only the tasks to work on: `En cours` tasks first, then `À
-faire` ones (`TaskFilter::Active`, the default). Three filter buttons
-(`TaskFilterBar`) switch to `Backlog` or `Terminées`; the chosen filter lives in
-the `TaskStore`, so it is kept when going to a task page and back. A finished
-task therefore leaves the default list as soon as it is checked and is found
-under `Terminées`. An empty list shows a friendly message per filter, storage
+The home page opens on the plan of the day (`HomeView::Today`, see
+[Today view](#today-view)). The buttons of `HomeViewBar` switch to a list of
+tasks by status (`HomeView::List` with a `TaskFilter`): `À faire et en cours`
+(`En cours` tasks first), `Backlog` or `Terminées`. The chosen view lives in the
+`TaskStore`, so it is kept when going to a task page and back. A finished task
+leaves the plan and the active list as soon as it is checked, and is found under
+`Terminées`. An empty list shows a friendly message per filter, storage
 failures are shown as readable French alerts, and the list is keyboard friendly:
 Tab reaches the filters, tasks and the `+` button, Enter or Space opens a task,
 and the up and down arrows move the focus between tasks. Covered by
 `e2e/tests/home_filters.rs`.
+
+### Today view
+
+`DayPlan::of` (`models/day_plan.rs`) sorts the unfinished tasks for the current
+day, and `TodayView` shows them:
+
+| Part | Tasks | Order |
+| --- | --- | --- |
+| `Aujourd'hui` | `En cours`, or dated today or earlier | Due day (late tasks first), priority, time |
+| `7 prochains jours` (hidden when empty) | Dated one of the seven days after today | Day, priority, time |
+| `N tâches sans date` (hidden when none) | `À faire` without a date; a link to the `À faire et en cours` list | |
+
+- A task is dated by its first day, so a time window that is running belongs to
+  today. It is late (`En retard`) once its last day has passed.
+- On the same day and with the same priority, a task with a time comes before
+  one without.
+- The week is the next seven days, not the calendar week, so that it is not
+  empty on a Sunday.
+- A `Backlog` task with a date appears too: capturing it with a date was already
+  planning it.
+
+`Faire aujourd'hui`, on a task of a list or in the detail view, assigns an
+unfinished task to today in one action (`TaskService::assign_to_day`). The
+schedule moves to today: a time stays the same, a window keeps its times and
+length, and a deadline, or the absence of a date, becomes a deadline today. A
+`Backlog` task becomes `À faire`. The previous date is replaced. Covered by
+`e2e/tests/today_view.rs`.
 
 ### Activity log
 
@@ -529,8 +557,8 @@ the list view. It opens a form with a title and two optional fields, `Date` and
 `Heure`: a date alone is a deadline, a time alone is today at that time, both
 are that day at that time, and neither leaves the task without a date. Enter or
 `Ajouter` parses the input into a `NewTask` and calls the store's `add_task`, which creates a `Backlog`
-task and switches the home list to the `Backlog` filter so the new task is
-visible (the detail view's `Planifier` action then moves it to `À faire`); an
+task and switches the home page to a view that shows it: the plan of the day
+when it is dated within the next seven days, `Backlog` otherwise (the detail view's `Planifier` action then moves it to `À faire`); an
 empty or too long title keeps the form open with a French message
 (`task_title_error_label`); Escape closes the form.
 

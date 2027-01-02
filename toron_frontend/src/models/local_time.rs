@@ -1,4 +1,4 @@
-use super::civil::{days_from_civil, days_in_month};
+use super::civil::{civil_from_days, days_from_civil, days_in_month};
 use std::fmt;
 
 const FIRST_YEAR: u32 = 1970;
@@ -105,6 +105,13 @@ impl LocalDate {
     /// Returns how many days after `self` the date `other` is (negative when it is before).
     pub fn days_until(self, other: Self) -> i64 {
         other.day_number() - self.day_number()
+    }
+
+    /// Returns the day `days` days later (earlier when negative), or `None` when it is not
+    /// between 1970 and 9999.
+    pub fn plus_days(self, days: i64) -> Option<Self> {
+        let (year, month, day) = civil_from_days(self.day_number().checked_add(days)?);
+        Self::new(u32::try_from(year).ok()?, month, day).ok()
     }
 
     /// Returns the day of the week.
@@ -227,6 +234,18 @@ mod tests {
     fn counts_days_across_months_and_years() {
         assert_eq!(date("2026-12-31").days_until(date("2027-01-02")), 2);
         assert_eq!(date("2027-01-02").days_until(date("2026-12-31")), -2);
+    }
+
+    #[test]
+    fn adds_days_within_the_supported_years() {
+        for (from, days, expected) in [
+            ("2026-12-31", 2, Some("2027-01-02")),
+            ("2028-03-01", -1, Some("2028-02-29")),
+            ("1970-01-01", -1, None),
+            ("9999-12-31", 1, None),
+        ] {
+            assert_eq!(date(from).plus_days(days), expected.map(date), "{from}");
+        }
     }
 
     #[test]

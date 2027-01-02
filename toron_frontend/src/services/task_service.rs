@@ -1,5 +1,8 @@
 use crate::{
-    models::{NewTask, SyncStatus, Task, TaskDescription, TaskEdit, TaskId, TaskStatus, TaskTitle},
+    models::{
+        LocalDate, NewTask, SyncStatus, Task, TaskDescription, TaskEdit, TaskId, TaskStatus,
+        TaskTitle,
+    },
     repositories::{TaskRepository, TaskRepositoryError},
 };
 
@@ -92,6 +95,23 @@ where
             task.description = edit.description;
             task.schedule = edit.schedule;
             task.priority = edit.priority;
+        })
+    }
+
+    /// Plans the task `id` for `day`, in one change: its schedule is moved there, and a `Backlog`
+    /// task becomes `Todo`.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn assign_to_day(
+        &mut self,
+        id: &TaskId,
+        day: LocalDate,
+    ) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| {
+            task.schedule = task.schedule.moved_to(day);
+            if task.status == TaskStatus::Backlog {
+                task.status = TaskStatus::Todo;
+            }
         })
     }
 
@@ -237,6 +257,23 @@ mod tests {
         assert_eq!(edited.schedule, schedule);
         assert_eq!(edited.priority, TaskPriority::P1);
         assert_eq!(edited.updated_at, Timestamp::from_millis(101));
+    }
+
+    #[test]
+    fn assigning_to_a_day_plans_the_task() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+        let day = LocalDate::parse("2027-01-02").expect("date");
+
+        let planned = service.assign_to_day(&task.id, day).expect("assigned");
+        assert_eq!(planned.schedule, TaskSchedule::Deadline(day));
+        assert_eq!(planned.status, TaskStatus::Todo);
+
+        service
+            .set_status(&task.id, TaskStatus::Doing)
+            .expect("started");
+        let again = service.assign_to_day(&task.id, day).expect("assigned");
+        assert_eq!(again.status, TaskStatus::Doing, "only a draft changes");
     }
 
     #[test]

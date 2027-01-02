@@ -7,12 +7,12 @@ use crate::{
         schedule_labels::schedule_label,
         TaskEditForm, TaskPriorityBadge, TaskStatusBadge,
     },
-    models::{LocalDate, Task, TaskEdit},
+    models::{DaySlot, LocalDate, Task, TaskEdit},
 };
 use dioxus::prelude::*;
 
 /// Renders the detail view of `task` (title, schedule as read on `today`, status, sync status). The back button calls `on_back`,
-/// the action button calls `on_advance` to move the task to its next status, the edit form calls `on_edit`
+/// the action button calls `on_advance` to move the task to its next status, the today button, offered unless the task is finished or already among today's, calls `on_assign_today`, the edit form calls `on_edit`
 /// with the new values, and the delete button asks for a confirmation before calling `on_delete`. `children` are shown at the bottom of the card.
 #[component]
 pub fn TaskDetail(
@@ -20,6 +20,7 @@ pub fn TaskDetail(
     today: LocalDate,
     on_back: EventHandler<()>,
     on_advance: EventHandler<()>,
+    on_assign_today: EventHandler<()>,
     on_edit: EventHandler<TaskEdit>,
     on_delete: EventHandler<()>,
     children: Element,
@@ -78,6 +79,14 @@ pub fn TaskDetail(
                         class: "task-detail-advance",
                         onclick: move |_| on_advance.call(()),
                         "{status_action_label(task.status)}"
+                    }
+                    if !task.status.is_done() && DaySlot::of(&task, today) != Some(DaySlot::Today) {
+                        Button {
+                            class: "task-assign-today",
+                            variant: ButtonVariant::Outline,
+                            onclick: move |_| on_assign_today.call(()),
+                            "Faire aujourd'hui"
+                        }
                     }
                     if is_confirming_delete() {
                         div { class: "task-delete-confirmation", role: "alertdialog",

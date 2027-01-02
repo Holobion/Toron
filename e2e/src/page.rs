@@ -64,7 +64,7 @@ async fn find_after_navigation(
 pub async fn select_filter(driver: &WebDriver, label: &str) -> Result<(), E2eError> {
     driver
         .find(By::XPath(format!(
-            "//button[contains(@class, 'task-filter') and normalize-space(.)='{label}']"
+            "//button[contains(@class, 'task-filter') and normalize-space(.)=\"{label}\"]"
         )))
         .await?
         .click()

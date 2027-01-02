@@ -30,6 +30,10 @@ pub fn TaskPage(id: TaskId) -> Element {
                         let id = id.clone();
                         move |_| store.advance(&id)
                     },
+                    on_assign_today: {
+                        let id = id.clone();
+                        move |_| store.assign_to_today(&id)
+                    },
                     on_delete: {
                         let id = id.clone();
                         move |_| {

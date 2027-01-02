@@ -1,8 +1,8 @@
 use crate::{
     components::AuthMode,
     models::{
-        ContributionContentError, EmailError, PasswordError, SyncStatus, TaskDescriptionError,
-        TaskFilter, TaskPriority, TaskStatus, TaskTitleError,
+        ContributionContentError, EmailError, HomeView, PasswordError, SyncStatus,
+        TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus, TaskTitleError,
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     services::AuthError,
@@ -95,12 +95,21 @@ pub fn status_action_label(status: TaskStatus) -> &'static str {
     }
 }
 
-/// Returns the French label of a home list filter.
-pub fn task_filter_label(filter: TaskFilter) -> &'static str {
-    match filter {
-        TaskFilter::Active => "À faire et en cours",
-        TaskFilter::Backlog => "Backlog",
-        TaskFilter::Done => "Terminées",
+/// Returns the French label of a view of the home page.
+pub fn home_view_label(view: HomeView) -> &'static str {
+    match view {
+        HomeView::Today => "Aujourd'hui",
+        HomeView::List(TaskFilter::Active) => "À faire et en cours",
+        HomeView::List(TaskFilter::Backlog) => "Backlog",
+        HomeView::List(TaskFilter::Done) => "Terminées",
+    }
+}
+
+/// Returns the French label of the link to the `count` planned tasks without a date.
+pub fn undated_tasks_label(count: usize) -> String {
+    match count {
+        1 => "1 tâche sans date".to_owned(),
+        count => format!("{count} tâches sans date"),
     }
 }
 
@@ -355,12 +364,20 @@ mod tests {
     }
 
     #[test]
-    fn labels_filters_and_their_empty_lists() {
-        for filter in TaskFilter::ALL {
-            assert!(!task_filter_label(filter).is_empty());
-            assert!(!empty_list_label(filter).is_empty());
+    fn labels_views_and_their_empty_lists() {
+        for view in HomeView::ALL {
+            assert!(!home_view_label(view).is_empty());
+            if let HomeView::List(filter) = view {
+                assert!(!empty_list_label(filter).is_empty());
+            }
         }
-        assert_eq!(task_filter_label(TaskFilter::Done), "Terminées");
+        assert_eq!(home_view_label(HomeView::Today), "Aujourd'hui");
+    }
+
+    #[test]
+    fn counts_undated_tasks() {
+        assert_eq!(undated_tasks_label(1), "1 tâche sans date");
+        assert_eq!(undated_tasks_label(3), "3 tâches sans date");
     }
 
     #[test]

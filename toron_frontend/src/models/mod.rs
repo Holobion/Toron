@@ -5,7 +5,9 @@ mod civil;
 mod contribution;
 mod contribution_content;
 mod contribution_id;
+mod day_plan;
 mod email_address;
+mod home_view;
 mod local_time;
 mod password;
 mod schedule_draft;
@@ -27,8 +29,10 @@ pub use contribution::Contribution;
 #[allow(unused_imports)]
 pub use contribution_content::{ContributionContent, ContributionContentError, MAX_CONTENT_LENGTH};
 pub use contribution_id::ContributionId;
+pub use day_plan::{DayPlan, DaySlot};
 #[allow(unused_imports)]
 pub use email_address::{EmailAddress, EmailError, MAX_EMAIL_LENGTH};
+pub use home_view::HomeView;
 #[allow(unused_imports)]
 pub use local_time::{LocalDate, LocalDateTime, LocalTimeError, TimeOfDay, Weekday};
 #[allow(unused_imports)]
