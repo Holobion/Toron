@@ -1,9 +1,12 @@
 use std::{
-    fs::{self, File, TryLockError},
+    fs::{self, DirBuilder, File, Permissions, TryLockError},
     io,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::Path,
 };
 use thiserror::Error;
+
+const OWNER_ONLY: u32 = 0o700;
 
 /// The reason the application cannot claim its data folder.
 #[derive(Debug, Error)]
@@ -22,12 +25,17 @@ pub struct InstanceLock {
 }
 
 impl InstanceLock {
-    /// Claims `folder`, created when missing.
+    /// Claims `folder`, created when missing, and closes it to the other users of the computer: it
+    /// holds the session cookie.
     ///
     /// Returns [`InstanceLockError::AlreadyRunning`] when another process holds it, and
     /// [`InstanceLockError::Io`] when the folder cannot be written.
     pub fn acquire(folder: &Path) -> Result<Self, InstanceLockError> {
-        fs::create_dir_all(folder)?;
+        DirBuilder::new()
+            .recursive(true)
+            .mode(OWNER_ONLY)
+            .create(folder)?;
+        fs::set_permissions(folder, Permissions::from_mode(OWNER_ONLY))?;
         let file = File::create(folder.join("instance.lock"))?;
         match file.try_lock() {
             Ok(()) => Ok(Self { _file: file }),
@@ -51,5 +59,21 @@ mod tests {
         ));
         drop(first);
         assert!(InstanceLock::acquire(folder.path()).is_ok());
+    }
+
+    #[test]
+    fn other_users_cannot_open_the_folder() {
+        let parent = tempfile::tempdir().expect("folder");
+        let existing = parent.path().join("existing");
+        fs::create_dir(&existing).expect("folder");
+        fs::set_permissions(&existing, Permissions::from_mode(0o775)).expect("permissions");
+        for folder in [existing, parent.path().join("new")] {
+            let _lock = InstanceLock::acquire(&folder).expect("lock");
+            let mode = fs::metadata(&folder)
+                .expect("metadata")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, OWNER_ONLY);
+        }
     }
 }

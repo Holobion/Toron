@@ -1,15 +1,17 @@
-use std::{env, error::Error, process::ExitCode};
-use toron_desktop::{InstanceLock, ServerAddress, SettingsStore, run};
+use std::{env, process::ExitCode};
+use toron_desktop::{
+    InstanceLock, ServerAddress, SettingsStore, StartupError, run, show_startup_error,
+};
 
 const SERVER_URL_VARIABLE: &str = "TORON_SERVER_URL";
 const APPLICATION_FOLDER: &str = "toron";
 
-fn start() -> Result<(), Box<dyn Error>> {
+fn start() -> Result<(), StartupError> {
     let config_folder = dirs::config_dir()
-        .ok_or("no configuration folder for this user")?
+        .ok_or(StartupError::NoConfigFolder)?
         .join(APPLICATION_FOLDER);
     let data_folder = dirs::data_dir()
-        .ok_or("no data folder for this user")?
+        .ok_or(StartupError::NoDataFolder)?
         .join(APPLICATION_FOLDER);
     let _lock = InstanceLock::acquire(&data_folder)?;
     let settings = SettingsStore::new(config_folder);
@@ -29,6 +31,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("toron: {error}");
+            show_startup_error(&error);
             ExitCode::FAILURE
         }
     }

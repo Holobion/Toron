@@ -47,19 +47,15 @@ enum UserEvent {
     Quit,
 }
 
-enum Content {
-    Local {
-        web_view: WebView,
-        view: LocalView,
-        is_ready: bool,
-    },
-    Server {
-        _web_view: WebView,
-    },
+struct LocalPage {
+    web_view: WebView,
+    view: LocalView,
+    is_ready: bool,
 }
 
 struct MainWindow {
-    content: Option<Content>,
+    local_page: Option<LocalPage>,
+    server_page: Option<WebView>,
     connection: Connection,
     settings: SettingsStore,
     web_context: WebContext,
@@ -86,7 +82,8 @@ pub fn run(
     let menu = build_menu(event_loop.create_proxy())?;
     menu.init_for_gtk_window(window.gtk_window(), window.default_vbox())?;
     let mut main_window = MainWindow {
-        content: None,
+        local_page: None,
+        server_page: None,
         connection: Connection::new(server),
         settings,
         web_context: WebContext::new(Some(web_data_folder)),
@@ -122,6 +119,7 @@ impl MainWindow {
         for effect in self.connection.handle(event) {
             match effect {
                 Effect::Show(view) => self.show(view)?,
+                Effect::ReturnToServer => self.return_to_server()?,
                 Effect::Probe { attempt, server } => self.check(attempt, server),
                 Effect::Save(server) => {
                     if let Err(error) = self.settings.save(&server) {
@@ -143,11 +141,13 @@ impl MainWindow {
     }
 
     fn show(&mut self, new_view: LocalView) -> Result<(), WindowError> {
-        if let Some(Content::Local { view, .. }) = &mut self.content {
-            *view = new_view;
+        if let Some(page) = &mut self.local_page {
+            page.view = new_view;
             return self.fill_page();
         }
-        self.content = None;
+        if let Some(server_page) = &self.server_page {
+            server_page.set_visible(false)?;
+        }
         let container = self
             .window
             .default_vbox()
@@ -167,7 +167,7 @@ impl MainWindow {
                 None => {}
             })
             .build_gtk(container)?;
-        self.content = Some(Content::Local {
+        self.local_page = Some(LocalPage {
             web_view,
             view: new_view,
             is_ready: false,
@@ -175,19 +175,28 @@ impl MainWindow {
         Ok(())
     }
 
+    fn return_to_server(&mut self) -> Result<(), WindowError> {
+        self.local_page = None;
+        if let Some(server_page) = &self.server_page {
+            server_page.set_visible(true)?;
+            server_page.focus()?;
+        }
+        Ok(())
+    }
+
     fn mark_page_ready(&mut self) -> Result<(), WindowError> {
-        if let Some(Content::Local { is_ready, .. }) = &mut self.content {
-            *is_ready = true;
+        if let Some(page) = &mut self.local_page {
+            page.is_ready = true;
         }
         self.fill_page()
     }
 
     fn fill_page(&self) -> Result<(), WindowError> {
-        if let Some(Content::Local {
+        if let Some(LocalPage {
             web_view,
             view,
             is_ready: true,
-        }) = &self.content
+        }) = &self.local_page
         {
             web_view.evaluate_script(&show_script(view)?)?;
         }
@@ -195,7 +204,8 @@ impl MainWindow {
     }
 
     fn open(&mut self, server: ServerAddress) -> Result<(), WindowError> {
-        self.content = None;
+        self.local_page = None;
+        self.server_page = None;
         let url = server.to_string();
         let container = self
             .window
@@ -215,9 +225,7 @@ impl MainWindow {
                 NewWindowResponse::Deny
             })
             .build_gtk(container)?;
-        self.content = Some(Content::Server {
-            _web_view: web_view,
-        });
+        self.server_page = Some(web_view);
         Ok(())
     }
 }

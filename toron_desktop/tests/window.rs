@@ -152,14 +152,15 @@ fn does_not_open_an_unhealthy_server() {
 
 #[test]
 #[ignore = "needs a display"]
-fn a_second_instance_stops() {
+fn a_second_instance_explains_itself_without_opening_the_server() {
     let server = FakeServer::start(HEALTHY);
     let home = home();
     let _first = App::start(home.path(), Some(&server.url()));
-    server.wait_for("/");
-    let status = App::start(home.path(), Some(&server.url()))
-        .0
-        .wait()
-        .expect("status");
-    assert!(!status.success());
+    server.wait_for("/still-here");
+    let mut second = App::start(home.path(), Some(&server.url()));
+    assert_eq!(
+        server.paths.recv_timeout(QUIET_TIME),
+        Err(RecvTimeoutError::Timeout)
+    );
+    assert!(second.is_running(), "a dialog explains the problem");
 }

@@ -1,10 +1,14 @@
-use crate::{connection::FormError, server_address::ServerAddressError, server_probe::ProbeError};
+use crate::{
+    connection::FormError, instance_lock::InstanceLockError, server_address::ServerAddressError,
+    server_probe::ProbeError, startup_error::StartupError,
+};
 
 pub const WINDOW_TITLE: &str = "Toron";
 pub const MENU_TITLE: &str = "Serveur";
 pub const MENU_RELOAD: &str = "Recharger";
 pub const MENU_CHANGE_SERVER: &str = "Changer de serveur…";
 pub const MENU_QUIT: &str = "Quitter";
+pub const STARTUP_ERROR_TITLE: &str = "Toron ne peut pas s’ouvrir";
 
 /// Returns the French message shown above the address form.
 pub fn form_error_label(error: FormError) -> &'static str {
@@ -36,5 +40,22 @@ pub fn probe_error_label(error: ProbeError) -> &'static str {
         }
         ProbeError::NotToron => "Aucun serveur Toron ne répond à cette adresse.",
         ProbeError::Unhealthy => "Le serveur répond, mais sa base de données est indisponible.",
+    }
+}
+
+/// Returns the French message shown when the application cannot start.
+pub fn startup_error_label(error: &StartupError) -> &'static str {
+    match error {
+        StartupError::Instance(InstanceLockError::AlreadyRunning) => {
+            "Toron est déjà ouvert. Sa fenêtre est peut-être réduite ou sur un autre bureau."
+        }
+        StartupError::Instance(InstanceLockError::Io(_)) | StartupError::NoDataFolder => {
+            "Le dossier de données de Toron n’est pas accessible."
+        }
+        StartupError::NoConfigFolder => "Le dossier de configuration est introuvable.",
+        StartupError::ServerVariable(_) => {
+            "La variable TORON_SERVER_URL ne contient pas une adresse de serveur valide."
+        }
+        StartupError::Window(_) => "La fenêtre n’a pas pu être créée.",
     }
 }

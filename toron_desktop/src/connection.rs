@@ -28,13 +28,15 @@ pub enum Event {
 /// Something the window has to do.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Effect {
-    /// Show one of the application's own pages.
+    /// Show one of the application's own pages. Open server pages are kept behind it.
     Show(LocalView),
+    /// Show the open server pages again, as the user left them.
+    ReturnToServer,
     /// Check a server, then report [`Event::Probed`] with the same attempt number.
     Probe { attempt: u64, server: ServerAddress },
     /// Remember the server for the next start.
     Save(ServerAddress),
-    /// Show the pages of the server.
+    /// Load the pages of the server, in place of those already open.
     Open(ServerAddress),
 }
 
@@ -77,6 +79,7 @@ pub struct Connection {
     current: Option<ServerAddress>,
     check: Option<Check>,
     last_attempt: u64,
+    is_open: bool,
 }
 
 impl Connection {
@@ -86,12 +89,24 @@ impl Connection {
             current,
             check: None,
             last_attempt: 0,
+            is_open: false,
         }
     }
 
     /// Returns what to do after `event`.
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::ReloadRequested if self.is_open => {
+                let mut effects = vec![Effect::ReturnToServer];
+                if let Some(server) = self.current.clone() {
+                    effects.push(self.probe(server, false));
+                }
+                effects
+            }
+            Event::ChangeCancelled if self.is_open => {
+                self.check = None;
+                vec![Effect::ReturnToServer]
+            }
             Event::Started
             | Event::RetryRequested
             | Event::ReloadRequested
@@ -117,27 +132,32 @@ impl Connection {
     }
 
     fn start_check(&mut self, server: ServerAddress, is_new: bool) -> Vec<Effect> {
+        vec![
+            Effect::Show(LocalView::Connecting {
+                server: server.clone(),
+            }),
+            self.probe(server, is_new),
+        ]
+    }
+
+    fn probe(&mut self, server: ServerAddress, is_new: bool) -> Effect {
         self.last_attempt += 1;
         self.check = Some(Check {
             attempt: self.last_attempt,
             server: server.clone(),
             is_new,
         });
-        vec![
-            Effect::Show(LocalView::Connecting {
-                server: server.clone(),
-            }),
-            Effect::Probe {
-                attempt: self.last_attempt,
-                server,
-            },
-        ]
+        Effect::Probe {
+            attempt: self.last_attempt,
+            server,
+        }
     }
 
     fn finish_check(&mut self, attempt: u64, result: Result<(), ProbeError>) -> Vec<Effect> {
         let Some(check) = self.check.take_if(|check| check.attempt == attempt) else {
             return Vec::new();
         };
+        self.is_open |= result.is_ok();
         match result {
             Ok(()) if check.is_new => {
                 self.current = Some(check.server.clone());
@@ -150,6 +170,7 @@ impl Connection {
             Err(reason) if check.is_new => {
                 vec![self.form(check.server.to_string(), Some(FormError::Server(reason)))]
             }
+            Err(_) if self.is_open => Vec::new(),
             Err(reason) => vec![Effect::Show(LocalView::Unavailable {
                 server: check.server,
                 reason,
@@ -263,6 +284,47 @@ mod tests {
         connection.handle(probed(1, Err(ProbeError::Unreachable)));
         connection.handle(Event::ChangeCancelled);
         assert_eq!(connection.handle(probed(2, Ok(()))), [Effect::Open(one)]);
+    }
+
+    fn opened(address: &str) -> Connection {
+        let mut connection = Connection::new(Some(server(address)));
+        connection.handle(Event::Started);
+        connection.handle(probed(1, Ok(())));
+        connection
+    }
+
+    #[test]
+    fn a_reload_keeps_the_open_pages_until_the_server_answers() {
+        let one = server("https://one.example.com");
+        let mut connection = opened("https://one.example.com");
+        for (attempt, result, effects) in [
+            (2, Err(ProbeError::Unreachable), vec![]),
+            (3, Ok(()), vec![Effect::Open(one.clone())]),
+        ] {
+            assert_eq!(
+                connection.handle(Event::ReloadRequested),
+                [
+                    Effect::ReturnToServer,
+                    Effect::Probe {
+                        attempt,
+                        server: one.clone()
+                    }
+                ]
+            );
+            assert_eq!(connection.handle(probed(attempt, result)), effects);
+        }
+    }
+
+    #[test]
+    fn cancelling_a_change_returns_to_the_open_pages() {
+        let mut connection = opened("https://one.example.com");
+        connection.handle(Event::ChangeRequested);
+        connection.handle(submitted("two.example.com"));
+        assert_eq!(
+            connection.handle(Event::ChangeCancelled),
+            [Effect::ReturnToServer]
+        );
+        assert_eq!(connection.handle(probed(2, Ok(()))), []);
     }
 
     #[test]

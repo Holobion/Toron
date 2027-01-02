@@ -22,10 +22,12 @@ The application asks for the address on the first start and remembers it. The
   `REFRESH_COOKIE_SECURE=false`: WebKitGTK refuses `Secure` cookies over HTTP.
 
 Before opening a server, the application calls `GET /api/health` and explains what is
-wrong when it does not answer.
+wrong when it does not answer. Pages already open stay usable: a reload replaces them
+only once the server answers, and cancelling a change of server returns to them.
 
-Cookies and the local database are in `~/.local/share/toron/`. One instance runs at a
-time, because two would overwrite each other's cookies.
+Cookies and the local database are in `~/.local/share/toron/`, which only the user can
+open. One instance runs at a time, because two would overwrite each other's cookies: a
+second start says so in a dialog, like any other startup error.
 
 ## Structure
 
@@ -35,6 +37,7 @@ time, because two would overwrite each other's cookies.
 | `window.rs` | Carries out the effects: window, menu, web views |
 | `server_address.rs`, `server_probe.rs`, `settings.rs`, `instance_lock.rs` | Address rules, health check, saved address, single instance |
 | `ipc.rs`, `local_page.rs`, `assets/local_page.html` | The application's own page and its messages |
+| `startup_error.rs` | Startup errors and their dialog |
 | `labels.rs` | French texts |
 
 Pages of the server cannot send messages to the application, and links to other sites
