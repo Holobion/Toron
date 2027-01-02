@@ -103,7 +103,6 @@ body {
 
 .task-detail-view {
     min-height: calc(100vh - 100px);
-    padding: 24px;
     background-color: #171b24;
 }
 
@@ -118,11 +117,22 @@ body {
 
 .task-detail-card {
     max-width: 760px;
-    margin: 48px auto;
-    padding: 32px;
+    margin: 16px auto;
+    padding: 24px 0;
     border: 1px solid #3c4658;
     border-radius: 12px;
     background-color: #0f1116;
+}
+
+@media (min-width: 768px) {
+    .task-detail-view {
+        padding: 24px;
+    }
+
+    .task-detail-card {
+        margin: 48px auto;
+        padding: 32px;
+    }
 }
 
 .task-detail-card h2 {
