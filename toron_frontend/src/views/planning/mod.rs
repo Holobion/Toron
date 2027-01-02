@@ -15,6 +15,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn Planning() -> Element {
     let store = use_task_store();
+    use_hook(move || store.forget_undo());
     use_drop(move || store.forget_undo());
     rsx! {
         section { id: "planning",

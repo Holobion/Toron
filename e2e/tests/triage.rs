@@ -138,6 +138,25 @@ async fn an_abandoned_task_can_be_brought_back() -> Result<(), E2eError> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_task_abandoned_on_its_page_cannot_be_undone_later_by_accident() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    sign_up(&app).await?;
+    let driver = &app.driver;
+    capture_task(driver, "Apprendre le grec", None, None).await?;
+    driver
+        .query(task_containing("Apprendre le grec"))
+        .first()
+        .await?
+        .click()
+        .await?;
+    click(driver, ".task-abandon").await?;
+    driver.query(By::Css(".task-resume")).first().await?;
+    open_planning(driver).await?;
+    assert!(texts(driver, ".undo-bar").await?.is_empty());
+    app.shutdown().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the Compose stack: TORON_E2E_FRONTEND_URL=http://localhost:8000"]
 async fn a_triage_reaches_the_other_device() -> Result<(), E2eError> {
     let app = TestApp::start().await?;

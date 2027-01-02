@@ -580,7 +580,8 @@ in the lists and on its page (`CarriedOverBadge`), see
 
 **Undo.** These actions are one press without a confirmation, and the `UndoBar`
 offers to go back. The store remembers the tasks as they were before the last
-action, until the user goes to another step or leaves the page.
+action, until the user goes to another step or leaves the page. An action made on
+another page is not offered there: the task may have changed since.
 
 **Abandoned tasks** leave every list and are found under the `Abandonnées`
 filter, which appears once there is one. `Reprendre` on the task page brings the
