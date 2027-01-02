@@ -82,7 +82,7 @@ ci: publish the Docker images only on releases
 Releases are automated with [release-please](https://github.com/googleapis/release-please). Nobody edits the version by hand.
 
 1. Commits land on `main`.
-2. A bot keeps a **Release PR** open. It lists the changes since the last release and contains the next version in `Cargo.toml` and `Cargo.lock` of `toron_frontend` and `toron_backend`, in `helm/Chart.yaml` (`appVersion`) and in `CHANGELOG.md`.
+2. A bot keeps a **Release PR** open. It lists the changes since the last release and contains the next version in `Cargo.toml` and `Cargo.lock` of `toron_frontend`, `toron_backend` and `toron_desktop`, in `helm/Chart.yaml` (`appVersion`) and in `CHANGELOG.md`.
 3. A maintainer merges the Release PR when the project is ready to ship.
 4. The merge creates the Git tag (`v0.1.5`) and the GitHub Release, and builds and publishes the Docker images `ghcr.io/holobion/toron-frontend:0.1.5` and `ghcr.io/holobion/toron-backend:0.1.5`. It also attaches the [Linux packages](doc/DEVOPS.md#installable-packages) to the GitHub Release.
 

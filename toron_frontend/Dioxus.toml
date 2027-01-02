@@ -24,21 +24,3 @@ script = []
 # like nginx does in the container image.
 [[web.proxy]]
 backend = "http://localhost:3000/api/"
-
-# Installable packages (`dx bundle`): Linux first, see doc/DEVOPS.md.
-[bundle]
-identifier = "io.github.holobion.toron"
-publisher = "Holobion"
-icon = ["assets/icons/icon.png"]
-category = "Productivity"
-short_description = "Local-first task manager"
-
-[bundle.deb]
-depends = [
-    "libc6 (>= 2.39)",
-    "libgtk-3-0t64",
-    "libssl3t64",
-    "libwebkit2gtk-4.1-0",
-    "libxdo3",
-]
-desktop_template = "packaging/linux/toron.desktop.hbs"

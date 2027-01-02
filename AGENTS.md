@@ -10,7 +10,7 @@ Releases are generated from commit messages by release-please, so a wrong messag
 - Write in English, in the imperative mood, in lowercase, without a trailing period, and keep the first line under 72 characters.
 - Mark a breaking change with `!` after the type or scope and a `BREAKING CHANGE:` footer.
 - Make one logical change per commit. Pull request titles follow the same format, because pull requests are squash-merged.
-- Never edit the version of `toron_frontend` or `toron_backend` (`Cargo.toml`, `Cargo.lock`), the `appVersion` in `helm/Chart.yaml`, `.release-please-manifest.json` or `CHANGELOG.md`. The Release PR does it.
+- Never edit the version of `toron_frontend`, `toron_backend` or `toron_desktop` (`Cargo.toml`, `Cargo.lock`), the `appVersion` in `helm/Chart.yaml`, `.release-please-manifest.json` or `CHANGELOG.md`. The Release PR does it.
 - Raise the chart `version` in `helm/Chart.yaml` by hand only when the chart itself changes.
 
 ## Deployment contract

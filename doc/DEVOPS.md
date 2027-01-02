@@ -29,6 +29,7 @@ pull the images with the [Helm chart](../helm/README.md).
 | Workflow | File | Jobs |
 | --- | --- | --- |
 | Frontend CI | [`.github/workflows/frontend.yml`](../.github/workflows/frontend.yml) | `Format, lint and test`, `WASM build`, `End-to-end tests` |
+| Desktop CI | [`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml) | `Format, lint and test` (window tests included, under a virtual display) |
 | Backend CI | [`.github/workflows/backend.yml`](../.github/workflows/backend.yml) | `Format, lint and test`, `Compose stack` |
 | Helm CI | [`.github/workflows/helm.yml`](../.github/workflows/helm.yml) | `Lint and render the chart` |
 | Docker | [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) | `Build` and `Publish`, once per image |
@@ -46,7 +47,7 @@ pull the images with the [Helm chart](../helm/README.md).
 | Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait` (the whole stack), then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication, and run [`scripts/check-sync.sh`](../scripts/check-sync.sh) directly and through Nginx (a task written through the API reaches its owner's sync stream, and nobody else's), then the sync end-to-end tests of `e2e/` (two browsers, offline mode) against the stack |
 | Build (Docker) | each crate directory | Build the crate's `Dockerfile` into an archive, without any right to publish |
 | Publish (Docker) | — | Push those exact archives to GHCR, once both images are built (see [Container images](#container-images)) |
-| Build for Linux | `toron_frontend/` | `dx bundle --platform desktop --release` (`.deb` and AppImage), then install the `.deb` and check that the application stays open under a virtual display |
+| Build for Linux | `toron_desktop/` | `dx bundle --platform desktop --release` (`.deb` and AppImage), then install the `.deb` and check that the application stays open under a virtual display |
 | Attach to the GitHub Release | — | Upload the packages and their `SHA256SUMS`, for a release only |
 | Validate PR title | — | Check the title against the [commit convention](../CONTRIBUTING.md#commit-convention): it becomes the commit message release-please reads |
 
@@ -69,11 +70,11 @@ A change that only touches documentation, `docker-compose.dev.yml` or `.env.exam
 no code check. Neither does a branch without a pull request: open one, as a draft
 if needed, or start the workflow by hand.
 
-Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed.
+Desktop CI runs when `toron_desktop/**` or `desktop.yml` changed. Helm CI runs when `helm/**`, `db/**`, `powersync/**` or `helm.yml` changed.
 PR title runs on every pull request except the Release PR, and Release on every push to `main`. Docker
 runs on pull requests that change `toron_frontend/**`, `toron_backend/**` or
 `docker.yml` (build only), when Release calls it, and by hand. Packages follows the
-same rules for `toron_frontend/**` and `packages.yml`; outside a release, the
+same rules for `toron_desktop/**` and `packages.yml`; outside a release, the
 packages are only kept as workflow artifacts, for 7 days.
 
 Two rules keep the runs useful. Give them to every new workflow that runs on pull
@@ -89,7 +90,7 @@ requests:
 ### Caching and reproducibility
 
 - `Cargo.lock` is committed for every crate (`toron_frontend`, `toron_backend`,
-  `e2e`), and CI runs clippy and tests with `--locked`. A lock file that no
+  `toron_desktop`, `e2e`), and CI runs clippy and tests with `--locked`. A lock file that no
   longer matches `Cargo.toml` fails the build instead of being updated
   silently.
 - [Swatinem/rust-cache](https://github.com/Swatinem/rust-cache) caches the
@@ -162,14 +163,10 @@ never packaged.
 | `toron-X.Y.Z-linux-x86_64.AppImage` | Other x86-64 distributions with glibc 2.39 or later |
 | `SHA256SUMS` | Checking a download: `sha256sum --check --ignore-missing SHA256SUMS` |
 
-The name, identifier and icon of the packages are in the `[bundle]` section of
-[`Dioxus.toml`](../toron_frontend/Dioxus.toml). Keep the identifier: systems use
-it to recognise an update of the same application.
-
-**The native application is a preview.** It has no server address setting and
-no local database yet: signing in only reaches `http://localhost:8080`, and
-tasks are lost when the application closes (see
-[ADR 0002](adr/0002-powersync-client.md)).
+They contain [`toron_desktop`](DESKTOP.md), the window on the web frontend of the
+user's server. Their name, identifier and icon are in
+[`Dioxus.toml`](../toron_desktop/Dioxus.toml). Keep the identifier: systems use it
+to recognise an update of the same application.
 
 Android, Windows and iOS come next, in that order, each as one more build job
 whose artifact is named `packages-<platform>`: the publish job collects them all.
