@@ -11,7 +11,9 @@
 }
 
 .triage-list,
-.leftover-list {
+.leftover-list,
+.planned-list,
+.suggestion-list {
     padding: 0;
     list-style: none;
 }
@@ -151,4 +153,103 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.ritual-progress {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+}
+
+.ritual-step {
+    padding: 4px 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #8b93a3;
+    background: none;
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.ritual-step:hover,
+.ritual-step:focus-visible {
+    color: #ffffff;
+}
+
+.ritual-step[aria-current="step"] {
+    border-bottom-color: #6ea8fe;
+    color: #ffffff;
+}
+
+.planning-next {
+    margin-top: 16px;
+}
+
+.planned-item,
+.suggestion-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 8px 0;
+    border-bottom: 1px solid #2d3340;
+}
+
+.planned-item .planning-item-title,
+.suggestion-item .planning-item-title,
+.top-task-option .planning-item-title {
+    flex: 1;
+    font-weight: 400;
+}
+
+.top-task-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0;
+    padding: 12px;
+    border: 1px solid #3c4658;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.top-task-option:has(input:checked) {
+    border-color: #6ea8fe;
+    background-color: #1b202b;
+}
+
+.planning-summary-top {
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+}
+
+.planning-summary-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.ritual-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin: 16px 0;
+    padding: 10px 14px;
+    border: 1px solid #3c4658;
+    border-radius: 8px;
+    color: #a9b4c6;
+    background-color: #1b202b;
+}
+
+.ritual-banner-link {
+    color: #6ea8fe;
+    font-weight: 600;
+    text-decoration: none;
 }

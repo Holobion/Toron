@@ -46,6 +46,8 @@ pub struct DailyPlanRow {
     owner_id: Uuid,
     day: NaiveDate,
     triaged_at: Option<DateTime<Utc>>,
+    top_task_id: Option<Uuid>,
+    completed_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -114,6 +116,12 @@ impl TryFrom<DailyPlanRow> for DailyPlan {
             owner_id: UserId::from_uuid(row.owner_id).map_err(|e| corrupt(&e))?,
             day: LocalDate::from_date(row.day).map_err(|e| corrupt(&e))?,
             triaged_at: row.triaged_at.map(Timestamp::from_datetime),
+            top_task_id: row
+                .top_task_id
+                .map(TaskId::from_uuid)
+                .transpose()
+                .map_err(|e| corrupt(&e))?,
+            completed_at: row.completed_at.map(Timestamp::from_datetime),
             created_at: Timestamp::from_datetime(row.created_at),
             updated_at: Timestamp::from_datetime(row.updated_at),
         })

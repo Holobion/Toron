@@ -173,6 +173,8 @@ The planning of one local day by its user, filled by the planning page.
 | `owner_id` | UUID | References `User` |
 | `day` | local date | The day being planned; one plan per user and day |
 | `triaged_at` | timestamp, nullable | When the user finished sorting new captures |
+| `top_task_id` | UUID, nullable | The most important task of the day: a `Task` of the same owner, which may have been deleted since |
+| `completed_at` | timestamp, nullable | When the user finished planning the day |
 | `created_at`, `updated_at` | timestamp | |
 
 **"Since the last ritual"** is the latest `triaged_at` of all the plans of the
@@ -182,8 +184,13 @@ device finishes it on the others, and a task captured offline meanwhile is still
 proposed.
 
 Two devices may plan the same day without seeing each other. Their changes are
-merged: the latest `triaged_at` wins, and a field that a device did not fill
+merged: the latest `triaged_at` and `completed_at` win, and a field that a device did not fill
 never erases what the other one stored.
+
+The most important task is stored on the plan and not on the task: there is one
+per day, so choosing another one is a single change that cannot leave two, and
+past days keep theirs. A plan is only what the user decided; which tasks belong
+to the day comes from their schedules.
 
 #### Derived ids
 
@@ -199,6 +206,7 @@ erDiagram
     USER ||--o{ TASK : owns
     USER ||--o{ CONTRIBUTION : owns
     USER ||--o{ DAILY_PLAN : plans
+    TASK |o--o{ DAILY_PLAN : "most important of"
     TASK ||--o{ CONTRIBUTION : "has activity"
 ```
 
@@ -208,7 +216,7 @@ erDiagram
 | --- | --- | --- |
 | `User` | `users` | Credentials in the server-only `credentials` table (not published to PowerSync) |
 | `Task` | `tasks` | `status` is a PostgreSQL enum, `priority` too, `schedule` a checked text, index on `owner_id` |
-| `DailyPlan` | `daily_plans` | `day` is a `date`, unique per owner |
+| `DailyPlan` | `daily_plans` | `day` is a `date`, unique per owner; `(top_task_id, owner_id)` references `tasks (id, owner_id)` |
 | `Contribution` | `contributions` | Index on `(task_id, created_at)`; `(task_id, owner_id)` references `tasks (id, owner_id)`, so an entry always has its task's owner |
 
 Migrations (`toron_backend/migrations/`, Phase 2.3) and the PowerSync sync

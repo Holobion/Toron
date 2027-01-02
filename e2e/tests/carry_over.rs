@@ -5,7 +5,8 @@ use toron_e2e::{
     clock::set_local_hour,
     devices::{two_devices, wait_for_indicator, wait_for_xpath},
     page::{
-        browser_day, capture_task, click, open_planning, select_filter, task_containing, texts,
+        browser_day, capture_task, click, next_planning_step, open_planning, select_filter,
+        task_containing, texts,
     },
 };
 
@@ -54,12 +55,7 @@ async fn unfinished_tasks_are_kept_postponed_finished_or_abandoned() -> Result<(
         capture_for(driver, title, offset).await?;
     }
     open_planning(driver).await?;
-    assert!(
-        leftover_titles(driver).await?.is_empty(),
-        "new captures are sorted first"
-    );
-    click(driver, ".triage-finish").await?;
-    driver.query(By::Css(".leftover-item")).first().await?;
+    next_planning_step(driver, "planning-leftovers").await?;
     assert_eq!(
         leftover_titles(driver).await?,
         ["Abandonner", "Finir", "Garder", "Reporter"]
@@ -102,8 +98,7 @@ async fn in_the_morning_everything_left_is_kept_for_today_at_once() -> Result<()
         texts(driver, "#planning h2").await?,
         ["Planifier aujourd'hui"]
     );
-    click(driver, ".triage-finish").await?;
-    driver.query(By::Css(".leftover-item")).first().await?;
+    next_planning_step(driver, "planning-leftovers").await?;
     assert_eq!(leftover_titles(driver).await?, ["Avant-hier", "Hier"]);
     click(driver, ".leftover-keep-all").await?;
     assert!(leftover_titles(driver).await?.is_empty());
@@ -126,7 +121,7 @@ async fn a_carried_over_task_is_flagged_on_the_other_device() -> Result<(), E2eE
     wait_for_indicator(&app.driver, "up-to-date").await?;
     capture_for(&app.driver, "Courses", -1).await?;
     open_planning(&app.driver).await?;
-    click(&app.driver, ".triage-finish").await?;
+    next_planning_step(&app.driver, "planning-leftovers").await?;
     decide(&app.driver, "Courses", "keep").await?;
 
     select_filter(&second, "Aujourd'hui").await?;

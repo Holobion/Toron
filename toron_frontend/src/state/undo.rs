@@ -6,6 +6,7 @@ pub enum UndoableAction {
     Abandoned,
     Finished,
     Kept,
+    Picked,
     Postponed,
 }
 

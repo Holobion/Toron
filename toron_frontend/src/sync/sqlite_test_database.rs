@@ -12,6 +12,7 @@ const SCHEMA: &str = "
     CREATE TABLE contributions (id TEXT PRIMARY KEY, task_id TEXT, owner_id TEXT, content TEXT,
         created_at TEXT, updated_at TEXT, deleted_at TEXT);
     CREATE TABLE daily_plans (id TEXT PRIMARY KEY, owner_id TEXT, day TEXT, triaged_at TEXT,
+        top_task_id TEXT, completed_at TEXT,
         created_at TEXT, updated_at TEXT);
     CREATE TABLE upload_failures (id TEXT PRIMARY KEY, table_name TEXT, kind TEXT,
         attempts INTEGER, failed_at TEXT);

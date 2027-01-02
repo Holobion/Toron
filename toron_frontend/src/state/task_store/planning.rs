@@ -3,7 +3,8 @@
 use super::TaskStore;
 use crate::{
     models::{
-        leftovers, new_captures, LocalDate, Task, TaskId, TaskPriority, TaskSchedule, TaskStatus,
+        leftovers, new_captures, DailyPlan, LocalDate, Task, TaskId, TaskPriority, TaskSchedule,
+        TaskStatus,
     },
     repositories::TaskRepositoryError,
     services::local_now,
@@ -15,6 +16,22 @@ impl TaskStore {
     /// Returns the day to plan now: today, or tomorrow in the evening.
     pub fn day_to_plan(&self) -> LocalDate {
         self.day_part.read().day_to_plan(self.today())
+    }
+
+    /// Returns the plan of `day`, or `None` when nothing was settled for it yet.
+    pub fn daily_plan(&self, day: LocalDate) -> Option<DailyPlan> {
+        self.watch_changes();
+        let outcome = self.planning.read().plan_of(day);
+        self.read_or_empty(outcome.map(Vec::from_iter)).pop()
+    }
+
+    /// Returns the day the user should be invited to plan now, or `None` when it is already
+    /// planned or there is nothing to plan.
+    pub fn day_waiting_for_a_plan(&self) -> Option<LocalDate> {
+        let day = self.day_to_plan();
+        let is_planned = self.daily_plan(day).is_some_and(|plan| plan.is_completed());
+        let is_waiting = self.is_loaded() && !is_planned && self.tasks().iter().any(Task::is_open);
+        is_waiting.then_some(day)
     }
 
     /// Returns the tasks captured since the captures were last sorted, oldest first.
@@ -43,6 +60,31 @@ impl TaskStore {
         let mut planning = self.planning;
         let outcome = planning.write().finish_triage(day);
         self.record(outcome);
+    }
+
+    /// Makes the task `id` the most important one of `day`.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn choose_top_task(&self, day: LocalDate, id: &TaskId) {
+        let mut planning = self.planning;
+        let outcome = planning.write().choose_top_task(day, id);
+        self.record(outcome);
+    }
+
+    /// Finishes the planning of `day`, with `top_task` as its most important task.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn complete_planning(&self, day: LocalDate, top_task: Option<TaskId>) {
+        let mut planning = self.planning;
+        let outcome = planning.write().complete(day, top_task);
+        self.record(outcome);
+    }
+
+    /// Adds the task `id` to the tasks of `day`; [`Self::undo`] puts it back.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn pick_task(&self, id: &TaskId, day: LocalDate) {
+        self.move_tasks(UndoableAction::Picked, std::slice::from_ref(id), day);
     }
 
     /// Gives the task `id` the schedule `schedule`; a `Backlog` task becomes `Todo` with a date.

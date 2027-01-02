@@ -1,6 +1,6 @@
 use super::Clock;
 use crate::{
-    models::{DailyPlan, LocalDate, Timestamp, UserId},
+    models::{DailyPlan, LocalDate, TaskId, Timestamp, UserId},
     repositories::DailyPlanRepository,
     storage::StorageError,
 };
@@ -26,6 +26,12 @@ where
         }
     }
 
+    /// Returns the plan of `day`, or `None` when nothing was settled for it yet.
+    pub fn plan_of(&self, day: LocalDate) -> Result<Option<DailyPlan>, StorageError> {
+        let plans = self.repository.list()?;
+        Ok(plans.into_iter().find(|plan| plan.day == day))
+    }
+
     /// Returns when the new captures were last sorted, for any day, or `None` when they never were.
     pub fn last_triage(&self) -> Result<Option<Timestamp>, StorageError> {
         let plans = self.repository.list()?;
@@ -39,6 +45,32 @@ where
         self.change(day, |plan, now| plan.triaged_at = Some(now))
     }
 
+    /// Makes the task `id` the most important one of `day`.
+    ///
+    /// Returns a [`StorageError`] when the plan cannot be stored.
+    pub fn choose_top_task(
+        &mut self,
+        day: LocalDate,
+        id: &TaskId,
+    ) -> Result<DailyPlan, StorageError> {
+        self.change(day, |plan, _| plan.top_task_id = Some(id.clone()))
+    }
+
+    /// Finishes the planning of `day`, with `top_task` as its most important task, or none when the
+    /// day is empty.
+    ///
+    /// Returns a [`StorageError`] when the plan cannot be stored.
+    pub fn complete(
+        &mut self,
+        day: LocalDate,
+        top_task: Option<TaskId>,
+    ) -> Result<DailyPlan, StorageError> {
+        self.change(day, |plan, now| {
+            plan.top_task_id = top_task;
+            plan.completed_at = Some(now);
+        })
+    }
+
     fn change(
         &mut self,
         day: LocalDate,
@@ -46,10 +78,7 @@ where
     ) -> Result<DailyPlan, StorageError> {
         let now = self.clock.now();
         let mut plan = self
-            .repository
-            .list()?
-            .into_iter()
-            .find(|plan| plan.day == day)
+            .plan_of(day)?
             .unwrap_or_else(|| DailyPlan::new(&self.owner, day, now));
         apply(&mut plan, now);
         plan.updated_at = now.max(plan.created_at);
@@ -81,6 +110,28 @@ mod tests {
         service.finish_triage(day("2027-01-03")).expect("stored");
         service.finish_triage(day("2027-01-02")).expect("stored");
         assert_eq!(service.last_triage(), Ok(Some(Timestamp::from_millis(101))));
+    }
+
+    #[test]
+    fn the_ritual_settles_the_plan_step_by_step() {
+        let mut service = service();
+        let (monday, tuesday) = (day("2027-01-04"), day("2027-01-05"));
+        assert_eq!(service.plan_of(monday), Ok(None));
+        let (first, second) = (
+            TaskId::parse("11111111-1111-4111-8111-111111111111").expect("id"),
+            TaskId::parse("22222222-2222-4222-8222-222222222222").expect("id"),
+        );
+        service.finish_triage(monday).expect("stored");
+        let chosen = service.choose_top_task(monday, &first).expect("stored");
+        assert_eq!(chosen.top_task_id, Some(first));
+        assert!(chosen.triaged_at.is_some() && !chosen.is_completed());
+        let completed = service
+            .complete(monday, Some(second.clone()))
+            .expect("stored");
+        assert_eq!(completed.top_task_id, Some(second));
+        assert!(completed.is_completed());
+        assert_eq!(service.plan_of(monday), Ok(Some(completed)));
+        assert_eq!(service.plan_of(tuesday), Ok(None));
     }
 
     #[test]

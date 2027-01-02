@@ -93,6 +93,8 @@ pub const LOCAL_SCHEMA: LocalSchema = LocalSchema {
                 text("owner_id"),
                 text("day"),
                 text("triaged_at"),
+                text("top_task_id"),
+                text("completed_at"),
                 text("created_at"),
                 text("updated_at"),
             ],

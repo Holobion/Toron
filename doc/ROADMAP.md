@@ -56,7 +56,7 @@ Fields, types and validation rules: [DATA_MODEL.md](DATA_MODEL.md).
 | `Task.priority`, `Task.progress` | Manual priority; progress set by the user or computed from children | 5, 7 |
 | `Task.abandoned_at` | When the user gave the task up | 5 |
 | `Task.carried_from` | The day an unfinished task was first planned for | 5 |
-| `DailyPlan` | The planning of one day: when captures were sorted | 5 |
+| `DailyPlan` | The planning of one day: when captures were sorted, the most important task, when it was finished | 5 |
 | `Reminder` | When to notify about a task | 5 |
 | `Task.estimate` | Expected duration, used by planning and the end-of-task check-in | 6 |
 | `FocusSession` | Start and end time of work on a task (timer, statistics), end kind (`Done` or `Stopped`), stop reason and estimated progress | 6 |
@@ -249,7 +249,11 @@ tasks and the next seven days (see
 planning page (see [FRONTEND.md](FRONTEND.md#planning-page)); the project field
 of the triage comes with Phase 7, and its estimate with the story that creates
 `Task.estimate`. 5.4 done: unfinished tasks are
-decided on the same page, and show since when they are carried over.
+decided on the same page, and show since when they are carried over. 5.6 done: the
+[daily ritual](FRONTEND.md#planning-page) plans the next day in four steps, or
+the current one when it was skipped; its suggestions use deadlines, dates and
+priorities, while periods, placement on the timeline and overload warnings come
+with Phase 9 (9.5). The evening starts at 18:00 until 9.1 makes it a setting.
 
 | # | Story | How |
 | --- | --- | --- |

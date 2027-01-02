@@ -1,8 +1,9 @@
 use crate::{
     components::AuthMode,
     models::{
-        ContributionContentError, EmailError, HomeView, MissingField, PasswordError, SyncStatus,
-        TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus, TaskTitleError,
+        ContributionContentError, EmailError, HomeView, LocalDate, MissingField, PasswordError,
+        RitualStep, SyncStatus, TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus,
+        TaskTitleError,
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     services::AuthError,
@@ -136,12 +137,41 @@ pub fn undo_label(undo: &Undo) -> String {
     let (one, many) = match undo.action {
         UndoableAction::Abandoned => ("Abandonnée", "abandonnées"),
         UndoableAction::Finished => ("Terminée", "terminées"),
+        UndoableAction::Picked => ("Ajoutée", "ajoutées"),
         UndoableAction::Kept => ("Gardée", "gardées"),
         UndoableAction::Postponed => ("Reportée", "reportées"),
     };
     match undo.previous.as_slice() {
         [task] => format!("{one} : {}", task.title.as_str()),
         tasks => format!("{} tâches {many}", tasks.len()),
+    }
+}
+
+/// Returns the short French name of a step of the planning ritual.
+pub fn ritual_step_label(step: RitualStep) -> &'static str {
+    match step {
+        RitualStep::Triage => "Trier",
+        RitualStep::Leftovers => "Décider",
+        RitualStep::Pick => "Choisir",
+        RitualStep::TopTask => "L'essentiel",
+    }
+}
+
+/// Returns the French sentence inviting to plan `day`, as read on `today`.
+pub fn ritual_invitation_label(day: LocalDate, today: LocalDate) -> &'static str {
+    if day > today {
+        "Quelques clics pour préparer demain."
+    } else {
+        "Ta journée n'est pas encore planifiée."
+    }
+}
+
+/// Returns how many tasks a planned day has, in French.
+pub fn planned_tasks_label(count: usize) -> String {
+    match count {
+        0 => "Rien de prévu, journée libre.".to_owned(),
+        1 => "1 tâche prévue.".to_owned(),
+        count => format!("{count} tâches prévues."),
     }
 }
 

@@ -27,6 +27,6 @@ streams:
   daily_plans:
     auto_subscribe: true
     query: >-
-      SELECT id, owner_id, day, triaged_at, created_at, updated_at
+      SELECT id, owner_id, day, triaged_at, top_task_id, completed_at, created_at, updated_at
       FROM daily_plans
       WHERE owner_id = auth.user_id()

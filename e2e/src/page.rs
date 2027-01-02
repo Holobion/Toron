@@ -190,3 +190,13 @@ pub async fn open_planning(driver: &WebDriver) -> Result<(), E2eError> {
     driver.query(By::Css("#planning section")).first().await?;
     Ok(())
 }
+
+/// Goes on to the next step of the planning ritual, and waits until the step whose section has the
+/// class `section` is shown.
+///
+/// Returns an [`E2eError::WebDriver`] if that step is not the next one.
+pub async fn next_planning_step(driver: &WebDriver, section: &str) -> Result<(), E2eError> {
+    click(driver, ".planning-next").await?;
+    driver.query(By::Css(format!(".{section}"))).first().await?;
+    Ok(())
+}

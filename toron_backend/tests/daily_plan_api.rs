@@ -23,6 +23,11 @@ async fn daily_plans_are_isolated() {
 }
 
 #[tokio::test]
+async fn the_ritual_is_recorded() {
+    scenarios::the_ritual_is_recorded(&memory_app()).await;
+}
+
+#[tokio::test]
 async fn invalid_bodies_are_rejected() {
     let app = memory_app();
     let user = signed_up_user(&app).await;
@@ -67,4 +72,10 @@ async fn daily_plan_lifecycle_on_postgres(pool: PgPool) {
 #[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
 async fn daily_plans_are_isolated_on_postgres(pool: PgPool) {
     scenarios::daily_plans_are_isolated(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn the_ritual_is_recorded_on_postgres(pool: PgPool) {
+    scenarios::the_ritual_is_recorded(&postgres_app(pool)).await;
 }

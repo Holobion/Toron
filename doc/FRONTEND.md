@@ -508,6 +508,8 @@ day, and `TodayView` shows them:
 
 - A task is dated by its first day, so a time window that is running belongs to
   today. It is late (`En retard`) once its last day has passed.
+- The most important task of the day, chosen in the
+  [daily ritual](#planning-page), comes before all others.
 - On the same day and with the same priority, a task with a time comes before
   one without.
 - The week is the next seven days, not the calendar week, so that it is not
@@ -524,8 +526,33 @@ length, and a deadline, or the absence of a date, becomes a deadline today. A
 
 ### Planning page
 
-`/planification` (`views/planning.rs`, linked from the navigation bar) prepares a
-day. Before 18:00 (`DayPart`) it plans today, and from 18:00 it plans tomorrow.
+`/planification` (`views/planning/`, linked from the navigation bar) is the daily
+ritual: it prepares a day in four short steps. Before 18:00 (`DayPart`) it plans
+today, and from 18:00 it plans tomorrow. The day is chosen when the page opens
+and does not change under the user.
+
+| Step (`RitualStep`) | Shows | Decides |
+| --- | --- | --- |
+| `Trier` | New captures | A day, a priority, or to abandon |
+| `Décider` (skipped when empty) | Unfinished tasks | To keep, postpone, finish or abandon |
+| `Choisir` | What is planned, and suggestions | What to add to the day |
+| `L'essentiel` | What is planned | The most important task |
+
+- **Nothing is lost by leaving.** Every decision is stored when it is made, and
+  no step is: the page resumes at the first step with something to decide, on
+  this device or another. Any step can also be opened from the list at the top.
+- **Suggestions** (`DayAgenda`) are the tasks that can move: without a date, or
+  with a later deadline. Deadlines within two days of the planned day come
+  first, then the priority, the earliest deadline and the oldest task. Five are
+  shown at first. Adding one plans it for the day, like `Faire aujourd'hui`.
+  Periods of the day, projects and workload come with Phase 9.
+- **The most important task** is proposed from the priorities. It comes first in
+  the Today view, with a badge, until it is finished.
+- **Skipped in the evening**, the ritual is offered the next morning: the Today
+  view shows a `RitualBanner` as long as the day to plan is not planned and there
+  are open tasks.
+
+Covered by `e2e/tests/daily_ritual.rs`.
 
 **Triage.** `TriageList` shows the open tasks captured since the last triage
 (`new_captures`, see [`DailyPlan`](DATA_MODEL.md#dailyplan)), oldest first. Each
@@ -533,7 +560,7 @@ one has its editors in place: `Aujourd'hui`, `Demain` or `Autre…` for the day
 (`DayChoice`), the priority, and `Abandonner`. What a task still lacks
 (`Task::missing_fields`) is highlighted; today that is only the day, since every
 task has a priority. Every choice is saved at once, and a sorted task stays in
-place until `Tri terminé`, so that nothing jumps under the pointer. A task may be
+place until `Continuer`, so that nothing jumps under the pointer. A task may be
 left without a day.
 
 `TriageList` only receives tasks and handlers (`TriageActions`): the weekly
@@ -552,7 +579,7 @@ in the lists and on its page (`CarriedOverBadge`), see
 
 **Undo.** These actions are one press without a confirmation, and the `UndoBar`
 offers to go back. The store remembers the tasks as they were before the last
-action, until the user leaves the page.
+action, until the user goes to another step or leaves the page.
 
 **Abandoned tasks** leave every list and are found under the `Abandonnées`
 filter, which appears once there is one. `Reprendre` on the task page brings the

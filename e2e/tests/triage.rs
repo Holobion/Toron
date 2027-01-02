@@ -5,8 +5,8 @@ use toron_e2e::{
     clock::set_local_hour,
     devices::{two_devices, wait_for_indicator, wait_for_xpath},
     page::{
-        browser_day, capture_task, click, fill_field, open_and_wait_for, open_planning,
-        select_filter, task_containing, texts, wait_until_saved,
+        browser_day, capture_task, click, fill_field, next_planning_step, open_and_wait_for,
+        open_planning, select_filter, task_containing, texts, wait_until_saved,
     },
 };
 
@@ -68,13 +68,12 @@ async fn captures_are_sorted_in_place_until_the_triage_is_finished() -> Result<(
     );
     assert_eq!(texts(driver, ".triage-missing").await?, ["Quand ?"]);
 
-    click(driver, ".triage-finish").await?;
-    driver.query(By::Css(".planning-empty")).first().await?;
+    next_planning_step(driver, "planning-pick").await?;
     wait_until_saved(driver).await?;
     open_and_wait_for(
         driver,
         &app.url("/planification"),
-        By::Css(".planning-empty"),
+        By::Css(".planning-pick"),
         app.startup_timeout(),
     )
     .await?;
@@ -162,8 +161,8 @@ async fn a_triage_reaches_the_other_device() -> Result<(), E2eError> {
     click(&app.driver, ".undo-button").await?;
     wait_for_xpath(&second, "//li[@aria-label='Laisser tomber']").await?;
 
-    click(&app.driver, ".triage-finish").await?;
-    wait_for_xpath(&second, "//*[contains(@class, 'planning-empty')]").await?;
+    next_planning_step(&app.driver, "planning-pick").await?;
+    wait_for_xpath(&second, "//*[contains(@class, 'planning-pick')]").await?;
     wait_for_indicator(&app.driver, "up-to-date").await?;
 
     second.quit().await?;

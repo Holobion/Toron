@@ -10,6 +10,7 @@ use toron_backend::domain::{DailyPlanId, LocalDate, UserId};
 use super::{
     app::send_as,
     auth_scenarios::{User, signed_up_user},
+    scenarios::create_task,
 };
 
 const DAY: &str = "2027-01-03";
@@ -55,6 +56,46 @@ pub async fn daily_plan_lifecycle(app: &Router) {
     assert_eq!(body["triaged_at"], EVENING);
     assert_eq!(body["created_at"], MORNING);
     assert_eq!(body["updated_at"], LATE);
+}
+
+/// The most important task can be chosen, changed and removed, must belong to the user, and may be
+/// deleted later; the plan is then completed.
+pub async fn the_ritual_is_recorded(app: &Router) {
+    let user = signed_up_user(app).await;
+    let other = signed_up_user(app).await;
+    let task = create_task(app, &user).await;
+    let foreign = create_task(app, &other).await;
+    let uri = plan_uri(&user);
+    let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
+
+    let mut plan = plan_body(EVENING);
+    plan["top_task_id"] = json!(foreign);
+    let (status, body) = send(Method::PUT, plan.clone()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["fields"][0]["field"], "top_task_id");
+
+    plan["top_task_id"] = json!(task);
+    let (status, body) = send(Method::PUT, plan).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["top_task_id"], json!(task));
+    assert_eq!(body["completed_at"], Value::Null);
+
+    let (status, _) = send(Method::PATCH, json!({ "top_task_id": foreign })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, body) = send(Method::PUT, plan_body(EVENING)).await;
+    assert_eq!(body["top_task_id"], json!(task), "an absent value is kept");
+
+    let task_uri = format!("/api/tasks/{task}");
+    let (status, _) = send_as(app, &user.token, Method::DELETE, &task_uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = send(Method::PATCH, json!({ "completed_at": LATE })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["completed_at"], LATE);
+    assert_eq!(body["top_task_id"], json!(task));
+
+    let (status, body) = send(Method::PATCH, json!({ "top_task_id": null })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["top_task_id"], Value::Null);
 }
 
 /// A user can neither write another user's plan nor give a plan an id of their own choice.

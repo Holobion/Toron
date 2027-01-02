@@ -22,6 +22,7 @@ pub fn TodayView(
             h3 { class: "day-plan-heading", "Aujourd'hui" }
             TaskList {
                 tasks: plan.today,
+                top_task: plan.top_task,
                 today,
                 empty_message: "Rien de prévu aujourd'hui.",
                 actions,

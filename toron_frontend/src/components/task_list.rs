@@ -12,12 +12,14 @@ pub struct TaskListActions {
     pub on_assign_today: EventHandler<TaskId>,
 }
 
-/// Renders `tasks` as read on `today`, or `empty_message` when there is none.
+/// Renders `tasks` as read on `today`, or `empty_message` when there is none. The one with the id
+/// `top_task` is shown as the most important.
 #[component]
 pub fn TaskList(
     tasks: Vec<Task>,
     today: LocalDate,
     empty_message: String,
+    #[props(default)] top_task: Option<TaskId>,
     actions: TaskListActions,
 ) -> Element {
     rsx! {
@@ -28,6 +30,7 @@ pub fn TaskList(
                 for task in tasks {
                     TaskItem {
                         key: "{task.id}",
+                        is_top: Some(&task.id) == top_task.as_ref(),
                         task: task.clone(),
                         today,
                         on_select: {

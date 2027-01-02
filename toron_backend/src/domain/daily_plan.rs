@@ -1,4 +1,4 @@
-use super::{DailyPlanId, LocalDate, Timestamp, UserId};
+use super::{DailyPlanId, LocalDate, TaskId, Timestamp, UserId};
 
 /// The planning of one local day by its owner: what the daily ritual has settled for it.
 ///
@@ -11,6 +11,10 @@ pub struct DailyPlan {
     pub day: LocalDate,
     /// When the new captures were last sorted; later captures are still to be sorted.
     pub triaged_at: Option<Timestamp>,
+    /// The most important task of the day.
+    pub top_task_id: Option<TaskId>,
+    /// When the planning of the day was finished.
+    pub completed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -21,6 +25,8 @@ impl DailyPlan {
     pub fn merged_with(self, stored: &Self) -> Self {
         Self {
             triaged_at: self.triaged_at.max(stored.triaged_at),
+            top_task_id: self.top_task_id.or(stored.top_task_id),
+            completed_at: self.completed_at.max(stored.completed_at),
             created_at: self.created_at.min(stored.created_at),
             updated_at: self.updated_at.max(stored.updated_at),
             ..self
@@ -44,6 +50,8 @@ mod tests {
             owner_id,
             day,
             triaged_at: triaged_at.map(at),
+            top_task_id: None,
+            completed_at: None,
             created_at: at(created_at),
             updated_at: at(updated_at),
         }

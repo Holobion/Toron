@@ -105,9 +105,17 @@ const WRITABLE_TABLES: [WritableTable; 3] = [
     WritableTable {
         name: DAILY_PLANS_TABLE,
         collection: "daily-plans",
-        put_fields: &["owner_id", "day", "triaged_at", "created_at", "updated_at"],
-        patch_fields: &["triaged_at", "updated_at"],
-        clearable_fields: &[],
+        put_fields: &[
+            "owner_id",
+            "day",
+            "triaged_at",
+            "top_task_id",
+            "completed_at",
+            "created_at",
+            "updated_at",
+        ],
+        patch_fields: &["triaged_at", "top_task_id", "completed_at", "updated_at"],
+        clearable_fields: &["top_task_id"],
     },
 ];
 

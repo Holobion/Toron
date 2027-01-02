@@ -13,11 +13,12 @@ use dioxus::prelude::*;
 /// One task of a list, as read on `today`. Selecting it (click, Enter or Space) calls `on_select`,
 /// its checkbox, absent when the task is abandoned, calls `on_toggle`, and its button, offered
 /// when the task is open and not already
-/// among today's, calls `on_assign`. The arrow keys move the focus between the tasks of the page.
+/// among today's, calls `on_assign`. `is_top` marks the most important task of the day. The arrow keys move the focus between the tasks of the page.
 #[component]
 pub fn TaskItem(
     task: Task,
     today: LocalDate,
+    is_top: bool,
     on_select: EventHandler<()>,
     on_toggle: EventHandler<()>,
     on_assign: EventHandler<()>,
@@ -26,6 +27,7 @@ pub fn TaskItem(
     rsx! {
         li {
             class: "task-item",
+            "data-top": is_top,
             tabindex: "0",
             role: "button",
             onclick: move |_| on_select.call(()),
@@ -57,6 +59,9 @@ pub fn TaskItem(
             }
             span { class: if is_done { "task-title task-done" } else { "task-title" }, "{task.title.as_str()}" }
             div { class: "task-meta",
+                if is_top {
+                    Badge { class: "task-top", variant: BadgeVariant::Outline, "La plus importante" }
+                }
                 TaskPriorityBadge { priority: task.priority }
                 TaskStatusBadge { status: task.status }
                 if task.is_late(today) {

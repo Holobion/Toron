@@ -53,7 +53,7 @@ plan_day="2027-01-02"
 plan_id="$(daily_plan_id "$owner_id" "$plan_day")"
 curl -fsS -o /dev/null -X PUT \
     -H "authorization: Bearer $owner_token" -H 'content-type: application/json' \
-    -d "$(printf '{"day":"%s","triaged_at":"2027-01-01T19:00:00Z","created_at":"2027-01-01T19:00:00Z","updated_at":"2027-01-01T19:00:00Z"}' "$plan_day")" \
+    -d "$(printf '{"day":"%s","triaged_at":"2027-01-01T19:00:00Z","top_task_id":"%s","completed_at":"2027-01-01T19:05:00Z","created_at":"2027-01-01T19:00:00Z","updated_at":"2027-01-01T19:00:00Z"}' "$plan_day" "$task_id")" \
     "$backend/api/daily-plans/$plan_id"
 
 for attempt in 1 2 3 4 5; do

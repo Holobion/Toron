@@ -72,8 +72,12 @@ impl AppState {
         Self::assemble(
             WriteServices {
                 tasks: TaskService::new(tasks.clone(), clock.clone()),
-                contributions: ContributionService::new(contributions, tasks, clock.clone()),
-                daily_plans: DailyPlanService::new(daily_plans, clock.clone()),
+                contributions: ContributionService::new(
+                    contributions,
+                    tasks.clone(),
+                    clock.clone(),
+                ),
+                daily_plans: DailyPlanService::new(daily_plans, tasks, clock.clone()),
             },
             accounts,
             Arc::new(PgRefreshTokenRepository::new(pool.clone())),
@@ -93,7 +97,7 @@ impl AppState {
                     store.clone(),
                     clock.clone(),
                 ),
-                daily_plans: DailyPlanService::new(store.clone(), clock.clone()),
+                daily_plans: DailyPlanService::new(store.clone(), store.clone(), clock.clone()),
             },
             store.clone(),
             store.clone(),
