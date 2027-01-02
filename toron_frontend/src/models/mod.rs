@@ -15,6 +15,7 @@ mod task_description;
 mod task_edit;
 mod task_filter;
 mod task_id;
+mod task_priority;
 mod task_schedule;
 mod task_status;
 mod task_title;
@@ -41,6 +42,7 @@ pub use task_description::{TaskDescription, TaskDescriptionError, MAX_DESCRIPTIO
 pub use task_edit::TaskEdit;
 pub use task_filter::TaskFilter;
 pub use task_id::TaskId;
+pub use task_priority::TaskPriority;
 #[allow(unused_imports)]
 pub use task_schedule::{TaskSchedule, TaskScheduleError, TimeWindow};
 pub use task_status::TaskStatus;

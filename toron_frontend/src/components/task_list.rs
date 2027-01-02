@@ -1,5 +1,8 @@
 use crate::{
-    components::{labels::sync_status_label, schedule_labels::schedule_label, TaskStatusBadge},
+    components::{
+        labels::sync_status_label, schedule_labels::schedule_label, TaskPriorityBadge,
+        TaskStatusBadge,
+    },
     models::{LocalDate, Task, TaskSchedule},
 };
 use dioxus::prelude::*;
@@ -59,6 +62,7 @@ pub fn TaskList(
                             onkeydown: |event: KeyboardEvent| event.stop_propagation(),
                         }
                         span { class: if task.status.is_done() { "task-title task-done" } else { "task-title" }, " {task.title.as_str()}" }
+                        TaskPriorityBadge { priority: task.priority }
                         TaskStatusBadge { status: task.status }
                         if task.schedule != TaskSchedule::Whenever {
                             span { class: "task-schedule", "{schedule_label(task.schedule, today)}" }

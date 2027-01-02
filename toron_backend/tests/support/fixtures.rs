@@ -33,6 +33,7 @@ pub fn task_draft(title: &str) -> TaskDraft {
         description: TaskDescription::default(),
         status: TaskStatus::Backlog,
         schedule: None,
+        priority: None,
         created_at: at(CREATED),
         updated_at: at(CREATED),
     }

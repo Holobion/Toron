@@ -118,7 +118,8 @@ async fn changes_made_offline_are_uploaded_when_the_connection_returns() -> Resu
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the Compose stack: TORON_E2E_FRONTEND_URL=http://localhost:8000"]
-async fn the_schedule_of_a_task_reaches_the_other_device_and_back() -> Result<(), E2eError> {
+async fn the_schedule_and_priority_of_a_task_reach_the_other_device_and_back()
+-> Result<(), E2eError> {
     let app = TestApp::start().await?;
     let second = two_devices(&app).await?;
     wait_for_indicator(&app.driver, "up-to-date").await?;
@@ -144,6 +145,7 @@ async fn the_schedule_of_a_task_reaches_the_other_device_and_back() -> Result<()
         .click()
         .await?;
     fill_field(&second, ".schedule-kind", "whenever").await?;
+    fill_field(&second, ".priority-select", "p1").await?;
     second
         .find(By::Css(".task-edit-save"))
         .await?
@@ -151,7 +153,7 @@ async fn the_schedule_of_a_task_reaches_the_other_device_and_back() -> Result<()
         .await?;
     app.driver
         .query(By::XPath(
-            "//*[contains(@class, 'task-item') and contains(., 'Rendez-vous') and not(contains(., '2099'))]",
+            "//*[contains(@class, 'task-item') and contains(., 'Rendez-vous') and contains(., 'P1') and not(contains(., '2099'))]",
         ))
         .wait(SYNC_TIMEOUT, POLL)
         .first()

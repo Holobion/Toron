@@ -43,6 +43,7 @@ digests only); neither is ever synchronized: see the
 | `description` | text | Trimmed; 0 to 5000 characters; empty means none |
 | `status` | `TaskStatus` | Default `Backlog` for captured tasks |
 | `schedule` | `TaskSchedule` | Default `Whenever`; see [`TaskSchedule`](#taskschedule) |
+| `priority` | `TaskPriority` | Default `P3`; see [`TaskPriority`](#taskpriority) |
 | `created_at`, `updated_at` | timestamp | |
 | `deleted_at` | timestamp, nullable | Soft delete |
 
@@ -87,6 +88,15 @@ Schedules are **local**: `2027-01-15T14:00` means "when the user's clock shows
 
 `created_at`, `updated_at` and `deleted_at` are facts that happened at one
 instant, so they stay in UTC.
+
+#### `TaskPriority`
+
+An enum set by hand: `P1` (most important) to `P5` (least), stored as lowercase
+text (`p1` to `p5`).
+
+The default is `P3`, the middle. Existing tasks get it, and so does a captured
+task: the user can then raise what matters and lower what can wait, without
+having to sort everything first.
 
 #### Older clients and existing tasks
 
@@ -133,7 +143,7 @@ erDiagram
 | Entity | Table | Notes |
 | --- | --- | --- |
 | `User` | `users` | Credentials in the server-only `credentials` table (not published to PowerSync) |
-| `Task` | `tasks` | `status` is a PostgreSQL enum, `schedule` a checked text, index on `owner_id` |
+| `Task` | `tasks` | `status` is a PostgreSQL enum, `priority` too, `schedule` a checked text, index on `owner_id` |
 | `Contribution` | `contributions` | Index on `(task_id, created_at)`; `(task_id, owner_id)` references `tasks (id, owner_id)`, so an entry always has its task's owner |
 
 Migrations (`toron_backend/migrations/`, Phase 2.3) and the PowerSync sync

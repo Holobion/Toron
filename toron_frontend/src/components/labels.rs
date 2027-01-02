@@ -2,7 +2,7 @@ use crate::{
     components::AuthMode,
     models::{
         ContributionContentError, EmailError, PasswordError, SyncStatus, TaskDescriptionError,
-        TaskFilter, TaskStatus, TaskTitleError,
+        TaskFilter, TaskPriority, TaskStatus, TaskTitleError,
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     services::AuthError,
@@ -60,6 +60,28 @@ pub fn task_status_label(status: TaskStatus) -> &'static str {
         TaskStatus::Todo => "À faire",
         TaskStatus::Doing => "En cours",
         TaskStatus::Done => "Terminée",
+    }
+}
+
+/// Returns the short name of a task's priority, from "P1" to "P5".
+pub fn task_priority_label(priority: TaskPriority) -> &'static str {
+    match priority {
+        TaskPriority::P1 => "P1",
+        TaskPriority::P2 => "P2",
+        TaskPriority::P3 => "P3",
+        TaskPriority::P4 => "P4",
+        TaskPriority::P5 => "P5",
+    }
+}
+
+/// Returns the French explanation of a priority, for a choice or a tooltip.
+pub fn task_priority_description(priority: TaskPriority) -> &'static str {
+    match priority {
+        TaskPriority::P1 => "P1 – la plus haute",
+        TaskPriority::P2 => "P2 – haute",
+        TaskPriority::P3 => "P3 – normale",
+        TaskPriority::P4 => "P4 – basse",
+        TaskPriority::P5 => "P5 – la plus basse",
     }
 }
 
@@ -260,6 +282,15 @@ mod tests {
         assert_eq!(task_status_label(TaskStatus::Todo), "À faire");
         assert_eq!(task_status_label(TaskStatus::Doing), "En cours");
         assert_eq!(task_status_label(TaskStatus::Done), "Terminée");
+    }
+
+    #[test]
+    fn labels_every_priority() {
+        for priority in TaskPriority::ALL {
+            let label = task_priority_label(priority);
+            assert_eq!(label.to_lowercase(), priority.as_str());
+            assert!(task_priority_description(priority).starts_with(label));
+        }
     }
 
     #[test]

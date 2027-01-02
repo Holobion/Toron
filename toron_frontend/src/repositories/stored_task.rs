@@ -1,5 +1,6 @@
 use crate::models::{
-    SyncStatus, Task, TaskDescription, TaskId, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
+    SyncStatus, Task, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle,
+    Timestamp,
 };
 use serde::{Deserialize, Serialize};
 
@@ -108,6 +109,7 @@ impl TryFrom<StoredTask> for Task {
             description: TaskDescription::parse(&stored.description).map_err(|_| InvalidRecord)?,
             status: stored.status.into(),
             schedule: TaskSchedule::default(),
+            priority: TaskPriority::default(),
             created_at: Timestamp::from_millis(stored.created_at),
             updated_at: Timestamp::from_millis(stored.updated_at),
             deleted_at: stored.deleted_at.map(Timestamp::from_millis),

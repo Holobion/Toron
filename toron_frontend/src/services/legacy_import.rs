@@ -125,8 +125,8 @@ mod tests {
     use super::*;
     use crate::{
         models::{
-            ContributionContent, ContributionId, SyncStatus, TaskDescription, TaskId, TaskSchedule,
-            TaskStatus, TaskTitle, Timestamp,
+            ContributionContent, ContributionId, SyncStatus, TaskDescription, TaskId, TaskPriority,
+            TaskSchedule, TaskStatus, TaskTitle, Timestamp,
         },
         storage::InMemoryStorage,
     };
@@ -145,6 +145,7 @@ mod tests {
             description: TaskDescription::default(),
             status: TaskStatus::Todo,
             schedule: TaskSchedule::default(),
+            priority: TaskPriority::default(),
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: deleted.then(|| Timestamp::from_millis(2)),

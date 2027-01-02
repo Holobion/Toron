@@ -8,8 +8,8 @@ use crate::{
 
 /// Body of `PUT /api/tasks/{id}`: the complete task. Every field is checked, and all invalid
 /// fields are reported together; `description` may be omitted (no description), and
-/// `owner_id`, when sent, must be the signed-in user. Clients older than `schedule` do not send
-/// it: see [`TaskDraft`].
+/// `owner_id`, when sent, must be the signed-in user. Clients older than `schedule` and
+/// `priority` do not send them: see [`TaskDraft`].
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutTaskRequest {
@@ -18,6 +18,7 @@ pub struct PutTaskRequest {
     description: Option<String>,
     status: Option<String>,
     schedule: Option<String>,
+    priority: Option<String>,
     created_at: Option<String>,
     updated_at: Option<String>,
 }
@@ -30,6 +31,7 @@ pub struct PatchTaskRequest {
     description: Option<String>,
     status: Option<String>,
     schedule: Option<String>,
+    priority: Option<String>,
     updated_at: Option<String>,
 }
 
@@ -42,6 +44,7 @@ pub struct TaskResponse {
     description: String,
     status: &'static str,
     schedule: String,
+    priority: &'static str,
     created_at: String,
     updated_at: String,
     deleted_at: Option<String>,
@@ -63,6 +66,7 @@ impl PutTaskRequest {
         );
         let status = errors.required("status", body.status.as_deref(), str::parse);
         let schedule = errors.optional("schedule", body.schedule.as_deref(), str::parse);
+        let priority = errors.optional("priority", body.priority.as_deref(), str::parse);
         let created_at =
             errors.required("created_at", body.created_at.as_deref(), Timestamp::parse);
         let updated_at =
@@ -73,6 +77,7 @@ impl PutTaskRequest {
                 description: description.unwrap_or_default(),
                 status: status?,
                 schedule,
+                priority,
                 created_at: created_at?,
                 updated_at: updated_at?,
             })
@@ -96,6 +101,7 @@ impl PatchTaskRequest {
             ),
             status: errors.optional("status", self.status.as_deref(), str::parse),
             schedule: errors.optional("schedule", self.schedule.as_deref(), str::parse),
+            priority: errors.optional("priority", self.priority.as_deref(), str::parse),
         };
         let updated_at =
             errors.optional("updated_at", self.updated_at.as_deref(), Timestamp::parse);
@@ -112,6 +118,7 @@ impl From<Task> for TaskResponse {
             description: task.description.as_str().to_owned(),
             status: task.status.as_str(),
             schedule: task.schedule.to_string(),
+            priority: task.priority.as_str(),
             created_at: task.created_at.to_string(),
             updated_at: task.updated_at.to_string(),
             deleted_at: task.deleted_at.map(|at| at.to_string()),

@@ -139,6 +139,22 @@ body {
     margin-left: 8px;
 }
 
+.task-priority {
+    margin-left: 8px;
+    color: #8b93a3;
+    font-size: 0.85rem;
+}
+
+.task-priority[data-priority="p1"] {
+    color: #ff8a80;
+    font-weight: 700;
+}
+
+.task-priority[data-priority="p2"] {
+    color: #ffb74d;
+    font-weight: 600;
+}
+
 .task-schedule {
     margin-left: 8px;
     color: #a9b4c6;

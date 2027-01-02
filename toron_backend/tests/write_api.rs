@@ -43,6 +43,11 @@ async fn task_schedule_is_kept_for_older_clients() {
 }
 
 #[tokio::test]
+async fn task_priority_is_kept_for_older_clients() {
+    scenarios::task_priority_is_kept_for_older_clients(&memory_app()).await;
+}
+
+#[tokio::test]
 async fn invalid_schedules_are_rejected() {
     let (app, user) = app_and_user().await;
     let task = create_task(&app, &user).await;
@@ -62,6 +67,25 @@ async fn invalid_schedules_are_rejected() {
             let (status, body) = send_as(&app, &user.token, method, &uri, Some(body)).await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{schedule}");
             assert_eq!(field_names(&body), ["schedule"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn invalid_priorities_are_rejected() {
+    let (app, user) = app_and_user().await;
+    let task = create_task(&app, &user).await;
+    let uri = format!("/api/tasks/{task}");
+    for priority in ["p0", "p6", "P1", ""] {
+        let mut replacement = task_body("Write");
+        replacement["priority"] = json!(priority);
+        for (method, body) in [
+            (Method::PUT, replacement),
+            (Method::PATCH, json!({ "priority": priority })),
+        ] {
+            let (status, body) = send_as(&app, &user.token, method, &uri, Some(body)).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{priority}");
+            assert_eq!(field_names(&body), ["priority"]);
         }
     }
 }

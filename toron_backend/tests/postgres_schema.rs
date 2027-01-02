@@ -12,7 +12,9 @@ use support::{
     fixtures::*,
 };
 use toron_backend::{
-    domain::{ContributionContent, Task, TaskId, TaskSchedule, TaskStatus, TaskTitle},
+    domain::{
+        ContributionContent, Task, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle,
+    },
     repositories::{
         ContributionRepository, TaskRepository, UserRepository, WriteOutcome,
         postgres::{self, PgContributionRepository, PgTaskRepository, PgUserRepository},
@@ -33,6 +35,7 @@ async fn stored_task(pool: &PgPool, title: &str) -> Task {
         description: draft.description,
         status: draft.status,
         schedule: draft.schedule.unwrap_or_default(),
+        priority: draft.priority.unwrap_or_default(),
         created_at: draft.created_at,
         updated_at: draft.updated_at,
         deleted_at: None,
@@ -282,6 +285,7 @@ async fn tasks_of_release_0_1_0_survive_the_migrations(pool: PgPool) {
     assert_eq!(task.title.as_str(), "Before");
     assert_eq!(task.status, TaskStatus::Doing);
     assert_eq!(task.schedule, TaskSchedule::Whenever);
+    assert_eq!(task.priority, TaskPriority::P3);
 }
 
 #[sqlx::test]

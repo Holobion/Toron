@@ -4,7 +4,7 @@ use crate::{
         labels::task_title_error_label,
         schedule_labels::schedule_error_label,
     },
-    models::{captured_schedule, LocalDate, NewTask, TaskDescription, TaskTitle},
+    models::{captured_schedule, LocalDate, NewTask, TaskDescription, TaskPriority, TaskTitle},
 };
 use dioxus::prelude::*;
 
@@ -28,6 +28,7 @@ impl CaptureDraft {
                 title,
                 description: TaskDescription::default(),
                 schedule,
+                priority: TaskPriority::default(),
             }),
             (title, schedule) => Err([
                 title.err().map(|reason| task_title_error_label(&reason)),

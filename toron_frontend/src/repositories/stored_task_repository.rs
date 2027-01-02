@@ -68,7 +68,8 @@ mod tests {
     use super::*;
     use crate::{
         models::{
-            SyncStatus, TaskDescription, TaskId, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
+            SyncStatus, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle,
+            Timestamp,
         },
         storage::InMemoryStorage,
     };
@@ -79,6 +80,7 @@ mod tests {
             title: TaskTitle::parse(title).expect("title"),
             description: TaskDescription::parse("détail").expect("description"),
             schedule: TaskSchedule::default(),
+            priority: TaskPriority::default(),
             status: TaskStatus::Doing,
             created_at: Timestamp::from_millis(5),
             updated_at: Timestamp::from_millis(6),

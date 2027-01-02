@@ -1,6 +1,8 @@
 use thiserror::Error;
 
-use super::{TaskDescription, TaskId, TaskSchedule, TaskStatus, TaskTitle, Timestamp, UserId};
+use super::{
+    TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp, UserId,
+};
 
 /// A task as stored on the server; `deleted_at` is set once it is soft deleted.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -11,6 +13,7 @@ pub struct Task {
     pub description: TaskDescription,
     pub status: TaskStatus,
     pub schedule: TaskSchedule,
+    pub priority: TaskPriority,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -28,6 +31,7 @@ pub struct TaskChanges {
     pub description: Option<TaskDescription>,
     pub status: Option<TaskStatus>,
     pub schedule: Option<TaskSchedule>,
+    pub priority: Option<TaskPriority>,
 }
 
 impl Task {
@@ -59,6 +63,9 @@ impl Task {
         if let Some(schedule) = changes.schedule {
             self.schedule = schedule;
         }
+        if let Some(priority) = changes.priority {
+            self.priority = priority;
+        }
         self.updated_at = updated_at;
         Ok(self)
     }
@@ -87,6 +94,7 @@ mod tests {
             description: TaskDescription::default(),
             status: TaskStatus::Backlog,
             schedule: TaskSchedule::Whenever,
+            priority: TaskPriority::P2,
             created_at: at("2026-01-01T10:00:00Z"),
             updated_at: at("2026-01-01T10:00:00Z"),
             deleted_at: None,
@@ -105,6 +113,7 @@ mod tests {
         assert_eq!(changed.status, TaskStatus::Doing);
         assert_eq!(changed.title.as_str(), "Write");
         assert_eq!(changed.schedule, TaskSchedule::Whenever);
+        assert_eq!(changed.priority, TaskPriority::P2);
         assert_eq!(changed.updated_at, at("2026-01-02T10:00:00Z"));
     }
 

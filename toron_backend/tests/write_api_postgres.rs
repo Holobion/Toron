@@ -15,6 +15,12 @@ async fn task_schedule_is_kept_for_older_clients(pool: PgPool) {
 
 #[sqlx::test]
 #[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn task_priority_is_kept_for_older_clients(pool: PgPool) {
+    scenarios::task_priority_is_kept_for_older_clients(&postgres_app(pool)).await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
 async fn task_lifecycle(pool: PgPool) {
     scenarios::task_lifecycle(&postgres_app(pool)).await;
 }

@@ -18,6 +18,12 @@ pub use task_list::TaskList;
 mod task_status_badge;
 pub use task_status_badge::TaskStatusBadge;
 
+mod task_priority_badge;
+pub use task_priority_badge::TaskPriorityBadge;
+
+mod priority_select;
+pub use priority_select::PrioritySelect;
+
 mod schedule_editor;
 pub use schedule_editor::ScheduleEditor;
 

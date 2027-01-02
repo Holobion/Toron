@@ -239,7 +239,8 @@ is forgotten.
 unfinished tasks carry over, and reminders fire at the right time.
 
 **Progress:** 5.1 done: dates are local, without a time zone
-(see [DATA_MODEL.md](DATA_MODEL.md#time-zones)).
+(see [DATA_MODEL.md](DATA_MODEL.md#time-zones)). 5.2 done: the default priority,
+also given to existing tasks, is P3.
 
 | # | Story | How |
 | --- | --- | --- |

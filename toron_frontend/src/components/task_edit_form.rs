@@ -3,9 +3,9 @@ use crate::{
         button::{Button, ButtonVariant},
         labels::{task_description_error_label, task_title_error_label},
         schedule_labels::schedule_error_label,
-        ScheduleEditor,
+        PrioritySelect, ScheduleEditor,
     },
-    models::{ScheduleDraft, Task, TaskDescription, TaskEdit, TaskTitle},
+    models::{ScheduleDraft, Task, TaskDescription, TaskEdit, TaskPriority, TaskTitle},
 };
 use dioxus::prelude::*;
 
@@ -16,6 +16,7 @@ fn parse_edit(
     title: &str,
     description: &str,
     schedule: &ScheduleDraft,
+    priority: TaskPriority,
 ) -> Result<TaskEdit, Vec<String>> {
     match (
         TaskTitle::parse(title),
@@ -26,6 +27,7 @@ fn parse_edit(
             title,
             description,
             schedule,
+            priority,
         }),
         (title, description, schedule) => Err([
             title.err().map(|reason| task_title_error_label(&reason)),
@@ -42,7 +44,7 @@ fn parse_edit(
     }
 }
 
-/// A form pre-filled with the title, description and schedule of `task`.
+/// A form pre-filled with the title, description, schedule and priority of `task`.
 ///
 /// Saving calls `on_save` with the parsed values; an invalid value keeps the form open and shows
 /// why. Cancelling calls `on_cancel`.
@@ -55,6 +57,7 @@ pub fn TaskEditForm(
     let mut title = use_signal(|| task.title.as_str().to_owned());
     let mut description = use_signal(|| task.description.as_str().to_owned());
     let schedule = use_signal(|| ScheduleDraft::from(task.schedule));
+    let priority = use_signal(|| task.priority);
     let mut errors = use_signal(Vec::<String>::new);
 
     rsx! {
@@ -62,7 +65,7 @@ pub fn TaskEditForm(
             class: "task-edit-form",
             onsubmit: move |event| {
                 event.prevent_default();
-                let parsed = parse_edit(&title.read(), &description.read(), &schedule.read());
+                let parsed = parse_edit(&title.read(), &description.read(), &schedule.read(), priority());
                 match parsed {
                     Ok(edit) => on_save.call(edit),
                     Err(messages) => errors.set(messages),
@@ -87,6 +90,7 @@ pub fn TaskEditForm(
                 }
             }
             ScheduleEditor { draft: schedule }
+            PrioritySelect { priority }
             for message in errors() {
                 p { class: "task-edit-error", role: "alert", "{message}" }
             }
@@ -115,7 +119,7 @@ mod tests {
             ..ScheduleDraft::default()
         };
         assert_eq!(
-            parse_edit("", "", &schedule),
+            parse_edit("", "", &schedule, TaskPriority::P3),
             Err(vec![
                 "Le titre ne peut pas être vide.".to_owned(),
                 "Choisis une date valide.".to_owned(),
@@ -125,8 +129,10 @@ mod tests {
 
     #[test]
     fn builds_the_edit_from_valid_values() {
-        let edit = parse_edit(" Lire ", "", &ScheduleDraft::default()).expect("valid");
+        let edit =
+            parse_edit(" Lire ", "", &ScheduleDraft::default(), TaskPriority::P2).expect("valid");
         assert_eq!(edit.title.as_str(), "Lire");
         assert_eq!(edit.schedule, TaskSchedule::Whenever);
+        assert_eq!(edit.priority, TaskPriority::P2);
     }
 }

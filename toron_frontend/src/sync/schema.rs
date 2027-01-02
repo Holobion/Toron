@@ -64,6 +64,7 @@ pub const LOCAL_SCHEMA: LocalSchema = LocalSchema {
                 text("description"),
                 text("status"),
                 text("schedule"),
+                text("priority"),
                 text("created_at"),
                 text("updated_at"),
                 text("deleted_at"),

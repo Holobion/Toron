@@ -6,6 +6,7 @@ mod ids;
 mod local_time;
 mod password;
 mod task;
+mod task_priority;
 mod task_schedule;
 mod task_status;
 mod text;
@@ -17,6 +18,7 @@ pub use ids::{ContributionId, IdError, TaskId, UserId};
 pub use local_time::{LocalDate, LocalDateError, LocalDateTime, LocalDateTimeError};
 pub use password::{MAX_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH, Password, PasswordError};
 pub use task::{Task, TaskChanges, UpdatedBeforeCreated};
+pub use task_priority::{TaskPriority, TaskPriorityError};
 pub use task_schedule::{TaskSchedule, TaskScheduleError, TimeWindow};
 pub use task_status::{TaskStatus, TaskStatusError};
 pub use text::{

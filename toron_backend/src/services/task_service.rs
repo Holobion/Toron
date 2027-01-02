@@ -3,8 +3,8 @@ use std::sync::Arc;
 use super::{Clock, Entity, ServiceError};
 use crate::{
     domain::{
-        Task, TaskChanges, TaskDescription, TaskId, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
-        UserId,
+        Task, TaskChanges, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus,
+        TaskTitle, Timestamp, UserId,
     },
     repositories::{TaskRepository, WriteOutcome},
 };
@@ -12,14 +12,15 @@ use crate::{
 /// A complete task as uploaded by a client, before it is stored. Its owner is the
 /// authenticated user, passed separately.
 ///
-/// `schedule` is `None` when the client does not know that field: the stored value is then kept,
-/// and a new task gets the default one.
+/// `schedule` and `priority` are `None` when the client does not know them: the stored value is
+/// then kept, and a new task gets the default one.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TaskDraft {
     pub title: TaskTitle,
     pub description: TaskDescription,
     pub status: TaskStatus,
     pub schedule: Option<TaskSchedule>,
+    pub priority: Option<TaskPriority>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -73,7 +74,11 @@ impl TaskService {
             status: draft.status,
             schedule: draft
                 .schedule
-                .or(stored.map(|task| task.schedule))
+                .or(stored.as_ref().map(|task| task.schedule))
+                .unwrap_or_default(),
+            priority: draft
+                .priority
+                .or(stored.map(|task| task.priority))
                 .unwrap_or_default(),
             created_at,
             updated_at: draft.updated_at,
@@ -100,7 +105,7 @@ impl TaskService {
         if changes.is_empty() {
             return Err(ServiceError::invalid(
                 "body",
-                "must change at least one of title, description, status, schedule",
+                "must change at least one of title, description, status, schedule, priority",
             ));
         }
         let stored = self

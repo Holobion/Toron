@@ -46,6 +46,7 @@ where
             description: input.description,
             status: TaskStatus::Backlog,
             schedule: input.schedule,
+            priority: input.priority,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -90,6 +91,7 @@ where
             task.title = edit.title;
             task.description = edit.description;
             task.schedule = edit.schedule;
+            task.priority = edit.priority;
         })
     }
 
@@ -124,7 +126,7 @@ where
 mod tests {
     use super::*;
     use crate::{
-        models::{TaskSchedule, Timestamp},
+        models::{TaskPriority, TaskSchedule, Timestamp},
         repositories::MockTaskRepository,
         services::{SequentialIdGenerator, StepClock},
     };
@@ -225,6 +227,7 @@ mod tests {
                     title: title("Lire un livre"),
                     description: TaskDescription::parse("Roman").expect("valid description"),
                     schedule,
+                    priority: TaskPriority::P1,
                 },
             )
             .expect("task should be edited");
@@ -232,6 +235,7 @@ mod tests {
         assert_eq!(edited.title.as_str(), "Lire un livre");
         assert_eq!(edited.description.as_str(), "Roman");
         assert_eq!(edited.schedule, schedule);
+        assert_eq!(edited.priority, TaskPriority::P1);
         assert_eq!(edited.updated_at, Timestamp::from_millis(101));
     }
 

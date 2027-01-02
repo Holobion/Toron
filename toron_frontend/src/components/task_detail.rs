@@ -5,7 +5,7 @@ use crate::{
         card::{Card, CardContent, CardHeader, CardTitle},
         labels::{status_action_label, sync_status_label},
         schedule_labels::schedule_label,
-        TaskEditForm, TaskStatusBadge,
+        TaskEditForm, TaskPriorityBadge, TaskStatusBadge,
     },
     models::{LocalDate, Task, TaskEdit},
 };
@@ -65,6 +65,10 @@ pub fn TaskDetail(
                     p { class: "task-detail-schedule",
                         strong { "Quand : " }
                         "{schedule_label(task.schedule, today)}"
+                    }
+                    p { class: "task-detail-priority",
+                        strong { "Priorité : " }
+                        TaskPriorityBadge { priority: task.priority }
                     }
                     p {
                         strong { "État : " }

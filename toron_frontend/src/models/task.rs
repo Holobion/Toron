@@ -1,4 +1,6 @@
-use super::{TaskDescription, TaskId, TaskSchedule, TaskStatus, TaskTitle, Timestamp};
+use super::{
+    TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SyncStatus {
@@ -16,6 +18,7 @@ pub struct Task {
     pub description: TaskDescription,
     pub status: TaskStatus,
     pub schedule: TaskSchedule,
+    pub priority: TaskPriority,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -36,16 +39,19 @@ pub struct NewTask {
     pub title: TaskTitle,
     pub description: TaskDescription,
     pub schedule: TaskSchedule,
+    pub priority: TaskPriority,
 }
 
 #[allow(dead_code)]
 impl NewTask {
-    /// Builds a [`NewTask`] with an empty description and no date.
+    /// Builds a [`NewTask`] with an empty description no date and
+    /// the default priority.
     pub fn titled(title: TaskTitle) -> Self {
         Self {
             title,
             description: TaskDescription::default(),
             schedule: TaskSchedule::default(),
+            priority: TaskPriority::default(),
         }
     }
 }

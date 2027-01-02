@@ -240,6 +240,7 @@ boundary and never trusted as raw strings afterwards (rules in
 | `TaskTitle` | Trimmed, 1 to 200 characters (`parse` returns `TaskTitleError`) |
 | `TaskDescription` | Trimmed, 0 to 5000 characters |
 | `TaskStatus` | `Backlog`, `Todo`, `Doing`, `Done` |
+| `TaskPriority` | `P1` (most important) to `P5`, default `P3` |
 | `TaskSchedule` | `Whenever`, `Deadline`, `At` or `Window`, over `LocalDate` and `LocalDateTime` (no time zone) |
 | `Timestamp` | UTC milliseconds since the Unix epoch |
 
@@ -449,7 +450,7 @@ detail view, and quick capture; the other actions arrive with the next stories.
 
 The detail view shows the description (when there is one) and a `Modifier`
 button that swaps the card for `TaskEditForm`, pre-filled with the title, the
-description and the schedule. `Enregistrer` parses every value with the same
+description, the schedule and the priority. `Enregistrer` parses every value with the same
 rules as creation and calls the store's `edit_task` with a `TaskEdit`, which
 updates them in a single change; an invalid value keeps the form open with a French
 message, and `Annuler` leaves the task untouched. Covered by
@@ -469,6 +470,13 @@ is typed stays in a `ScheduleDraft` until `Enregistrer` turns it into a
 Today comes from the device's clock (`services/local_calendar.rs`), and
 `state/day_changes.rs` updates it when the day changes while the app is open.
 Covered by `e2e/tests/schedule.rs` and `e2e/tests/sync.rs`.
+
+### Priority of a task
+
+Every task shows its priority (`TaskPriorityBadge`, `P1` to `P5`) in the list and
+in the detail view. Only `P1` and `P2` are coloured, so that an ordinary task
+does not ask for attention. The edit form changes it (`PrioritySelect`). Covered
+by `e2e/tests/priority.rs` and `e2e/tests/sync.rs`.
 
 ### Calm home view
 

@@ -99,6 +99,7 @@ production and on `repositories::memory::MemoryStore` in tests.
 | `ContributionContent` | Trimmed, 1 to 5000 characters |
 | `TaskStatus` | `backlog`, `todo`, `doing` or `done` (exact lowercase) |
 | `TaskSchedule` | `whenever`, `deadline:<date>`, `at:<local time>` or `window:<local time>/<local time>`, see [DATA_MODEL.md](DATA_MODEL.md#taskschedule) |
+| `TaskPriority` | `p1` to `p5` (exact lowercase) |
 | `LocalDate`, `LocalDateTime` | `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM`, existing days from 1970 to 9999, no time zone |
 | `Timestamp` | RFC 3339 with any offset, stored in UTC with microsecond precision (as `timestamptz`) |
 
@@ -253,8 +254,8 @@ UTC with microseconds (`2026-01-31T09:30:00.000000Z`).
 
 | Request | Body | Success | Rules |
 | --- | --- | --- | --- |
-| `PUT /api/tasks/{id}` | `title`, `status`, `created_at`, `updated_at` required; `description` optional (absent or `null` = none); `schedule` optional (absent or `null` = the stored one, `whenever` for a new task); `owner_id` optional | `200` with the task | Creates a task of the caller, or replaces it when it is an active task of the caller; the stored `created_at` is kept. |
-| `PATCH /api/tasks/{id}` | At least one of `title`, `description`, `status`, `schedule`; optional `updated_at` (server time otherwise) | `200` with the task | Only an active task of the caller. |
+| `PUT /api/tasks/{id}` | `title`, `status`, `created_at`, `updated_at` required; `description` optional (absent or `null` = none); `schedule` and `priority` optional (absent or `null` = the stored value, `whenever` and `p3` for a new task); `owner_id` optional | `200` with the task | Creates a task of the caller, or replaces it when it is an active task of the caller; the stored `created_at` is kept. |
+| `PATCH /api/tasks/{id}` | At least one of `title`, `description`, `status`, `schedule`, `priority`; optional `updated_at` (server time otherwise) | `200` with the task | Only an active task of the caller. |
 | `DELETE /api/tasks/{id}` | none | `204` | Soft delete (`deleted_at` set) of the caller's task and its contributions; deleting a deleted task succeeds. |
 | `PUT /api/contributions/{id}` | `task_id`, `content`, `created_at`, `updated_at` required; `owner_id` optional | `200` with the contribution | `task_id` must be an active task of the caller; an existing contribution keeps its owner and task. |
 | `PATCH /api/contributions/{id}` | `content` required; optional `updated_at` | `200` with the contribution | Only an active contribution of the caller. |
@@ -330,13 +331,13 @@ Migrations live in `toron_backend/migrations/` and follow
 | `users` | `id uuid` PK, `created_at`, `updated_at` | `updated_at >= created_at` |
 | `refresh_tokens` | `id uuid` PK, `family_id`, `user_id` → `users` (cascade), `token_hash bytea`, `created_at`, `expires_at`, `rotated_at`, `revoked_at` (nullable) | unique `token_hash` of 32 bytes (SHA-256), `expires_at > created_at`, indexes on `family_id` and `user_id`; **not published** to PowerSync |
 | `credentials` | `user_id` PK → `users` (cascade), `email`, `password_hash`, `created_at`, `updated_at` | unique `email`, stored trimmed and lowercased; hash is an Argon2 PHC string; **not published** to PowerSync |
-| `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `schedule text` (default `whenever`), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `schedule` in one of the four forms with existing dates and an end after its start, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
+| `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `schedule text` (default `whenever`), `priority task_priority` (default `p3`), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `schedule` in one of the four forms with existing dates and an end after its start, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
 | `contributions` | `id uuid` PK, `task_id`, `owner_id` → `users`, `content`, `created_at`, `updated_at`, `deleted_at` (nullable) | `(task_id, owner_id)` → `tasks (id, owner_id)` so an entry always has its task's owner, content 1–5000 characters, `updated_at >= created_at`, indexes on `(task_id, created_at)` and `owner_id` |
 
-`task_status` is a PostgreSQL enum (`backlog`, `todo`, `doing`, `done`). All
-timestamps are `timestamptz`. The checks repeat the domain rules so that data
-written outside the backend cannot break them either; rows read back are still
-validated into domain types (an invalid row is reported as `CorruptRow`).
+`task_status` (`backlog`, `todo`, `doing`, `done`) and `task_priority` (`p1` to
+`p5`) are PostgreSQL enums. All timestamps are `timestamptz`. The checks repeat
+the domain rules so that data written outside the backend cannot break them
+either; rows read back are still validated into domain types (an invalid row is reported as `CorruptRow`).
 
 Add a migration with a new timestamped file, for example
 `migrations/20270101000000_add_reminders.sql`; never edit an applied one (SQLx
