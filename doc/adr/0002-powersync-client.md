@@ -60,7 +60,10 @@ bridge called with `wasm-bindgen`.**
 - The JavaScript surface is small and typed by convention (strings in and out);
   it is the only untyped code, and it has no logic to test beyond the end-to-end
   tests.
-- **Desktop and mobile builds** (Phase 11) cannot use the web SDK. The plan for
+- The client syncs over **WebSocket** rather than an HTTP stream: WebKitGTK, the
+  web engine of the [Linux application](0003-desktop-application.md), holds back
+  the end of a stream until more data comes, up to 20 seconds later.
+- **Native Dioxus builds** cannot use the web SDK. The plan for
   them is the Rust SDK behind the same `LocalDatabase` port, once it is
   supported and tested on those platforms; only that adapter changes. Native
   builds keep the in-memory repositories until then.
