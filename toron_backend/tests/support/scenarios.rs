@@ -90,6 +90,7 @@ pub async fn task_lifecycle(app: &Router) {
             "abandoned_at": null,
             "carried_from": null,
             "triaged_at": null,
+            "to_deepen_since": null,
             "created_at": MICROS_CREATED,
             "updated_at": MICROS_CREATED,
             "deleted_at": null,
@@ -259,6 +260,40 @@ pub async fn a_sorted_task_stays_sorted(app: &Router) {
     let (status, body) = send(Method::PATCH, json!({ "triaged_at": "never" })).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["fields"][0]["field"], "triaged_at");
+}
+
+/// The mark "to deepen" is set by PUT or PATCH and removed by `null`, and a client that does not
+/// know the field keeps it. A change of `updated_at` alone is refused.
+pub async fn a_task_to_deepen_is_kept_for_older_clients(app: &Router) {
+    let user = signed_up_user(app).await;
+    let uri = format!("/api/tasks/{}", new_task_id());
+    let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
+    let mut marked = task_body("Write");
+    marked["to_deepen_since"] = json!(UPDATED);
+    for (method, body) in [
+        (Method::PUT, marked),
+        (Method::PUT, task_body("From an older client")),
+        (Method::PATCH, json!({ "status": "doing" })),
+    ] {
+        let (status, body) = send(method, body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["to_deepen_since"], MICROS_UPDATED);
+    }
+
+    for (sent, stored) in [
+        (Value::Null, Value::Null),
+        (json!(UPDATED), json!(MICROS_UPDATED)),
+    ] {
+        let (status, body) = send(Method::PATCH, json!({ "to_deepen_since": sent })).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["to_deepen_since"], stored);
+    }
+
+    let (status, body) = send(Method::PATCH, json!({ "to_deepen_since": "later" })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["fields"][0]["field"], "to_deepen_since");
+    let (status, _) = send(Method::PATCH, json!({ "updated_at": UPDATED })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 /// PUT, PATCH and DELETE of a contribution; deleting its task deletes it too.

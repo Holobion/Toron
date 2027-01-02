@@ -85,6 +85,7 @@ mod tests {
             abandoned_at: None,
             carried_from: None,
             triaged_at: None,
+            to_deepen_since: None,
             created_at: Timestamp::from_millis(5),
             updated_at: Timestamp::from_millis(6),
             deleted_at: Some(Timestamp::from_millis(7)),

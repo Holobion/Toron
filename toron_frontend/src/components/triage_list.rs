@@ -4,7 +4,7 @@ use crate::{
         button::{Button, ButtonVariant},
         labels::missing_field_label,
         schedule_labels::schedule_label,
-        DayChoice, PrioritySelect,
+        DayChoice, PrioritySelect, ToDeepenButton,
     },
     models::{LocalDate, Task, TaskId, TaskPriority, TaskSchedule},
 };
@@ -15,6 +15,7 @@ use dioxus::prelude::*;
 pub struct TriageActions {
     pub on_schedule: EventHandler<(TaskId, TaskSchedule)>,
     pub on_prioritize: EventHandler<(TaskId, TaskPriority)>,
+    pub on_toggle_to_deepen: EventHandler<TaskId>,
     pub on_abandon: EventHandler<TaskId>,
 }
 
@@ -68,6 +69,13 @@ fn TriageItem(task: Task, today: LocalDate, actions: TriageActions) -> Element {
                 on_select: {
                     let id = task.id.clone();
                     move |priority| actions.on_prioritize.call((id.clone(), priority))
+                },
+            }
+            ToDeepenButton {
+                task: task.clone(),
+                on_toggle: {
+                    let id = task.id.clone();
+                    move |_| actions.on_toggle_to_deepen.call(id.clone())
                 },
             }
             Button {

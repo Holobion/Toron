@@ -54,6 +54,7 @@ where
             abandoned_at: None,
             carried_from: None,
             triaged_at: None,
+            to_deepen_since: None,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -180,6 +181,19 @@ where
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
     pub fn resume(&mut self, id: &TaskId) -> Result<Task, TaskRepositoryError> {
         self.change(id, |task| task.abandoned_at = None)
+    }
+
+    /// Marks the task `id` as "to deepen", or removes that mark.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn toggle_to_deepen(&mut self, id: &TaskId) -> Result<Task, TaskRepositoryError> {
+        let now = self.clock.now();
+        self.change(id, |task| {
+            task.to_deepen_since = match task.to_deepen_since {
+                Some(_) => None,
+                None => Some(now),
+            }
+        })
     }
 
     /// Gives the task `previous.id` the planning it had in `previous`: its schedule, its status,
@@ -492,6 +506,25 @@ mod tests {
             Ok(planned.clone())
         );
         assert_eq!(service.list(), Ok(vec![planned]));
+    }
+
+    #[test]
+    fn the_mark_to_deepen_outlives_the_planning_of_the_task() {
+        let mut service = service();
+        let id = create(&mut service, "Lire").id;
+        let marked = service.toggle_to_deepen(&id).expect("marked");
+        assert!(marked.is_to_deepen());
+        assert_eq!(marked.status, TaskStatus::Backlog);
+
+        let before = service.list().expect("tasks").remove(0);
+        let abandoned = service.abandon(&id).expect("abandoned");
+        assert!(!abandoned.is_to_deepen());
+        let restored = service.restore_planning(&before).expect("restored");
+        assert!(restored.is_to_deepen());
+        assert_eq!(restored.to_deepen_since, marked.to_deepen_since);
+
+        let unmarked = service.toggle_to_deepen(&id).expect("unmarked");
+        assert_eq!(unmarked.to_deepen_since, None);
     }
 
     #[test]

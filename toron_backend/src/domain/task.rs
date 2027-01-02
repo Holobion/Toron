@@ -21,6 +21,8 @@ pub struct Task {
     pub carried_from: Option<LocalDate>,
     /// When the user sorted the captured task; `None` while it is still to be sorted.
     pub triaged_at: Option<Timestamp>,
+    /// Since when the user wants to deepen the task; `None` unless it is marked so.
+    pub to_deepen_since: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -42,6 +44,7 @@ pub struct TaskChanges {
     pub abandoned_at: Change<Timestamp>,
     pub carried_from: Change<LocalDate>,
     pub triaged_at: Option<Timestamp>,
+    pub to_deepen_since: Change<Timestamp>,
 }
 
 impl Task {
@@ -79,6 +82,7 @@ impl Task {
         self.abandoned_at = changes.abandoned_at.applied_to(self.abandoned_at);
         self.carried_from = changes.carried_from.applied_to(self.carried_from);
         self.triaged_at = self.triaged_at.max(changes.triaged_at);
+        self.to_deepen_since = changes.to_deepen_since.applied_to(self.to_deepen_since);
         self.updated_at = updated_at;
         Ok(self)
     }
@@ -111,6 +115,7 @@ mod tests {
             abandoned_at: None,
             carried_from: None,
             triaged_at: None,
+            to_deepen_since: None,
             created_at: at("2026-01-01T10:00:00Z"),
             updated_at: at("2026-01-01T10:00:00Z"),
             deleted_at: None,

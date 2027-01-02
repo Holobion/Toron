@@ -5,7 +5,7 @@ use crate::{
 };
 use dioxus::prelude::*;
 
-/// Shows what is planned for `day` and suggests other tasks to add to it.
+/// Shows what is planned for `day` and suggests other tasks to add to it, those to deepen apart.
 #[component]
 pub fn PickStep(day: LocalDate, on_next: EventHandler<()>) -> Element {
     let store = use_task_store();
@@ -25,6 +25,16 @@ pub fn PickStep(day: LocalDate, on_next: EventHandler<()>) -> Element {
                     tasks: agenda.suggestions,
                     today,
                     on_pick: move |id| store.pick_task(&id, day),
+                }
+            }
+            if !agenda.to_deepen.is_empty() {
+                section { class: "planning-to-deepen",
+                    h3 { "À approfondir ?" }
+                    SuggestionList {
+                        tasks: agenda.to_deepen,
+                        today,
+                        on_pick: move |id| store.pick_task(&id, day),
+                    }
                 }
             }
             Button {

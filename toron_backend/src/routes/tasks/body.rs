@@ -9,7 +9,8 @@ use crate::{
 /// Body of `PUT /api/tasks/{id}`: the complete task. Every field is checked, and all invalid
 /// fields are reported together; `description` may be omitted (no description), and
 /// `owner_id`, when sent, must be the signed-in user. Clients older than `schedule`, `priority`,
-/// `abandoned_at`, `carried_from` and `triaged_at` do not send them: see [`TaskDraft`].
+/// `abandoned_at`, `carried_from`, `triaged_at` and `to_deepen_since` do not send them: see
+/// [`TaskDraft`].
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutTaskRequest {
@@ -22,13 +23,14 @@ pub struct PutTaskRequest {
     abandoned_at: Option<String>,
     carried_from: Option<String>,
     triaged_at: Option<String>,
+    to_deepen_since: Option<String>,
     created_at: Option<String>,
     updated_at: Option<String>,
 }
 
 /// Body of `PATCH /api/tasks/{id}`: the fields to change, and optionally when they changed.
-/// `"abandoned_at": null` resumes an abandoned task, and `"carried_from": null` forgets that the
-/// task was carried over.
+/// `"abandoned_at": null` resumes an abandoned task, `"carried_from": null` forgets that the task
+/// was carried over, and `"to_deepen_since": null` removes that mark.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PatchTaskRequest {
@@ -42,6 +44,8 @@ pub struct PatchTaskRequest {
     #[serde(default, deserialize_with = "present")]
     carried_from: NullableField,
     triaged_at: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    to_deepen_since: NullableField,
     updated_at: Option<String>,
 }
 
@@ -58,6 +62,7 @@ pub struct TaskResponse {
     abandoned_at: Option<String>,
     carried_from: Option<String>,
     triaged_at: Option<String>,
+    to_deepen_since: Option<String>,
     created_at: String,
     updated_at: String,
     deleted_at: Option<String>,
@@ -92,6 +97,11 @@ impl PutTaskRequest {
         );
         let triaged_at =
             errors.optional("triaged_at", body.triaged_at.as_deref(), Timestamp::parse);
+        let to_deepen_since = errors.optional(
+            "to_deepen_since",
+            body.to_deepen_since.as_deref(),
+            Timestamp::parse,
+        );
         let created_at =
             errors.required("created_at", body.created_at.as_deref(), Timestamp::parse);
         let updated_at =
@@ -106,6 +116,7 @@ impl PutTaskRequest {
                 abandoned_at,
                 carried_from,
                 triaged_at,
+                to_deepen_since,
                 created_at: created_at?,
                 updated_at: updated_at?,
             })
@@ -133,6 +144,11 @@ impl PatchTaskRequest {
             abandoned_at: errors.change("abandoned_at", &self.abandoned_at, Timestamp::parse),
             carried_from: errors.change("carried_from", &self.carried_from, LocalDate::parse),
             triaged_at: errors.optional("triaged_at", self.triaged_at.as_deref(), Timestamp::parse),
+            to_deepen_since: errors.change(
+                "to_deepen_since",
+                &self.to_deepen_since,
+                Timestamp::parse,
+            ),
         };
         let updated_at =
             errors.optional("updated_at", self.updated_at.as_deref(), Timestamp::parse);
@@ -153,6 +169,7 @@ impl From<Task> for TaskResponse {
             abandoned_at: task.abandoned_at.map(|at| at.to_string()),
             carried_from: task.carried_from.map(|day| day.to_string()),
             triaged_at: task.triaged_at.map(|at| at.to_string()),
+            to_deepen_since: task.to_deepen_since.map(|at| at.to_string()),
             created_at: task.created_at.to_string(),
             updated_at: task.updated_at.to_string(),
             deleted_at: task.deleted_at.map(|at| at.to_string()),

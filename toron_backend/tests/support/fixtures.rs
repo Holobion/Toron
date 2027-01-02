@@ -37,6 +37,7 @@ pub fn task_draft(title: &str) -> TaskDraft {
         abandoned_at: None,
         carried_from: None,
         triaged_at: None,
+        to_deepen_since: None,
         created_at: at(CREATED),
         updated_at: at(CREATED),
     }

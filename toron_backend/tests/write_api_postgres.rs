@@ -66,3 +66,9 @@ async fn a_sorted_task_stays_sorted(pool: PgPool) {
 async fn task_carry_over_can_be_undone(pool: PgPool) {
     scenarios::task_carry_over_can_be_undone(&postgres_app(pool)).await;
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn a_task_to_deepen_is_kept_for_older_clients(pool: PgPool) {
+    scenarios::a_task_to_deepen_is_kept_for_older_clients(&postgres_app(pool)).await;
+}

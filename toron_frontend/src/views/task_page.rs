@@ -34,6 +34,10 @@ pub fn TaskPage(id: TaskId) -> Element {
                         let id = id.clone();
                         move |_| store.assign_to_today(&id)
                     },
+                    on_toggle_to_deepen: {
+                        let id = id.clone();
+                        move |_| store.toggle_to_deepen(&id)
+                    },
                     on_abandon: {
                         let id = id.clone();
                         move |_| store.abandon_task(&id)

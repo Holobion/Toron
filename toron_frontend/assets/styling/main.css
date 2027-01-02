@@ -96,6 +96,20 @@ body {
     font-size: 0.8rem;
 }
 
+#tasks .task-to-deepen,
+#planning .task-to-deepen {
+    border-color: #3c4658;
+    color: #b39ddb;
+    background-color: transparent;
+    font-size: 0.8rem;
+}
+
+#tasks .to-deepen-toggle[aria-pressed="true"] {
+    border: 1px solid #b39ddb;
+    color: #b39ddb;
+    background-color: transparent;
+}
+
 @media (min-width: 768px) {
     .task-item {
         grid-template-columns: auto 1fr auto;

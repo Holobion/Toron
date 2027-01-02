@@ -39,6 +39,7 @@ async fn stored_task(pool: &PgPool, title: &str) -> Task {
         abandoned_at: draft.abandoned_at,
         carried_from: draft.carried_from,
         triaged_at: draft.triaged_at,
+        to_deepen_since: draft.to_deepen_since,
         created_at: draft.created_at,
         updated_at: draft.updated_at,
         deleted_at: None,
@@ -359,4 +360,5 @@ async fn tasks_of_release_0_1_1_survive_the_migrations(pool: PgPool) {
     assert_eq!(task.abandoned_at, None);
     assert_eq!(task.carried_from, None);
     assert_eq!(task.triaged_at, None);
+    assert_eq!(task.to_deepen_since, None);
 }

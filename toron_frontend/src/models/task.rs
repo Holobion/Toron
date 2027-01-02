@@ -26,6 +26,8 @@ pub struct Task {
     pub carried_from: Option<LocalDate>,
     /// When the user sorted the task after capturing it; `None` while it is still to be sorted.
     pub triaged_at: Option<Timestamp>,
+    /// Since when the user wants to deepen the task; `None` unless it is marked so.
+    pub to_deepen_since: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -46,6 +48,11 @@ impl Task {
     /// Returns whether the task is still to be done: neither finished nor abandoned.
     pub fn is_open(&self) -> bool {
         self.abandoned_at.is_none() && !self.status.is_done()
+    }
+
+    /// Returns whether the task is open and marked "to deepen".
+    pub fn is_to_deepen(&self) -> bool {
+        self.to_deepen_since.is_some() && self.is_open()
     }
 
     /// Returns whether the task is open although its last day is before `today`.
@@ -93,6 +100,7 @@ mod tests {
             abandoned_at: None,
             carried_from: None,
             triaged_at: None,
+            to_deepen_since: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

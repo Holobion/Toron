@@ -54,6 +54,12 @@ pub use leftover_list::{LeftoverActions, LeftoverList};
 mod carried_over_badge;
 pub use carried_over_badge::CarriedOverBadge;
 
+mod to_deepen_badge;
+pub use to_deepen_badge::ToDeepenBadge;
+
+mod to_deepen_button;
+pub use to_deepen_button::ToDeepenButton;
+
 mod planned_list;
 pub use planned_list::{PlannedList, PlanningTask};
 

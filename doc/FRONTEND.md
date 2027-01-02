@@ -147,7 +147,7 @@ Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
 | `TORON_E2E_STARTUP_TIMEOUT_SECS` | `600` | How long to wait for the first build |
 
 The sync tests (`e2e/tests/sync.rs`, and the two-device test of `triage.rs`,
-`carry_over.rs`, `daily_ritual.rs`, `reminders.rs` and `search.rs`) need the whole Compose stack, since they
+`carry_over.rs`, `daily_ritual.rs`, `reminders.rs`, `search.rs` and `to_deepen.rs`) need the whole Compose stack, since they
 check that two browser sessions signed in as the same user see each other's
 changes and that changes made offline (Chrome network emulation) are uploaded when
 the connection returns. They are `#[ignore]`d in a plain `cargo test`; start the
@@ -505,6 +505,7 @@ day, and `TodayView` shows them:
 | --- | --- | --- |
 | `Aujourd'hui` | `En cours`, or dated today or earlier | Due day (late tasks first), priority, time |
 | `7 prochains jours` (hidden when empty) | Dated one of the seven days after today | Day, priority, time |
+| `À approfondir` (hidden when empty) | [Marked to deepen](#to-deepen) and in none of the parts above | Priority, then the one marked for the longest time |
 | `N tâches sans date` (hidden when none) | `À faire` without a date; a link to the `À faire et en cours` list | |
 
 - A task is dated by its first day, so a time window that is running belongs to
@@ -524,6 +525,22 @@ schedule moves to today: a time stays the same, a window keeps its times and
 length, and a deadline, or the absence of a date, becomes a deadline today. A
 `Backlog` task becomes `À faire`. The previous date is replaced. Covered by
 `e2e/tests/today_view.rs`.
+
+### To deepen
+
+`À approfondir` (`ToDeepenButton`), on the task page and on each capture of the
+triage, marks a task or an idea to come back to, or removes the mark (see
+[the rules](DATA_MODEL.md#marking-a-task-to-deepen)). Every list shows the mark as a
+badge (`ToDeepenBadge`).
+
+- The home page lists these tasks under `À approfondir`. One planned for today or
+  the next seven days stays there instead, with its badge, so that no task is shown
+  twice.
+- The ritual proposes them in its `Choisir` step under `À approfondir ?`, apart from
+  the other suggestions. They need no step and no answer: one press plans a task for the
+  day, and going on leaves the rest marked for another evening.
+
+Covered by `e2e/tests/to_deepen.rs`.
 
 ### Search
 
@@ -558,7 +575,7 @@ and does not change under the user.
 | --- | --- | --- |
 | `Trier` | New captures | A day, a priority, or to abandon |
 | `Décider` (skipped when empty) | Unfinished tasks | To keep, postpone, finish or abandon |
-| `Choisir` | What is planned, and suggestions | What to add to the day |
+| `Choisir` | What is planned, suggestions, and tasks [to deepen](#to-deepen) | What to add to the day |
 | `L'essentiel` | What is planned | The most important task |
 
 - **Nothing is lost by leaving.** Every decision is stored when it is made, and
@@ -580,7 +597,7 @@ Covered by `e2e/tests/daily_ritual.rs`.
 **Triage.** `TriageList` shows the captured tasks still to be sorted
 (`new_captures`, see [the rule](DATA_MODEL.md#sorting-captures)), oldest first. Each
 one has its editors in place: `Aujourd'hui`, `Demain` or `Autre…` for the day
-(`DayChoice`), the priority, and `Abandonner`. What a task still lacks
+(`DayChoice`), the priority, `À approfondir` and `Abandonner`. What a task still lacks
 (`Task::missing_fields`) is highlighted; today that is only the day, since every
 task has a priority. Every choice is saved at once, and a sorted task stays in
 place until `Continuer`, so that nothing jumps under the pointer. That button marks
