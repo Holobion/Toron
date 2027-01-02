@@ -1,7 +1,7 @@
 use crate::{
     components::{
         badge::Badge,
-        button::{Button, ButtonSize, ButtonVariant},
+        button::{Button, ButtonVariant},
         card::{Card, CardContent, CardHeader, CardTitle},
         labels::{status_action_label, sync_status_label},
         schedule_labels::schedule_label,
@@ -30,12 +30,11 @@ pub fn TaskDetail(
     rsx! {
         div { class: "task-detail-view",
             Button {
-                variant: ButtonVariant::Ghost,
-                size: ButtonSize::Icon,
+                variant: ButtonVariant::Outline,
                 class: "task-detail-back",
                 aria_label: "Retour aux tâches",
                 onclick: move |_| on_back.call(()),
-                "<"
+                "← Retour"
             }
             Card { class: "task-detail-card",
                 if is_editing() {

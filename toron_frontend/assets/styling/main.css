@@ -107,12 +107,7 @@ body {
 }
 
 .task-detail-back {
-    border: 1px solid #3c4658;
-    border-radius: 6px;
-    padding: 10px 14px;
-    color: #ffffff;
-    cursor: pointer;
-    background-color: #1b202b;
+    margin: 12px 0 0 12px;
 }
 
 .task-detail-card {
@@ -127,6 +122,10 @@ body {
 @media (min-width: 768px) {
     .task-detail-view {
         padding: 24px;
+    }
+
+    .task-detail-back {
+        margin: 0;
     }
 
     .task-detail-card {
