@@ -256,7 +256,9 @@ priorities, while periods, placement on the timeline and overload warnings come
 with Phase 9 (9.5). The evening starts at 18:00 until 9.1 makes it a setting. 5.5 done:
 [reminders](FRONTEND.md#reminders) are browser notifications, shown only while
 Toron is open in a tab; notifications with the app closed need a push service or
-the native builds (11.2, 11.3).
+the native builds (11.2, 11.3). 5.7 done: the home page
+[searches](FRONTEND.md#search) the tasks in memory, which needs no index
+([ADR 0003](adr/0003-search.md)).
 
 | # | Story | How |
 | --- | --- | --- |

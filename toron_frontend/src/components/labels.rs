@@ -126,6 +126,14 @@ pub fn empty_list_label(filter: TaskFilter) -> &'static str {
     }
 }
 
+/// Returns the French sentence saying that `count` results are not shown.
+pub fn hidden_results_label(count: usize) -> String {
+    match count {
+        1 => "1 autre résultat. Précise ta recherche.".to_owned(),
+        count => format!("{count} autres résultats. Précise ta recherche."),
+    }
+}
+
 /// Returns the French name of what a captured task still lacks.
 pub fn missing_field_label(field: MissingField) -> &'static str {
     match field {

@@ -7,11 +7,11 @@ use crate::{
 };
 use dioxus::prelude::*;
 
-/// A row of buttons, one per view of `views`; the `selected` one is highlighted and pressing another calls `on_select`.
+/// A row of buttons, one per view of `views`; the `selected` one, if any, is highlighted and pressing another calls `on_select`.
 #[component]
 pub fn HomeViewBar(
     views: Vec<HomeView>,
-    selected: HomeView,
+    selected: Option<HomeView>,
     on_select: EventHandler<HomeView>,
 ) -> Element {
     rsx! {
@@ -20,8 +20,8 @@ pub fn HomeViewBar(
                 Button {
                     key: "{home_view_label(view)}",
                     class: "task-filter",
-                    variant: if view == selected { ButtonVariant::Primary } else { ButtonVariant::Outline },
-                    aria_pressed: view == selected,
+                    variant: if Some(view) == selected { ButtonVariant::Primary } else { ButtonVariant::Outline },
+                    aria_pressed: Some(view) == selected,
                     onclick: move |_| on_select.call(view),
                     "{home_view_label(view)}"
                 }

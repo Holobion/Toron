@@ -147,7 +147,7 @@ Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
 | `TORON_E2E_STARTUP_TIMEOUT_SECS` | `600` | How long to wait for the first build |
 
 The sync tests (`e2e/tests/sync.rs`, and the two-device test of `triage.rs`,
-`carry_over.rs`, `daily_ritual.rs` and `reminders.rs`) need the whole Compose stack, since they
+`carry_over.rs`, `daily_ritual.rs`, `reminders.rs` and `search.rs`) need the whole Compose stack, since they
 check that two browser sessions signed in as the same user see each other's
 changes and that changes made offline (Chrome network emulation) are uploaded when
 the connection returns. They are `#[ignore]`d in a plain `cargo test`; start the
@@ -524,6 +524,28 @@ schedule moves to today: a time stays the same, a window keeps its times and
 length, and a deadline, or the absence of a date, becomes a deadline today. A
 `Backlog` task becomes `À faire`. The previous date is replaced. Covered by
 `e2e/tests/today_view.rs`.
+
+### Search
+
+The field at the top of the home page searches the titles, descriptions and
+activity entries of every task, as the user types. The results replace the view
+below it until the field is emptied (`Effacer` or Escape) or a view is chosen.
+Opening a task and coming back keeps them.
+
+- Every word must be found, whole or in part, anywhere in the task. Case, accents
+  and ligatures do not matter (`oeuf` finds `Œufs`), and no character is an
+  operator.
+- Tasks still to be done come first. Finished and abandoned ones follow under
+  `Terminées et abandonnées`, since an old note is often what one looks for. Deleted
+  tasks and entries are never found.
+- In each part, the tasks whose title contains every word come first, then the
+  latest changed. When a word is only in the description or the activity, the result
+  shows an excerpt.
+- At most 50 results are shown; the page then says how many others there are.
+
+`models/task_search.rs` does the work on the tasks in memory, so it needs no
+network; [ADR 0003](adr/0003-search.md) says why it does not use SQLite's full-text
+index. Covered by `e2e/tests/search.rs`.
 
 ### Planning page
 

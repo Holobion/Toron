@@ -81,6 +81,12 @@ pub use activity_log::ActivityLog;
 mod home_view_bar;
 pub use home_view_bar::HomeViewBar;
 
+mod search_field;
+pub use search_field::SearchField;
+
+mod search_results;
+pub use search_results::SearchResultsView;
+
 mod legacy_import_offer;
 pub use legacy_import_offer::LegacyImportOffer;
 
