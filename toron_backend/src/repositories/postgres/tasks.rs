@@ -33,7 +33,7 @@ impl TaskRepository for PgTaskRepository {
     async fn find(&self, id: TaskId) -> Result<Option<Task>, RepositoryError> {
         sqlx::query_as::<_, TaskRow>(
             "SELECT id, owner_id, title, description, status::text AS status,
-                    created_at, updated_at, deleted_at
+                    schedule, created_at, updated_at, deleted_at
              FROM tasks WHERE id = $1",
         )
         .bind(id.as_uuid())
@@ -45,12 +45,13 @@ impl TaskRepository for PgTaskRepository {
 
     async fn upsert(&self, task: &Task) -> Result<WriteOutcome, RepositoryError> {
         let result = sqlx::query(
-            "INSERT INTO tasks (id, owner_id, title, description, status, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5::task_status, $6, $7)
+            "INSERT INTO tasks (id, owner_id, title, description, status, schedule, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5::task_status, $6, $7, $8)
              ON CONFLICT (id) DO UPDATE SET
                  title = EXCLUDED.title,
                  description = EXCLUDED.description,
                  status = EXCLUDED.status,
+                 schedule = EXCLUDED.schedule,
                  updated_at = EXCLUDED.updated_at
              WHERE tasks.owner_id = EXCLUDED.owner_id AND tasks.deleted_at IS NULL",
         )
@@ -59,6 +60,7 @@ impl TaskRepository for PgTaskRepository {
         .bind(task.title.as_str())
         .bind(task.description.as_str())
         .bind(task.status.as_str())
+        .bind(task.schedule.to_string())
         .bind(task.created_at.as_datetime())
         .bind(task.updated_at.as_datetime())
         .execute(&self.pool)
@@ -69,13 +71,15 @@ impl TaskRepository for PgTaskRepository {
     async fn update(&self, task: &Task) -> Result<WriteOutcome, RepositoryError> {
         let result = sqlx::query(
             "UPDATE tasks
-             SET title = $2, description = $3, status = $4::task_status, updated_at = $5
-             WHERE id = $1 AND owner_id = $6 AND deleted_at IS NULL",
+             SET title = $2, description = $3, status = $4::task_status, schedule = $5,
+                 updated_at = $6
+             WHERE id = $1 AND owner_id = $7 AND deleted_at IS NULL",
         )
         .bind(task.id.as_uuid())
         .bind(task.title.as_str())
         .bind(task.description.as_str())
         .bind(task.status.as_str())
+        .bind(task.schedule.to_string())
         .bind(task.updated_at.as_datetime())
         .bind(task.owner_id.as_uuid())
         .execute(&self.pool)

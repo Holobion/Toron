@@ -44,12 +44,13 @@ title="Replicated task $run_id"
 
 curl -fsS -o /dev/null -X PUT \
     -H "authorization: Bearer $owner_token" -H 'content-type: application/json' \
-    -d "$(printf '{"title":"%s","status":"todo","created_at":"2026-01-31T09:30:00Z","updated_at":"2026-01-31T09:30:00Z"}' "$title")" \
+    -d "$(printf '{"title":"%s","status":"todo","schedule":"at:2027-01-02T14:00","created_at":"2026-01-31T09:30:00Z","updated_at":"2026-01-31T09:30:00Z"}' "$title")" \
     "$backend/api/tasks/$task_id"
 
 for attempt in 1 2 3 4 5; do
     owner_stream="$(read_sync_stream "$owner_token")"
     if grep -q "$title" <<<"$owner_stream"; then
+        grep -q 'at:2027-01-02T14:00' <<<"$owner_stream" || fail "the task arrived without its schedule"
         echo "check-sync: the owner receives the task"
         break
     fi

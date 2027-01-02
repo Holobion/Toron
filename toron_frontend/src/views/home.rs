@@ -27,13 +27,14 @@ pub fn Home() -> Element {
             TaskFilterBar { selected: filter, on_select: move |next| store.set_filter(next) }
             TaskList {
                 tasks,
+                today: store.today(),
                 empty_message: empty_list_label(filter).to_owned(),
                 on_select: move |task: Task| {
                     navigator.push(Route::TaskPage { id: task.id });
                 },
                 on_toggle: move |task: Task| store.toggle_done(&task.id),
             }
-            QuickCapture { on_add: move |title| store.add_task(title) }
+            QuickCapture { today: store.today(), on_add: move |task| store.add_task(task) }
         }
     }
 }

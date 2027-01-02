@@ -55,15 +55,16 @@ impl fmt::Display for UploadMappingError {
     }
 }
 
-const TASK_PUT_FIELDS: [&str; 6] = [
+const TASK_PUT_FIELDS: [&str; 7] = [
     "owner_id",
     "title",
     "description",
     "status",
+    "schedule",
     "created_at",
     "updated_at",
 ];
-const TASK_PATCH_FIELDS: [&str; 4] = ["title", "description", "status", "updated_at"];
+const TASK_PATCH_FIELDS: [&str; 5] = ["title", "description", "status", "schedule", "updated_at"];
 const CONTRIBUTION_PUT_FIELDS: [&str; 5] =
     ["task_id", "owner_id", "content", "created_at", "updated_at"];
 const CONTRIBUTION_PATCH_FIELDS: [&str; 2] = ["content", "updated_at"];
@@ -161,6 +162,7 @@ mod tests {
             "PUT",
             "tasks",
             json!({"owner_id": "o", "title": "T", "description": "", "status": "todo",
+                   "schedule": "deadline:2027-01-08",
                    "created_at": "c", "updated_at": "u", "deleted_at": null}),
         ))
         .expect("requests");
@@ -170,6 +172,7 @@ mod tests {
         let body = requests[0].body.as_ref().expect("body");
         assert_eq!(body["title"], "T");
         assert_eq!(body["description"], "");
+        assert_eq!(body["schedule"], "deadline:2027-01-08");
         assert!(body.get("deleted_at").is_none());
     }
 
@@ -178,13 +181,13 @@ mod tests {
         let requests = upload_requests(&entry(
             "PATCH",
             "tasks",
-            json!({"status": "done", "updated_at": "u", "unknown": 1}),
+            json!({"status": "done", "schedule": "whenever", "updated_at": "u", "unknown": 1}),
         ))
         .expect("requests");
         assert_eq!(requests[0].method, UploadMethod::Patch);
         assert_eq!(
             requests[0].body,
-            Some(json!({"status": "done", "updated_at": "u"}))
+            Some(json!({"status": "done", "schedule": "whenever", "updated_at": "u"}))
         );
     }
 

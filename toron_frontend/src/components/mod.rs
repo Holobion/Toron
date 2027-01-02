@@ -4,6 +4,7 @@ mod navbar;
 pub use navbar::Navbar;
 
 pub mod labels;
+pub mod schedule_labels;
 
 mod auth_form;
 pub use auth_form::{AuthForm, AuthMode};
@@ -16,6 +17,9 @@ pub use task_list::TaskList;
 
 mod task_status_badge;
 pub use task_status_badge::TaskStatusBadge;
+
+mod schedule_editor;
+pub use schedule_editor::ScheduleEditor;
 
 mod task_edit_form;
 pub use task_edit_form::TaskEditForm;

@@ -38,6 +38,35 @@ async fn task_lifecycle() {
 }
 
 #[tokio::test]
+async fn task_schedule_is_kept_for_older_clients() {
+    scenarios::task_schedule_is_kept_for_older_clients(&memory_app()).await;
+}
+
+#[tokio::test]
+async fn invalid_schedules_are_rejected() {
+    let (app, user) = app_and_user().await;
+    let task = create_task(&app, &user).await;
+    let uri = format!("/api/tasks/{task}");
+    for schedule in [
+        "window:2027-01-02T14:00/2027-01-02T13:00",
+        "deadline:2027-02-30",
+        "at:2027-01-02T14:00Z",
+        "tomorrow",
+    ] {
+        let mut replacement = task_body("Write");
+        replacement["schedule"] = json!(schedule);
+        for (method, body) in [
+            (Method::PUT, replacement),
+            (Method::PATCH, json!({ "schedule": schedule })),
+        ] {
+            let (status, body) = send_as(&app, &user.token, method, &uri, Some(body)).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{schedule}");
+            assert_eq!(field_names(&body), ["schedule"]);
+        }
+    }
+}
+
+#[tokio::test]
 async fn users_are_isolated() {
     scenarios::users_are_isolated(&memory_app()).await;
 }
@@ -186,7 +215,7 @@ async fn malformed_requests_are_rejected() {
     let task_uri = format!("/api/tasks/{}", new_task_id());
 
     let mut with_extra = task_body("Write");
-    with_extra["priority"] = json!(1);
+    with_extra["colour"] = json!("red");
     let wrong_type = json!({ "title": 42 });
     for body in [with_extra, wrong_type, json!([])] {
         let (status, response) =

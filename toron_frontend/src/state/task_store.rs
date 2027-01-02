@@ -1,15 +1,15 @@
-use super::{use_session_store, user_sync::UserSync, StoreError};
+use super::{day_changes, use_session_store, user_sync::UserSync, StoreError};
 use crate::{
     models::{
-        Contribution, ContributionContent, NewTask, Task, TaskDescription, TaskFilter, TaskId,
-        TaskStatus, TaskTitle, UserId,
+        Contribution, ContributionContent, LocalDate, NewTask, Task, TaskEdit, TaskFilter, TaskId,
+        TaskStatus, UserId,
     },
     repositories::{
         contributions_from_json, tasks_from_json, ContributionRepository, LoadedRows,
         PowerSyncContributionRepository, PowerSyncTaskRepository, TaskRepository,
         TaskRepositoryError,
     },
-    services::{ContributionService, LegacyData, SystemClock, TaskService, UuidGenerator},
+    services::{today, ContributionService, LegacyData, SystemClock, TaskService, UuidGenerator},
     storage::StorageError,
     sync::{
         write_queue, ConnectionStatus, DatabaseError, QueueStatus, Snapshot, SyncState, WriteQueue,
@@ -49,6 +49,7 @@ pub struct TaskStore {
     saving: Signal<bool>,
     sync: Signal<SyncState>,
     filter: Signal<TaskFilter>,
+    today: Signal<LocalDate>,
     last_error: Signal<Option<StoreError>>,
 }
 
@@ -103,6 +104,7 @@ impl TaskStore {
             saving: Signal::new(false),
             sync: Signal::new(SyncState::default()),
             filter: Signal::new(TaskFilter::default()),
+            today: Signal::new(today()),
             last_error: Signal::new(None),
         };
         let sync = UserSync {
@@ -236,29 +238,43 @@ impl TaskStore {
         current.set(filter);
     }
 
+    /// Returns the current day on this device; views that read it re-render when the day changes.
+    pub fn today(&self) -> LocalDate {
+        *self.today.read()
+    }
+
+    /// Reads the calendar again, in case the day changed since the app was opened.
+    pub(super) fn refresh_today(&self) {
+        let mut current = self.today;
+        let now = today();
+        if *current.peek() != now {
+            current.set(now);
+        }
+    }
+
     /// Returns the error of the latest failed action, if any.
     pub fn last_error(&self) -> Option<StoreError> {
         self.last_error.read().clone()
     }
 
-    /// Creates a `Backlog` task with `title` and switches the home list to the backlog, so the new task is visible.
+    /// Creates a `Backlog` task from `input` and switches the home list to the backlog, so the new task is visible.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
-    pub fn add_task(&self, title: TaskTitle) {
+    pub fn add_task(&self, input: NewTask) {
         let mut tasks = self.tasks;
-        let outcome = tasks.write().create(NewTask::titled(title));
+        let outcome = tasks.write().create(input);
         if outcome.is_ok() {
             self.set_filter(TaskFilter::Backlog);
         }
         self.record(outcome);
     }
 
-    /// Replaces the title and the description of the task `id`.
+    /// Replaces the editable values of the task `id` with `edit`.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
-    pub fn edit_task(&self, id: &TaskId, title: TaskTitle, description: TaskDescription) {
+    pub fn edit_task(&self, id: &TaskId, edit: TaskEdit) {
         let mut tasks = self.tasks;
-        let outcome = tasks.write().edit(id, title, description);
+        let outcome = tasks.write().edit(id, edit);
         self.record(outcome);
     }
 
@@ -390,6 +406,7 @@ pub fn provide_task_store(user: &UserId) -> TaskStore {
             }
         }
     });
+    use_future(move || day_changes::follow(store));
     use_context_provider(move || store)
 }
 

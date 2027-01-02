@@ -1,5 +1,6 @@
 //! Application state shared by every view through the Dioxus context.
 
+mod day_changes;
 mod session_store;
 mod store_error;
 mod task_store;

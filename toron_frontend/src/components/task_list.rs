@@ -1,15 +1,16 @@
 use crate::{
-    components::{labels::sync_status_label, TaskStatusBadge},
-    models::Task,
+    components::{labels::sync_status_label, schedule_labels::schedule_label, TaskStatusBadge},
+    models::{LocalDate, Task, TaskSchedule},
 };
 use dioxus::prelude::*;
 
 /// Renders the task list, or `empty_message` when there is none. Selecting a task (click, Enter or Space)
 /// calls `on_select` with it; clicking its checkbox calls `on_toggle` with it instead.
-/// The arrow keys move the focus to the previous or next task.
+/// Schedules are written as read on `today`. The arrow keys move the focus to the previous or next task.
 #[component]
 pub fn TaskList(
     tasks: Vec<Task>,
+    today: LocalDate,
     empty_message: String,
     on_select: EventHandler<Task>,
     on_toggle: EventHandler<Task>,
@@ -59,6 +60,9 @@ pub fn TaskList(
                         }
                         span { class: if task.status.is_done() { "task-title task-done" } else { "task-title" }, " {task.title.as_str()}" }
                         TaskStatusBadge { status: task.status }
+                        if task.schedule != TaskSchedule::Whenever {
+                            span { class: "task-schedule", "{schedule_label(task.schedule, today)}" }
+                        }
                         small { " — {sync_status_label(&task.sync_status)}" }
                     }
                 }

@@ -1,16 +1,21 @@
 //! Domain models used across the frontend.
 
 mod access_token;
+mod civil;
 mod contribution;
 mod contribution_content;
 mod contribution_id;
 mod email_address;
+mod local_time;
 mod password;
+mod schedule_draft;
 mod session;
 mod task;
 mod task_description;
+mod task_edit;
 mod task_filter;
 mod task_id;
+mod task_schedule;
 mod task_status;
 mod task_title;
 mod timestamp;
@@ -24,14 +29,20 @@ pub use contribution_id::ContributionId;
 #[allow(unused_imports)]
 pub use email_address::{EmailAddress, EmailError, MAX_EMAIL_LENGTH};
 #[allow(unused_imports)]
+pub use local_time::{LocalDate, LocalDateTime, LocalTimeError, TimeOfDay, Weekday};
+#[allow(unused_imports)]
 pub use password::{Password, PasswordError, MAX_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH};
+pub use schedule_draft::{captured_schedule, ScheduleDraft, ScheduleDraftError, ScheduleKind};
 pub use session::Session;
 #[allow(unused_imports)]
 pub use task::{NewTask, SyncStatus, Task};
 #[allow(unused_imports)]
 pub use task_description::{TaskDescription, TaskDescriptionError, MAX_DESCRIPTION_LENGTH};
+pub use task_edit::TaskEdit;
 pub use task_filter::TaskFilter;
 pub use task_id::TaskId;
+#[allow(unused_imports)]
+pub use task_schedule::{TaskSchedule, TaskScheduleError, TimeWindow};
 pub use task_status::TaskStatus;
 #[allow(unused_imports)]
 pub use task_title::{TaskTitle, TaskTitleError, MAX_TITLE_LENGTH};

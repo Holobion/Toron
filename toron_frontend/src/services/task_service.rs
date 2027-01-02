@@ -1,5 +1,5 @@
 use crate::{
-    models::{NewTask, SyncStatus, Task, TaskDescription, TaskId, TaskStatus, TaskTitle},
+    models::{NewTask, SyncStatus, Task, TaskDescription, TaskEdit, TaskId, TaskStatus, TaskTitle},
     repositories::{TaskRepository, TaskRepositoryError},
 };
 
@@ -45,6 +45,7 @@ where
             title: input.title,
             description: input.description,
             status: TaskStatus::Backlog,
+            schedule: input.schedule,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -81,18 +82,14 @@ where
         self.change(id, |task| task.description = description)
     }
 
-    /// Replaces the title and the description of the task `id` in one change.
+    /// Replaces the editable values of the task `id` with `edit`, in one change.
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
-    pub fn edit(
-        &mut self,
-        id: &TaskId,
-        title: TaskTitle,
-        description: TaskDescription,
-    ) -> Result<Task, TaskRepositoryError> {
+    pub fn edit(&mut self, id: &TaskId, edit: TaskEdit) -> Result<Task, TaskRepositoryError> {
         self.change(id, |task| {
-            task.title = title;
-            task.description = description;
+            task.title = edit.title;
+            task.description = edit.description;
+            task.schedule = edit.schedule;
         })
     }
 
@@ -127,7 +124,7 @@ where
 mod tests {
     use super::*;
     use crate::{
-        models::Timestamp,
+        models::{TaskSchedule, Timestamp},
         repositories::MockTaskRepository,
         services::{SequentialIdGenerator, StepClock},
     };
@@ -202,20 +199,39 @@ mod tests {
     }
 
     #[test]
-    fn edits_title_and_description_in_one_change() {
+    fn creates_tasks_with_their_schedule() {
+        let schedule = TaskSchedule::parse("at:2027-01-02T14:00").expect("schedule");
+        let task = service()
+            .create(NewTask {
+                schedule,
+                ..NewTask::titled(title("Appeler"))
+            })
+            .expect("task should be created");
+        assert_eq!(task.schedule, schedule);
+        assert_eq!(task.status, TaskStatus::Backlog);
+    }
+
+    #[test]
+    fn edits_every_value_in_one_change() {
         let mut service = service();
         let task = create(&mut service, "Lire");
+
+        let schedule = TaskSchedule::parse("deadline:2027-01-08").expect("schedule");
 
         let edited = service
             .edit(
                 &task.id,
-                title("Lire un livre"),
-                TaskDescription::parse("Roman").expect("valid description"),
+                TaskEdit {
+                    title: title("Lire un livre"),
+                    description: TaskDescription::parse("Roman").expect("valid description"),
+                    schedule,
+                },
             )
             .expect("task should be edited");
 
         assert_eq!(edited.title.as_str(), "Lire un livre");
         assert_eq!(edited.description.as_str(), "Roman");
+        assert_eq!(edited.schedule, schedule);
         assert_eq!(edited.updated_at, Timestamp::from_millis(101));
     }
 

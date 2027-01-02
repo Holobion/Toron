@@ -1,4 +1,6 @@
-use crate::models::{SyncStatus, Task, TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp};
+use crate::models::{
+    SyncStatus, Task, TaskDescription, TaskId, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
+};
 use serde::{Deserialize, Serialize};
 
 /// A stored record that does not hold valid data.
@@ -64,7 +66,8 @@ impl From<StoredSyncStatus> for SyncStatus {
     }
 }
 
-/// The stored (JSON) shape of a [`Task`]: plain values, validated again when read back.
+/// The stored (JSON) shape of a [`Task`] in the versions that used the browser storage: plain
+/// values, validated again when read back. Tasks had no schedule then.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct StoredTask {
     id: String,
@@ -104,6 +107,7 @@ impl TryFrom<StoredTask> for Task {
             title: TaskTitle::parse(&stored.title).map_err(|_| InvalidRecord)?,
             description: TaskDescription::parse(&stored.description).map_err(|_| InvalidRecord)?,
             status: stored.status.into(),
+            schedule: TaskSchedule::default(),
             created_at: Timestamp::from_millis(stored.created_at),
             updated_at: Timestamp::from_millis(stored.updated_at),
             deleted_at: stored.deleted_at.map(Timestamp::from_millis),

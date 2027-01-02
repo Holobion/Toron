@@ -36,7 +36,7 @@ impl TaskFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{SyncStatus, TaskDescription, TaskId, TaskTitle, Timestamp};
+    use crate::models::{SyncStatus, TaskDescription, TaskId, TaskSchedule, TaskTitle, Timestamp};
 
     fn task(id: &str, status: TaskStatus) -> Task {
         Task {
@@ -44,6 +44,7 @@ mod tests {
             title: TaskTitle::parse(id).expect("title"),
             description: TaskDescription::default(),
             status,
+            schedule: TaskSchedule::default(),
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

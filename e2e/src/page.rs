@@ -72,28 +72,82 @@ pub async fn select_filter(driver: &WebDriver, label: &str) -> Result<(), E2eErr
     Ok(())
 }
 
-/// Captures a task titled `title` from the home list, plans it (`Backlog` → `À faire`) and comes
-/// back to the active list, where it is then the only task.
+/// Sets the value of the field matching `css`, as a date or time picker does: typing in those
+/// fields depends on the language of the browser. A `<select>` takes the value of its option.
 ///
-/// Returns the path of the task's detail page, or an [`E2eError::WebDriver`] if a step fails.
-pub async fn create_todo_task(driver: &WebDriver, title: &str) -> Result<String, E2eError> {
+/// Returns an [`E2eError::WebDriver`] if no such field is on screen.
+pub async fn fill_field(driver: &WebDriver, css: &str, value: &str) -> Result<(), E2eError> {
+    let field = driver.find(By::Css(css)).await?;
+    driver
+        .execute(
+            "const [field, value] = arguments;
+             field.value = value;
+             field.dispatchEvent(new Event('input', { bubbles: true }));
+             field.dispatchEvent(new Event('change', { bubbles: true }));",
+            vec![field.to_json()?, value.into()],
+        )
+        .await?;
+    Ok(())
+}
+
+/// Returns the day `offset` days after the browser's current local day, as `YYYY-MM-DD`.
+///
+/// Returns an [`E2eError::WebDriver`] if the script fails.
+pub async fn browser_day(driver: &WebDriver, offset: i32) -> Result<String, E2eError> {
+    let day = driver
+        .execute(
+            "const day = new Date();
+             day.setDate(day.getDate() + arguments[0]);
+             const pad = (number) => String(number).padStart(2, '0');
+             return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;",
+            vec![offset.into()],
+        )
+        .await?;
+    day.convert::<String>().map_err(E2eError::from)
+}
+
+/// Opens the capture form, fills its title and optional date and time, and submits it.
+///
+/// Returns an [`E2eError::WebDriver`] if a step fails.
+pub async fn capture_task(
+    driver: &WebDriver,
+    title: &str,
+    date: Option<&str>,
+    time: Option<&str>,
+) -> Result<(), E2eError> {
     driver
         .find(By::Css(".quick-capture-button"))
         .await?
         .click()
         .await?;
+    if let Some(date) = date {
+        fill_field(driver, ".quick-capture-date", date).await?;
+    }
+    if let Some(time) = time {
+        fill_field(driver, ".quick-capture-time", time).await?;
+    }
     driver
         .find(By::Css(".quick-capture-input"))
         .await?
         .send_keys(title.to_owned() + Key::Enter)
         .await?;
-    driver
-        .find(By::XPath(format!(
-            "//*[contains(@class, 'task-item') and contains(., '{title}')]"
-        )))
-        .await?
-        .click()
-        .await?;
+    Ok(())
+}
+
+/// Returns the locator of the listed task whose text contains `text`.
+pub fn task_containing(text: &str) -> By {
+    By::XPath(format!(
+        "//*[contains(@class, 'task-item') and contains(., \"{text}\")]"
+    ))
+}
+
+/// Captures a task titled `title` from the home list, plans it (`Backlog` → `À faire`) and comes
+/// back to the active list, where it is then the only task.
+///
+/// Returns the path of the task's detail page, or an [`E2eError::WebDriver`] if a step fails.
+pub async fn create_todo_task(driver: &WebDriver, title: &str) -> Result<String, E2eError> {
+    capture_task(driver, title, None, None).await?;
+    driver.find(task_containing(title)).await?.click().await?;
     let path = driver.current_url().await?.path().to_owned();
     driver
         .find(By::Css(".task-detail-advance"))

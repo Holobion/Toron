@@ -240,6 +240,7 @@ boundary and never trusted as raw strings afterwards (rules in
 | `TaskTitle` | Trimmed, 1 to 200 characters (`parse` returns `TaskTitleError`) |
 | `TaskDescription` | Trimmed, 0 to 5000 characters |
 | `TaskStatus` | `Backlog`, `Todo`, `Doing`, `Done` |
+| `TaskSchedule` | `Whenever`, `Deadline`, `At` or `Window`, over `LocalDate` and `LocalDateTime` (no time zone) |
 | `Timestamp` | UTC milliseconds since the Unix epoch |
 
 A task also carries `deleted_at` (soft delete, so a PowerSync-backed
@@ -447,12 +448,27 @@ detail view, and quick capture; the other actions arrive with the next stories.
 ### Editing a task
 
 The detail view shows the description (when there is one) and a `Modifier`
-button that swaps the card for `TaskEditForm`, pre-filled with the title and the
-description. `Enregistrer` parses both values with the same rules as creation
-(`TaskTitle`, `TaskDescription`) and calls the store's `edit_task`, which updates
-both in a single change; an invalid value keeps the form open with a French
+button that swaps the card for `TaskEditForm`, pre-filled with the title, the
+description and the schedule. `Enregistrer` parses every value with the same
+rules as creation and calls the store's `edit_task` with a `TaskEdit`, which
+updates them in a single change; an invalid value keeps the form open with a French
 message, and `Annuler` leaves the task untouched. Covered by
 `e2e/tests/edit_task.rs`.
+
+### Schedule of a task
+
+A task with a schedule shows it in the list and in the detail view, relative to
+today when it is close ("aujourd'hui à 14:00", "demain"). A task without a date
+shows nothing in the list, to keep it calm.
+
+`ScheduleEditor` edits it with a `Quand` list (`Sans date`, `Date limite`, `Date et
+heure`, `Créneau`) and the native date inputs the choice needs. What
+is typed stays in a `ScheduleDraft` until `Enregistrer` turns it into a
+`TaskSchedule`, or explains in French what is missing or wrong.
+
+Today comes from the device's clock (`services/local_calendar.rs`), and
+`state/day_changes.rs` updates it when the day changes while the app is open.
+Covered by `e2e/tests/schedule.rs` and `e2e/tests/sync.rs`.
 
 ### Calm home view
 
@@ -501,8 +517,10 @@ directly. Covered by `e2e/tests/status_change.rs`.
 ### Quick capture
 
 `components/quick_capture.rs` renders a floating "+" button (bottom right) on
-the list view. It opens a one-field form: Enter or `Ajouter` parses the input
-into a `TaskTitle` and calls the store's `add_task`, which creates a `Backlog`
+the list view. It opens a form with a title and two optional fields, `Date` and
+`Heure`: a date alone is a deadline, a time alone is today at that time, both
+are that day at that time, and neither leaves the task without a date. Enter or
+`Ajouter` parses the input into a `NewTask` and calls the store's `add_task`, which creates a `Backlog`
 task and switches the home list to the `Backlog` filter so the new task is
 visible (the detail view's `Planifier` action then moves it to `À faire`); an
 empty or too long title keeps the form open with a French message

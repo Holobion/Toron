@@ -238,6 +238,9 @@ is forgotten.
 **Done when:** the "Today" view shows the right tasks in the right order,
 unfinished tasks carry over, and reminders fire at the right time.
 
+**Progress:** 5.1 done: dates are local, without a time zone
+(see [DATA_MODEL.md](DATA_MODEL.md#time-zones)).
+
 | # | Story | How |
 | --- | --- | --- |
 | 5.1 | Task schedule | `TaskSchedule` enum: `Deadline(date)`, `At(datetime)`, `Window(start, end)` (covers events), `Whenever`. Quick capture accepts an optional time (today) or date. |
@@ -402,9 +405,10 @@ These choices should be confirmed before the phase that needs them:
    compile for the browser; it remains the plan for the desktop and mobile
    builds, behind the same port. See
    [ADR 0002](adr/0002-powersync-client.md).
-5. **Tasks without a date** (Phase 5): the notes say both "a task must always
-   have a date" and "to do whenever possible (no date)". Proposed resolution:
-   `Whenever` is allowed, but such tasks are brought back daily to be planned.
+5. **Tasks without a date** (Phase 5) — decided: `Whenever` is allowed, and is
+   the default, but such tasks are brought back daily to be planned. The notes
+   said both "a task must always have a date" and "to do whenever possible (no
+   date)". The daily reminder comes with stories 5.5 and 5.6.
 6. **User stories vs parent tasks** (Phase 8): separate `UserStory` entity, or
    a task that has subtasks and is hidden from the working view.
 7. **Priority display** (Phase 7): whether project tasks show their own priority

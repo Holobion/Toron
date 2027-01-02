@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use super::{TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp, UserId};
+use super::{TaskDescription, TaskId, TaskSchedule, TaskStatus, TaskTitle, Timestamp, UserId};
 
 /// A task as stored on the server; `deleted_at` is set once it is soft deleted.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -10,6 +10,7 @@ pub struct Task {
     pub title: TaskTitle,
     pub description: TaskDescription,
     pub status: TaskStatus,
+    pub schedule: TaskSchedule,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -26,6 +27,7 @@ pub struct TaskChanges {
     pub title: Option<TaskTitle>,
     pub description: Option<TaskDescription>,
     pub status: Option<TaskStatus>,
+    pub schedule: Option<TaskSchedule>,
 }
 
 impl Task {
@@ -54,6 +56,9 @@ impl Task {
         if let Some(status) = changes.status {
             self.status = status;
         }
+        if let Some(schedule) = changes.schedule {
+            self.schedule = schedule;
+        }
         self.updated_at = updated_at;
         Ok(self)
     }
@@ -62,7 +67,7 @@ impl Task {
 impl TaskChanges {
     /// Returns whether no field would change.
     pub fn is_empty(&self) -> bool {
-        self.title.is_none() && self.description.is_none() && self.status.is_none()
+        *self == Self::default()
     }
 }
 
@@ -81,6 +86,7 @@ mod tests {
             title: TaskTitle::parse("Write").expect("title"),
             description: TaskDescription::default(),
             status: TaskStatus::Backlog,
+            schedule: TaskSchedule::Whenever,
             created_at: at("2026-01-01T10:00:00Z"),
             updated_at: at("2026-01-01T10:00:00Z"),
             deleted_at: None,
@@ -98,6 +104,7 @@ mod tests {
             .expect("valid change");
         assert_eq!(changed.status, TaskStatus::Doing);
         assert_eq!(changed.title.as_str(), "Write");
+        assert_eq!(changed.schedule, TaskSchedule::Whenever);
         assert_eq!(changed.updated_at, at("2026-01-02T10:00:00Z"));
     }
 

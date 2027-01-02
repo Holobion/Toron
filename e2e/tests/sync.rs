@@ -4,35 +4,15 @@ use toron_e2e::{
     E2eError, TestApp,
     account::{TEST_PASSWORD, sign_up, submit_credentials, wait_for},
     network::set_offline,
-    page::{select_filter, wait_until_saved},
+    page::{capture_task, fill_field, select_filter, task_containing, wait_until_saved},
 };
 
 const SYNC_TIMEOUT: Duration = Duration::from_secs(45);
 const POLL: Duration = Duration::from_millis(300);
 
-fn task_with_title(title: &str) -> By {
-    By::XPath(format!(
-        "//*[contains(@class, 'task-item') and contains(., '{title}')]"
-    ))
-}
-
-async fn capture_task(driver: &WebDriver, title: &str) -> Result<(), E2eError> {
-    driver
-        .find(By::Css(".quick-capture-button"))
-        .await?
-        .click()
-        .await?;
-    driver
-        .find(By::Css(".quick-capture-input"))
-        .await?
-        .send_keys(title.to_owned() + thirtyfour::Key::Enter)
-        .await?;
-    Ok(())
-}
-
 async fn wait_for_task(driver: &WebDriver, title: &str) -> Result<(), E2eError> {
     driver
-        .query(task_with_title(title))
+        .query(task_containing(title))
         .wait(SYNC_TIMEOUT, POLL)
         .first()
         .await?;
@@ -79,7 +59,7 @@ async fn a_change_on_one_device_shows_on_the_other() -> Result<(), E2eError> {
     let second = two_devices(&app).await?;
     wait_for_indicator(&app.driver, "up-to-date").await?;
 
-    capture_task(&app.driver, "Venue du premier appareil").await?;
+    capture_task(&app.driver, "Venue du premier appareil", None, None).await?;
 
     select_filter(&second, "Backlog").await?;
     wait_for_task(&second, "Venue du premier appareil").await?;
@@ -99,7 +79,7 @@ async fn changes_made_offline_are_uploaded_when_the_connection_returns() -> Resu
 
     set_offline(&app.driver, true).await?;
     wait_for_indicator(&app.driver, "offline").await?;
-    capture_task(&app.driver, "Écrite hors ligne").await?;
+    capture_task(&app.driver, "Écrite hors ligne", None, None).await?;
     select_filter(&app.driver, "Backlog").await?;
     wait_for_task(&app.driver, "Écrite hors ligne").await?;
     wait_for_xpath(
@@ -117,7 +97,7 @@ async fn changes_made_offline_are_uploaded_when_the_connection_returns() -> Resu
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(
         second
-            .find_all(task_with_title("Écrite hors ligne"))
+            .find_all(task_containing("Écrite hors ligne"))
             .await?
             .is_empty(),
         "the other device sees nothing while the first is offline"
@@ -131,6 +111,51 @@ async fn changes_made_offline_are_uploaded_when_the_connection_returns() -> Resu
         "//*[contains(@class, 'task-item') and contains(., 'Écrite hors ligne') and contains(., 'synchronisée')]",
     )
     .await?;
+
+    second.quit().await?;
+    app.shutdown().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the Compose stack: TORON_E2E_FRONTEND_URL=http://localhost:8000"]
+async fn the_schedule_of_a_task_reaches_the_other_device_and_back() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    let second = two_devices(&app).await?;
+    wait_for_indicator(&app.driver, "up-to-date").await?;
+
+    capture_task(
+        &app.driver,
+        "Rendez-vous",
+        Some("2099-01-08"),
+        Some("14:00"),
+    )
+    .await?;
+    select_filter(&second, "Backlog").await?;
+    wait_for_task(&second, "jeu. 8 janv. 2099 à 14:00").await?;
+
+    second
+        .find(task_containing("Rendez-vous"))
+        .await?
+        .click()
+        .await?;
+    second
+        .find(By::Css(".task-detail-edit"))
+        .await?
+        .click()
+        .await?;
+    fill_field(&second, ".schedule-kind", "whenever").await?;
+    second
+        .find(By::Css(".task-edit-save"))
+        .await?
+        .click()
+        .await?;
+    app.driver
+        .query(By::XPath(
+            "//*[contains(@class, 'task-item') and contains(., 'Rendez-vous') and not(contains(., '2099'))]",
+        ))
+        .wait(SYNC_TIMEOUT, POLL)
+        .first()
+        .await?;
 
     second.quit().await?;
     app.shutdown().await

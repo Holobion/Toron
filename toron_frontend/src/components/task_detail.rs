@@ -4,21 +4,23 @@ use crate::{
         button::{Button, ButtonSize, ButtonVariant},
         card::{Card, CardContent, CardHeader, CardTitle},
         labels::{status_action_label, sync_status_label},
+        schedule_labels::schedule_label,
         TaskEditForm, TaskStatusBadge,
     },
-    models::{Task, TaskDescription, TaskTitle},
+    models::{LocalDate, Task, TaskEdit},
 };
 use dioxus::prelude::*;
 
-/// Renders the detail view of `task` (title, status, sync status). The back button calls `on_back`,
+/// Renders the detail view of `task` (title, schedule as read on `today`, status, sync status). The back button calls `on_back`,
 /// the action button calls `on_advance` to move the task to its next status, the edit form calls `on_edit`
-/// with the new title and description, and the delete button asks for a confirmation before calling `on_delete`. `children` are shown at the bottom of the card.
+/// with the new values, and the delete button asks for a confirmation before calling `on_delete`. `children` are shown at the bottom of the card.
 #[component]
 pub fn TaskDetail(
     task: Task,
+    today: LocalDate,
     on_back: EventHandler<()>,
     on_advance: EventHandler<()>,
-    on_edit: EventHandler<(TaskTitle, TaskDescription)>,
+    on_edit: EventHandler<TaskEdit>,
     on_delete: EventHandler<()>,
     children: Element,
 ) -> Element {
@@ -59,6 +61,10 @@ pub fn TaskDetail(
                         variant: ButtonVariant::Outline,
                         onclick: move |_| is_editing.set(true),
                         "Modifier"
+                    }
+                    p { class: "task-detail-schedule",
+                        strong { "Quand : " }
+                        "{schedule_label(task.schedule, today)}"
                     }
                     p {
                         strong { "État : " }
