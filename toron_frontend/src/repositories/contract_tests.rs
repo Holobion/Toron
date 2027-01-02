@@ -245,6 +245,52 @@ mod powersync {
     }
 
     #[test]
+    fn a_plan_downloaded_meanwhile_is_completed_on_sqlite() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let day = LocalDate::parse("2027-01-04").expect("day");
+        let task = |raw| Some(TaskId::parse(raw).expect("id"));
+        let (chosen, other) = (
+            task("11111111-1111-4111-8111-111111111111"),
+            task("22222222-2222-4222-8222-222222222222"),
+        );
+        let mut save = |plan: &DailyPlan| {
+            let mut repository =
+                PowerSyncDailyPlanRepository::new(owner(), Snapshot::default(), writes.clone());
+            repository.save(plan.clone()).expect("saved");
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            block_on(load_daily_plans(&database)).expect("read").rows
+        };
+        let downloaded = DailyPlan {
+            top_task_id: other,
+            completed_at: Some(Timestamp::from_millis(1_500)),
+            ..DailyPlan::new(&owner(), day, Timestamp::from_millis(1_000))
+        };
+        save(&downloaded);
+
+        let decided = DailyPlan {
+            top_task_id: chosen.clone(),
+            ..DailyPlan::new(&owner(), day, Timestamp::from_millis(2_000))
+        };
+        let merged = DailyPlan {
+            top_task_id: chosen,
+            updated_at: Timestamp::from_millis(2_000),
+            ..downloaded
+        };
+        assert_eq!(save(&decided), vec![merged.clone()]);
+
+        let same_choice = DailyPlan {
+            updated_at: Timestamp::from_millis(3_000),
+            ..decided
+        };
+        assert_eq!(
+            save(&same_choice),
+            vec![merged],
+            "a row with only a new updated_at would be refused by the backend"
+        );
+    }
+
+    #[test]
     fn shown_reminders_are_recorded_once_on_sqlite() {
         let database = SqliteTestDatabase::open();
         let (writes, mut receiver) = write_queue();

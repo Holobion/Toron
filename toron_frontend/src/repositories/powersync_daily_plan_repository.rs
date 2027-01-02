@@ -1,6 +1,6 @@
 use super::{
     loaded_rows::LoadedRows,
-    sql_daily_plan::{insert_daily_plan, update_daily_plan, DailyPlanRow, DAILY_PLANS_QUERY},
+    sql_daily_plan::{create_daily_plan, update_daily_plan, DailyPlanRow, DAILY_PLANS_QUERY},
     DailyPlanRepository,
 };
 use crate::{
@@ -63,8 +63,7 @@ impl DailyPlanRepository for PowerSyncDailyPlanRepository {
             self.snapshot
                 .replace_matching(plan.clone(), |stored| stored.id == plan.id);
         } else {
-            self.writes
-                .enqueue(vec![insert_daily_plan(&self.owner, &plan)])?;
+            self.writes.enqueue(create_daily_plan(&self.owner, &plan))?;
             self.snapshot.push(plan.clone());
         }
         Ok(plan)

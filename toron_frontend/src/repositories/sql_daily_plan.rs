@@ -12,7 +12,17 @@ pub const DAILY_PLANS_QUERY: &str =
 
 const INSERT_DAILY_PLAN: &str = "INSERT INTO daily_plans \
      (id, owner_id, day, triaged_at, top_task_id, completed_at, created_at, updated_at) \
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 \
+     WHERE NOT EXISTS (SELECT 1 FROM daily_plans WHERE id = ?1)";
+
+/// Writes nothing when the row already holds these decisions: the backend refuses a change of
+/// `updated_at` alone.
+const COMPLETE_DAILY_PLAN: &str = "UPDATE daily_plans \
+     SET triaged_at = COALESCE(?2, triaged_at), top_task_id = COALESCE(?3, top_task_id), \
+     completed_at = COALESCE(?4, completed_at), updated_at = ?5 \
+     WHERE id = ?1 AND (COALESCE(?2, triaged_at) IS NOT triaged_at \
+     OR COALESCE(?3, top_task_id) IS NOT top_task_id \
+     OR COALESCE(?4, completed_at) IS NOT completed_at)";
 
 const UPDATE_DAILY_PLAN: &str = "UPDATE daily_plans \
      SET triaged_at = ?, top_task_id = ?, completed_at = ?, updated_at = ? WHERE id = ?";
@@ -59,8 +69,27 @@ impl TryFrom<DailyPlanRow> for DailyPlan {
     }
 }
 
-/// Returns the statement storing the new `plan` of `owner`.
-pub fn insert_daily_plan(owner: &UserId, plan: &DailyPlan) -> SqlStatement {
+/// Returns the statements storing the new `plan` of `owner`. When another device's plan of that day
+/// was downloaded meanwhile, they add what `plan` settles to it. The tables of PowerSync are views,
+/// which do not accept `ON CONFLICT`.
+pub fn create_daily_plan(owner: &UserId, plan: &DailyPlan) -> Vec<SqlStatement> {
+    vec![insert_daily_plan(owner, plan), complete_daily_plan(plan)]
+}
+
+fn complete_daily_plan(plan: &DailyPlan) -> SqlStatement {
+    SqlStatement::new(
+        COMPLETE_DAILY_PLAN,
+        vec![
+            plan.id.to_string().into(),
+            plan.triaged_at.map(Timestamp::to_rfc3339).into(),
+            plan.top_task_id.as_ref().map(ToString::to_string).into(),
+            plan.completed_at.map(Timestamp::to_rfc3339).into(),
+            plan.updated_at.to_rfc3339().into(),
+        ],
+    )
+}
+
+fn insert_daily_plan(owner: &UserId, plan: &DailyPlan) -> SqlStatement {
     SqlStatement::new(
         INSERT_DAILY_PLAN,
         vec![
