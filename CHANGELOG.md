@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/Holobion/Toron/compare/v0.1.1...v0.1.2) (2027-01-02)
+
+
+### Features
+
+* **planning:** add the daily planning ritual and reminders ([#8](https://github.com/Holobion/Toron/issues/8)) ([f9974c0](https://github.com/Holobion/Toron/commit/f9974c04acdae8453d197f53c03b5d59383a284c))
+
 ## [0.1.1](https://github.com/Holobion/Toron/compare/v0.1.0...v0.1.1) (2027-01-02)
 
 
