@@ -1,15 +1,22 @@
-use super::{day_changes, use_session_store, user_sync::UserSync, StoreError};
+mod planning;
+mod reminders;
+
+use super::{day_changes, use_session_store, user_sync::UserSync, StoreError, Undo};
 use crate::{
     models::{
-        Contribution, ContributionContent, HomeView, LocalDate, NewTask, Task, TaskEdit, TaskId,
-        TaskStatus, UserId,
+        Contribution, ContributionContent, DailyPlan, DayPart, HomeView, LocalDate, NewTask,
+        ReminderId, Task, TaskEdit, TaskId, TaskStatus, UserId,
     },
     repositories::{
-        contributions_from_json, tasks_from_json, ContributionRepository, LoadedRows,
-        PowerSyncContributionRepository, PowerSyncTaskRepository, TaskRepository,
-        TaskRepositoryError,
+        contributions_from_json, daily_plans_from_json, shown_reminders_from_json, tasks_from_json,
+        ContributionRepository, LoadedRows, PowerSyncContributionRepository,
+        PowerSyncDailyPlanRepository, PowerSyncReminderRepository, PowerSyncTaskRepository,
+        TaskRepository, TaskRepositoryError,
     },
-    services::{today, ContributionService, LegacyData, SystemClock, TaskService, UuidGenerator},
+    services::{
+        local_now, ContributionService, LegacyData, PlanningService, ReminderService, SystemClock,
+        TaskService, UuidGenerator,
+    },
     storage::StorageError,
     sync::{
         write_queue, ConnectionStatus, DatabaseError, QueueStatus, Snapshot, SyncState, WriteQueue,
@@ -21,6 +28,8 @@ use std::{cell::RefCell, rc::Rc};
 type AppTaskService = TaskService<PowerSyncTaskRepository, UuidGenerator, SystemClock>;
 type AppContributionService =
     ContributionService<PowerSyncContributionRepository, UuidGenerator, SystemClock>;
+type AppPlanningService = PlanningService<PowerSyncDailyPlanRepository, SystemClock>;
+type AppReminderService = ReminderService<PowerSyncReminderRepository, SystemClock>;
 
 #[cfg_attr(
     not(target_arch = "wasm32"),
@@ -41,8 +50,12 @@ pub struct TaskStore {
     user: Signal<UserId>,
     tasks: Signal<AppTaskService>,
     contributions: Signal<AppContributionService>,
+    planning: Signal<AppPlanningService>,
+    reminders: Signal<AppReminderService>,
     task_rows: Signal<Snapshot<Task>>,
     contribution_rows: Signal<Snapshot<Contribution>>,
+    daily_plan_rows: Signal<Snapshot<DailyPlan>>,
+    shown_reminder_rows: Signal<Snapshot<ReminderId>>,
     writes: Signal<WriteQueue>,
     revision: Signal<u64>,
     loaded: Signal<LoadedTables>,
@@ -50,6 +63,8 @@ pub struct TaskStore {
     sync: Signal<SyncState>,
     home_view: Signal<HomeView>,
     today: Signal<LocalDate>,
+    day_part: Signal<DayPart>,
+    undo: Signal<Option<Undo>>,
     last_error: Signal<Option<StoreError>>,
 }
 
@@ -58,11 +73,13 @@ pub struct TaskStore {
 struct LoadedTables {
     tasks: bool,
     contributions: bool,
+    daily_plans: bool,
+    shown_reminders: bool,
 }
 
 impl LoadedTables {
     fn is_complete(self) -> bool {
-        self.tasks && self.contributions
+        self.tasks && self.contributions && self.daily_plans && self.shown_reminders
     }
 }
 
@@ -77,6 +94,8 @@ impl TaskStore {
     fn create(user: &UserId) -> (Self, UserSync) {
         let task_rows = Snapshot::default();
         let contribution_rows = Snapshot::default();
+        let daily_plan_rows = Snapshot::default();
+        let shown_reminder_rows = Snapshot::default();
         let (writes, receiver) = write_queue();
         let tasks = TaskService::new(
             PowerSyncTaskRepository::new(user.clone(), task_rows.clone(), writes.clone()),
@@ -92,19 +111,44 @@ impl TaskStore {
             UuidGenerator,
             SystemClock,
         );
+        let planning = PlanningService::new(
+            user.clone(),
+            PowerSyncDailyPlanRepository::new(
+                user.clone(),
+                daily_plan_rows.clone(),
+                writes.clone(),
+            ),
+            SystemClock,
+        );
+        let reminders = ReminderService::new(
+            user.clone(),
+            PowerSyncReminderRepository::new(
+                user.clone(),
+                shown_reminder_rows.clone(),
+                writes.clone(),
+            ),
+            SystemClock,
+        );
+        let now = local_now();
         let store = Self {
             user: Signal::new(user.clone()),
             tasks: Signal::new(tasks),
             contributions: Signal::new(contributions),
+            planning: Signal::new(planning),
+            reminders: Signal::new(reminders),
             task_rows: Signal::new(task_rows.clone()),
             contribution_rows: Signal::new(contribution_rows.clone()),
+            daily_plan_rows: Signal::new(daily_plan_rows),
+            shown_reminder_rows: Signal::new(shown_reminder_rows),
             writes: Signal::new(writes),
             revision: Signal::new(0),
             loaded: Signal::new(LoadedTables::default()),
             saving: Signal::new(false),
             sync: Signal::new(SyncState::default()),
             home_view: Signal::new(HomeView::default()),
-            today: Signal::new(today()),
+            today: Signal::new(now.date),
+            day_part: Signal::new(DayPart::at(now.time)),
+            undo: Signal::new(None),
             last_error: Signal::new(None),
         };
         let sync = UserSync {
@@ -162,6 +206,28 @@ impl TaskStore {
         }
     }
 
+    /// Replaces the daily plans, like [`Self::apply_task_rows`].
+    pub(super) fn apply_daily_plan_rows(&self, json: &str) {
+        if !self.writes.read().is_idle() {
+            return;
+        }
+        match daily_plans_from_json(json) {
+            Ok(loaded) => self.replace_daily_plan_rows(loaded),
+            Err(error) => self.report_database_error(error),
+        }
+    }
+
+    /// Replaces the shown reminders, like [`Self::apply_task_rows`].
+    pub(super) fn apply_shown_reminder_rows(&self, json: &str) {
+        if !self.writes.read().is_idle() {
+            return;
+        }
+        match shown_reminders_from_json(json) {
+            Ok(loaded) => self.replace_shown_reminder_rows(loaded),
+            Err(error) => self.report_database_error(error),
+        }
+    }
+
     pub(super) fn replace_task_rows(&self, loaded: LoadedRows<Task>) {
         self.task_rows.read().replace(loaded.rows);
         let mut tables = self.loaded;
@@ -174,6 +240,22 @@ impl TaskStore {
         self.contribution_rows.read().replace(loaded.rows);
         let mut tables = self.loaded;
         tables.write().contributions = true;
+        self.report_unreadable(loaded.error);
+        self.bump();
+    }
+
+    pub(super) fn replace_daily_plan_rows(&self, loaded: LoadedRows<DailyPlan>) {
+        self.daily_plan_rows.read().replace(loaded.rows);
+        let mut tables = self.loaded;
+        tables.write().daily_plans = true;
+        self.report_unreadable(loaded.error);
+        self.bump();
+    }
+
+    pub(super) fn replace_shown_reminder_rows(&self, loaded: LoadedRows<ReminderId>) {
+        self.shown_reminder_rows.read().replace(loaded.rows);
+        let mut tables = self.loaded;
+        tables.write().shown_reminders = true;
         self.report_unreadable(loaded.error);
         self.bump();
     }
@@ -243,12 +325,17 @@ impl TaskStore {
         *self.today.read()
     }
 
-    /// Reads the calendar again, in case the day changed since the app was opened.
-    pub(super) fn refresh_today(&self) {
-        let mut current = self.today;
-        let now = today();
-        if *current.peek() != now {
-            current.set(now);
+    /// Reads the calendar and the clock again, in case the day or its part changed since the app
+    /// was opened.
+    pub(super) fn refresh_now(&self) {
+        let now = local_now();
+        let (mut today, mut day_part) = (self.today, self.day_part);
+        if *today.peek() != now.date {
+            today.set(now.date);
+        }
+        let part = DayPart::at(now.time);
+        if *day_part.peek() != part {
+            day_part.set(part);
         }
     }
 
@@ -274,7 +361,7 @@ impl TaskStore {
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn edit_task(&self, id: &TaskId, edit: TaskEdit) {
         let mut tasks = self.tasks;
-        let outcome = tasks.write().edit(id, edit);
+        let outcome = tasks.write().edit(id, edit, self.today());
         self.record(outcome);
     }
 
@@ -283,7 +370,8 @@ impl TaskStore {
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn assign_to_today(&self, id: &TaskId) {
         let mut tasks = self.tasks;
-        let outcome = tasks.write().assign_to_day(id, self.today());
+        let today = self.today();
+        let outcome = tasks.write().assign_to_day(id, today, today);
         self.record(outcome);
     }
 

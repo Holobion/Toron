@@ -12,12 +12,24 @@ pub enum HomeView {
 
 impl HomeView {
     /// Every view, in the order they are offered.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Today,
         Self::List(TaskFilter::Active),
         Self::List(TaskFilter::Backlog),
         Self::List(TaskFilter::Done),
+        Self::List(TaskFilter::Abandoned),
     ];
+
+    /// Returns the views to offer for `tasks` when `self` is shown: the abandoned tasks are only
+    /// offered when there are some.
+    pub fn offered(self, tasks: &[Task]) -> Vec<Self> {
+        let abandoned = Self::List(TaskFilter::Abandoned);
+        let has_abandoned = tasks.iter().any(Task::is_abandoned);
+        Self::ALL
+            .into_iter()
+            .filter(|view| *view != abandoned || has_abandoned || self == abandoned)
+            .collect()
+    }
 
     /// Returns the view in which `task`, just captured on the day `today`, is visible.
     pub fn showing_captured(task: &Task, today: LocalDate) -> Self {
@@ -44,6 +56,9 @@ mod tests {
             status: TaskStatus::Backlog,
             schedule: TaskSchedule::parse(schedule).expect(schedule),
             priority: TaskPriority::default(),
+            abandoned_at: None,
+            carried_from: None,
+            triaged_at: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

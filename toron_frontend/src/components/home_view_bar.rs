@@ -7,12 +7,16 @@ use crate::{
 };
 use dioxus::prelude::*;
 
-/// A row of buttons, one per [`HomeView`]; the `selected` one is highlighted and pressing another calls `on_select`.
+/// A row of buttons, one per view of `views`; the `selected` one is highlighted and pressing another calls `on_select`.
 #[component]
-pub fn HomeViewBar(selected: HomeView, on_select: EventHandler<HomeView>) -> Element {
+pub fn HomeViewBar(
+    views: Vec<HomeView>,
+    selected: HomeView,
+    on_select: EventHandler<HomeView>,
+) -> Element {
     rsx! {
         div { class: "task-filter-bar", role: "group", aria_label: "Filtrer les tâches",
-            for view in HomeView::ALL {
+            for view in views {
                 Button {
                     key: "{home_view_label(view)}",
                     class: "task-filter",

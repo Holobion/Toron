@@ -48,6 +48,21 @@ async fn task_priority_is_kept_for_older_clients() {
 }
 
 #[tokio::test]
+async fn task_abandonment_can_be_undone() {
+    scenarios::task_abandonment_can_be_undone(&memory_app()).await;
+}
+
+#[tokio::test]
+async fn a_sorted_task_stays_sorted() {
+    scenarios::a_sorted_task_stays_sorted(&memory_app()).await;
+}
+
+#[tokio::test]
+async fn task_carry_over_can_be_undone() {
+    scenarios::task_carry_over_can_be_undone(&memory_app()).await;
+}
+
+#[tokio::test]
 async fn invalid_schedules_are_rejected() {
     let (app, user) = app_and_user().await;
     let task = create_task(&app, &user).await;

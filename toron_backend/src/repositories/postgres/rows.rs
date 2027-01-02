@@ -1,11 +1,11 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
     domain::{
-        Contribution, ContributionContent, ContributionId, Task, TaskDescription, TaskId,
-        TaskTitle, Timestamp, UserId,
+        Contribution, ContributionContent, ContributionId, DailyPlan, DailyPlanId, LocalDate, Task,
+        TaskDescription, TaskId, TaskTitle, Timestamp, UserId,
     },
     repositories::RepositoryError,
 };
@@ -20,6 +20,9 @@ pub struct TaskRow {
     status: String,
     schedule: String,
     priority: String,
+    abandoned_at: Option<DateTime<Utc>>,
+    carried_from: Option<NaiveDate>,
+    triaged_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
@@ -35,6 +38,18 @@ pub struct ContributionRow {
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
+}
+
+/// A `daily_plans` row as read from PostgreSQL, before validation.
+#[derive(Debug, FromRow)]
+pub struct DailyPlanRow {
+    id: Uuid,
+    owner_id: Uuid,
+    day: NaiveDate,
+    top_task_id: Option<Uuid>,
+    completed_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
 }
 
 fn corrupt(table: &'static str, id: Uuid) -> impl Fn(&dyn std::fmt::Display) -> RepositoryError {
@@ -59,6 +74,13 @@ impl TryFrom<TaskRow> for Task {
             status: row.status.parse().map_err(|e| corrupt(&e))?,
             schedule: row.schedule.parse().map_err(|e| corrupt(&e))?,
             priority: row.priority.parse().map_err(|e| corrupt(&e))?,
+            abandoned_at: row.abandoned_at.map(Timestamp::from_datetime),
+            carried_from: row
+                .carried_from
+                .map(LocalDate::from_date)
+                .transpose()
+                .map_err(|e| corrupt(&e))?,
+            triaged_at: row.triaged_at.map(Timestamp::from_datetime),
             created_at: Timestamp::from_datetime(row.created_at),
             updated_at: Timestamp::from_datetime(row.updated_at),
             deleted_at: row.deleted_at.map(Timestamp::from_datetime),
@@ -80,6 +102,28 @@ impl TryFrom<ContributionRow> for Contribution {
             created_at: Timestamp::from_datetime(row.created_at),
             updated_at: Timestamp::from_datetime(row.updated_at),
             deleted_at: row.deleted_at.map(Timestamp::from_datetime),
+        })
+    }
+}
+
+impl TryFrom<DailyPlanRow> for DailyPlan {
+    type Error = RepositoryError;
+
+    /// Validates a stored row into a [`DailyPlan`].
+    fn try_from(row: DailyPlanRow) -> Result<Self, Self::Error> {
+        let corrupt = corrupt("daily_plans", row.id);
+        Ok(Self {
+            id: DailyPlanId::from_uuid(row.id).map_err(|e| corrupt(&e))?,
+            owner_id: UserId::from_uuid(row.owner_id).map_err(|e| corrupt(&e))?,
+            day: LocalDate::from_date(row.day).map_err(|e| corrupt(&e))?,
+            top_task_id: row
+                .top_task_id
+                .map(TaskId::from_uuid)
+                .transpose()
+                .map_err(|e| corrupt(&e))?,
+            completed_at: row.completed_at.map(Timestamp::from_datetime),
+            created_at: Timestamp::from_datetime(row.created_at),
+            updated_at: Timestamp::from_datetime(row.updated_at),
         })
     }
 }

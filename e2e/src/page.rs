@@ -106,6 +106,21 @@ pub async fn browser_day(driver: &WebDriver, offset: i32) -> Result<String, E2eE
     day.convert::<String>().map_err(E2eError::from)
 }
 
+/// Returns the browser's current local time, as `HH:MM`.
+///
+/// Returns an [`E2eError::WebDriver`] if the script fails.
+pub async fn browser_time(driver: &WebDriver) -> Result<String, E2eError> {
+    let time = driver
+        .execute(
+            "const pad = (number) => String(number).padStart(2, '0');
+             const now = new Date();
+             return `${pad(now.getHours())}:${pad(now.getMinutes())}`;",
+            Vec::new(),
+        )
+        .await?;
+    time.convert::<String>().map_err(E2eError::from)
+}
+
 /// Opens the capture form, fills its title and optional date and time, and submits it.
 ///
 /// Returns an [`E2eError::WebDriver`] if a step fails.
@@ -161,4 +176,42 @@ pub async fn create_todo_task(driver: &WebDriver, title: &str) -> Result<String,
         .await?;
     select_filter(driver, "À faire et en cours").await?;
     Ok(path)
+}
+
+/// Returns the texts of the elements matching `css`, in page order.
+///
+/// Returns an [`E2eError::WebDriver`] if the page cannot be queried.
+pub async fn texts(driver: &WebDriver, css: &str) -> Result<Vec<String>, E2eError> {
+    let mut texts = Vec::new();
+    for element in driver.find_all(By::Css(css)).await? {
+        texts.push(element.text().await?);
+    }
+    Ok(texts)
+}
+
+/// Clicks the first element matching `css`, once it is on screen.
+///
+/// Returns an [`E2eError::WebDriver`] if there is none or it cannot be clicked.
+pub async fn click(driver: &WebDriver, css: &str) -> Result<(), E2eError> {
+    driver.query(By::Css(css)).first().await?.click().await?;
+    Ok(())
+}
+
+/// Opens the planning page from the navigation bar and waits until its tasks are loaded.
+///
+/// Returns an [`E2eError::WebDriver`] if the link or the page is missing.
+pub async fn open_planning(driver: &WebDriver) -> Result<(), E2eError> {
+    click(driver, "#navbar a[href='/planification']").await?;
+    driver.query(By::Css("#planning section")).first().await?;
+    Ok(())
+}
+
+/// Goes on to the next step of the planning ritual, and waits until the step whose section has the
+/// class `section` is shown.
+///
+/// Returns an [`E2eError::WebDriver`] if that step is not the next one.
+pub async fn next_planning_step(driver: &WebDriver, section: &str) -> Result<(), E2eError> {
+    click(driver, ".planning-next").await?;
+    driver.query(By::Css(format!(".{section}"))).first().await?;
+    Ok(())
 }

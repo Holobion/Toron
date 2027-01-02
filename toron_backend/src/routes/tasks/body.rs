@@ -1,15 +1,15 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    domain::{Task, TaskChanges, TaskDescription, TaskTitle, Timestamp, UserId},
-    routes::fields::FieldErrors,
+    domain::{LocalDate, Task, TaskChanges, TaskDescription, TaskTitle, Timestamp, UserId},
+    routes::fields::{FieldErrors, NullableField, present},
     services::{FieldError, TaskDraft},
 };
 
 /// Body of `PUT /api/tasks/{id}`: the complete task. Every field is checked, and all invalid
 /// fields are reported together; `description` may be omitted (no description), and
-/// `owner_id`, when sent, must be the signed-in user. Clients older than `schedule` and
-/// `priority` do not send them: see [`TaskDraft`].
+/// `owner_id`, when sent, must be the signed-in user. Clients older than `schedule`, `priority`,
+/// `abandoned_at`, `carried_from` and `triaged_at` do not send them: see [`TaskDraft`].
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutTaskRequest {
@@ -19,11 +19,16 @@ pub struct PutTaskRequest {
     status: Option<String>,
     schedule: Option<String>,
     priority: Option<String>,
+    abandoned_at: Option<String>,
+    carried_from: Option<String>,
+    triaged_at: Option<String>,
     created_at: Option<String>,
     updated_at: Option<String>,
 }
 
 /// Body of `PATCH /api/tasks/{id}`: the fields to change, and optionally when they changed.
+/// `"abandoned_at": null` resumes an abandoned task, and `"carried_from": null` forgets that the
+/// task was carried over.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PatchTaskRequest {
@@ -32,6 +37,11 @@ pub struct PatchTaskRequest {
     status: Option<String>,
     schedule: Option<String>,
     priority: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    abandoned_at: NullableField,
+    #[serde(default, deserialize_with = "present")]
+    carried_from: NullableField,
+    triaged_at: Option<String>,
     updated_at: Option<String>,
 }
 
@@ -45,6 +55,9 @@ pub struct TaskResponse {
     status: &'static str,
     schedule: String,
     priority: &'static str,
+    abandoned_at: Option<String>,
+    carried_from: Option<String>,
+    triaged_at: Option<String>,
     created_at: String,
     updated_at: String,
     deleted_at: Option<String>,
@@ -67,6 +80,18 @@ impl PutTaskRequest {
         let status = errors.required("status", body.status.as_deref(), str::parse);
         let schedule = errors.optional("schedule", body.schedule.as_deref(), str::parse);
         let priority = errors.optional("priority", body.priority.as_deref(), str::parse);
+        let abandoned_at = errors.optional(
+            "abandoned_at",
+            body.abandoned_at.as_deref(),
+            Timestamp::parse,
+        );
+        let carried_from = errors.optional(
+            "carried_from",
+            body.carried_from.as_deref(),
+            LocalDate::parse,
+        );
+        let triaged_at =
+            errors.optional("triaged_at", body.triaged_at.as_deref(), Timestamp::parse);
         let created_at =
             errors.required("created_at", body.created_at.as_deref(), Timestamp::parse);
         let updated_at =
@@ -78,6 +103,9 @@ impl PutTaskRequest {
                 status: status?,
                 schedule,
                 priority,
+                abandoned_at,
+                carried_from,
+                triaged_at,
                 created_at: created_at?,
                 updated_at: updated_at?,
             })
@@ -102,6 +130,9 @@ impl PatchTaskRequest {
             status: errors.optional("status", self.status.as_deref(), str::parse),
             schedule: errors.optional("schedule", self.schedule.as_deref(), str::parse),
             priority: errors.optional("priority", self.priority.as_deref(), str::parse),
+            abandoned_at: errors.change("abandoned_at", &self.abandoned_at, Timestamp::parse),
+            carried_from: errors.change("carried_from", &self.carried_from, LocalDate::parse),
+            triaged_at: errors.optional("triaged_at", self.triaged_at.as_deref(), Timestamp::parse),
         };
         let updated_at =
             errors.optional("updated_at", self.updated_at.as_deref(), Timestamp::parse);
@@ -119,6 +150,9 @@ impl From<Task> for TaskResponse {
             status: task.status.as_str(),
             schedule: task.schedule.to_string(),
             priority: task.priority.as_str(),
+            abandoned_at: task.abandoned_at.map(|at| at.to_string()),
+            carried_from: task.carried_from.map(|day| day.to_string()),
+            triaged_at: task.triaged_at.map(|at| at.to_string()),
             created_at: task.created_at.to_string(),
             updated_at: task.updated_at.to_string(),
             deleted_at: task.deleted_at.map(|at| at.to_string()),

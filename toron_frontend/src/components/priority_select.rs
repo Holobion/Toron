@@ -1,9 +1,9 @@
 use crate::{components::labels::task_priority_description, models::TaskPriority};
 use dioxus::prelude::*;
 
-/// The priority field of a form: a list of every priority. A choice is written to `priority`.
+/// A list of every priority, with `priority` selected; a choice calls `on_select`.
 #[component]
-pub fn PrioritySelect(priority: Signal<TaskPriority>) -> Element {
+pub fn PrioritySelect(priority: TaskPriority, on_select: EventHandler<TaskPriority>) -> Element {
     rsx! {
         label {
             "Priorité"
@@ -11,14 +11,14 @@ pub fn PrioritySelect(priority: Signal<TaskPriority>) -> Element {
                 class: "priority-select",
                 onchange: move |event| {
                     if let Some(choice) = TaskPriority::from_name(&event.value()) {
-                        priority.set(choice);
+                        on_select.call(choice);
                     }
                 },
                 for option in TaskPriority::ALL {
                     option {
                         key: "{option.as_str()}",
                         value: option.as_str(),
-                        selected: option == priority(),
+                        selected: option == priority,
                         "{task_priority_description(option)}"
                     }
                 }

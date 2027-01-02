@@ -42,6 +42,22 @@ impl LocalDate {
             .filter(|date| date.to_string() == raw)
             .ok_or(LocalDateError)
     }
+
+    /// Builds the day from a stored date.
+    ///
+    /// Returns [`LocalDateError`] for a year before 1970 or after 9999.
+    pub fn from_date(date: NaiveDate) -> Result<Self, LocalDateError> {
+        if is_supported(date) {
+            Ok(Self(date))
+        } else {
+            Err(LocalDateError)
+        }
+    }
+
+    /// Returns the day as a calendar date.
+    pub fn as_date(self) -> NaiveDate {
+        self.0
+    }
 }
 
 impl fmt::Display for LocalDate {

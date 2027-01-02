@@ -146,7 +146,8 @@ Tests live in `e2e/tests/`; the harness lives in `e2e/src/` (`config`,
 | `TORON_E2E_HEADLESS` | `true` | Set to `false` to watch the browser |
 | `TORON_E2E_STARTUP_TIMEOUT_SECS` | `600` | How long to wait for the first build |
 
-The sync tests (`e2e/tests/sync.rs`) need the whole Compose stack, since they
+The sync tests (`e2e/tests/sync.rs`, and the two-device test of `triage.rs`,
+`carry_over.rs`, `daily_ritual.rs` and `reminders.rs`) need the whole Compose stack, since they
 check that two browser sessions signed in as the same user see each other's
 changes and that changes made offline (Chrome network emulation) are uploaded when
 the connection returns. They are `#[ignore]`d in a plain `cargo test`; start the
@@ -154,7 +155,7 @@ stack (`docker compose up -d --build --wait`, which publishes the backend on por
 `3000`, so stop any other backend first) and run:
 
 ```bash
-TORON_E2E_FRONTEND_URL=http://localhost:8000 cargo test --test sync -- --include-ignored
+TORON_E2E_FRONTEND_URL=http://localhost:8000 cargo test -- --ignored
 ```
 
 The `Compose stack` job of the Backend CI workflow runs them. `TestApp::second_session`
@@ -362,7 +363,8 @@ views ─ TaskStore (state/) ─ services ─ repository traits ─ PowerSync re
 PowerSync records every local change in its `ps_crud` queue. The bridge hands each
 transaction to `TransactionUploader` (`sync/upload_transaction.rs`), which turns it
 into requests (`UploadRequest`) sent by `ChangeUploader` to the backend write API
-(`PUT`/`PATCH`/`DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`) with
+(`PUT`/`PATCH`/`DELETE` on `/api/tasks/{id}`, `/api/contributions/{id}`,
+`/api/daily-plans/{id}` and `/api/reminders/{id}`) with
 the user's access token (`HttpWriteApi`). A soft-deleted row is sent as `DELETE`.
 
 - `401`: the token is refreshed once through the refresh cookie
@@ -370,7 +372,9 @@ the user's access token (`HttpWriteApi`). A soft-deleted row is sent as `DELETE`
   refreshed before it expires (`valid_token`, one minute margin, read from the JWT
   `exp`). Tokens are never logged.
 - Network failure, `5xx`, `408`, `429` or no token: the transaction stays queued and
-  is retried with exponential backoff (1 s, doubling, up to 60 s: `Backoff`).
+  is retried with exponential backoff (1 s, doubling, up to 60 s: `Backoff`). So is a
+  `404` on a `PUT`: the backend is older than the app and does not know that kind of
+  record yet.
 - Any other refusal (`400`, `403`, `404` on an update, `409`, `422`) can never
   succeed: the row is recorded in `upload_failures` (kind and attempts), the
   transaction is completed so the queue moves on, and the row shows "échec de
@@ -505,6 +509,8 @@ day, and `TodayView` shows them:
 
 - A task is dated by its first day, so a time window that is running belongs to
   today. It is late (`En retard`) once its last day has passed.
+- The most important task of the day, chosen in the
+  [daily ritual](#planning-page), comes before all others.
 - On the same day and with the same priority, a task with a time comes before
   one without.
 - The week is the next seven days, not the calendar week, so that it is not
@@ -518,6 +524,97 @@ schedule moves to today: a time stays the same, a window keeps its times and
 length, and a deadline, or the absence of a date, becomes a deadline today. A
 `Backlog` task becomes `À faire`. The previous date is replaced. Covered by
 `e2e/tests/today_view.rs`.
+
+### Planning page
+
+`/planification` (`views/planning/`, linked from the navigation bar) is the daily
+ritual: it prepares a day in four short steps. Before 18:00 (`DayPart`) it plans
+today, and from 18:00 it plans tomorrow. The day is chosen when the page opens
+and does not change under the user.
+
+| Step (`RitualStep`) | Shows | Decides |
+| --- | --- | --- |
+| `Trier` | New captures | A day, a priority, or to abandon |
+| `Décider` (skipped when empty) | Unfinished tasks | To keep, postpone, finish or abandon |
+| `Choisir` | What is planned, and suggestions | What to add to the day |
+| `L'essentiel` | What is planned | The most important task |
+
+- **Nothing is lost by leaving.** Every decision is stored when it is made, and
+  no step is: the page resumes at the first step with something to decide, on
+  this device or another. Any step can also be opened from the list at the top.
+- **Suggestions** (`DayAgenda`) are the tasks that can move: without a date, or
+  with a later deadline. Deadlines within two days of the planned day come
+  first, then the priority, the earliest deadline and the oldest task. Five are
+  shown at first. Adding one plans it for the day, like `Faire aujourd'hui`.
+  Periods of the day, projects and workload come with Phase 9.
+- **The most important task** is proposed from the priorities. It comes first in
+  the Today view, with a badge, until it is finished.
+- **Skipped in the evening**, the ritual is offered the next morning: the Today
+  view shows a `RitualBanner` as long as the day to plan is not planned and there
+  are open tasks.
+
+Covered by `e2e/tests/daily_ritual.rs`.
+
+**Triage.** `TriageList` shows the captured tasks still to be sorted
+(`new_captures`, see [the rule](DATA_MODEL.md#sorting-captures)), oldest first. Each
+one has its editors in place: `Aujourd'hui`, `Demain` or `Autre…` for the day
+(`DayChoice`), the priority, and `Abandonner`. What a task still lacks
+(`Task::missing_fields`) is highlighted; today that is only the day, since every
+task has a priority. Every choice is saved at once, and a sorted task stays in
+place until `Continuer`, so that nothing jumps under the pointer. That button marks
+the tasks on screen as sorted, and no other. A task may be
+left without a day.
+
+`TriageList` only receives tasks and handlers (`TriageActions`): the weekly
+ritual (story 9.6) can use it with other tasks. Later fields (project, estimate)
+are a new `MissingField` and a new editor.
+
+**Unfinished tasks.** `LeftoverList` shows the open tasks whose last day is before
+the planned day (`leftovers`), earliest first. What is planned for today joins
+them once its time is over, or from 18:00 when it has no time. Each takes one press: `Garder
+pour demain` (the time is kept), `Reporter d'une semaine`, `C'est fait` or
+`Abandonner`; `Tout garder` keeps them all. New captures are left out until they
+are sorted. A task moved later this way, or any other, shows `Reporté depuis …`
+in the lists and on its page (`CarriedOverBadge`), see
+[the rule](DATA_MODEL.md#carrying-a-task-over). Covered by
+`e2e/tests/carry_over.rs`.
+
+**Undo.** These actions are one press without a confirmation, and the `UndoBar`
+offers to go back. The store remembers the tasks as they were before the last
+action, until the user goes to another step or leaves the page. An action made on
+another page is not offered there: the task may have changed since.
+
+**Abandoned tasks** leave every list and are found under the `Abandonnées`
+filter, which appears once there is one. `Reprendre` on the task page brings the
+task back as it was. Covered by `e2e/tests/triage.rs`.
+
+### Reminders
+
+A task is reminded at its time, and the evening reminds to plan the next day (see
+[the rules](DATA_MODEL.md#reminder)). A click on a notification opens the task, or
+the planning page. Covered by `e2e/tests/reminders.rs`.
+
+**They only work while Toron is open in a tab**, even in the background, and the
+interface says so: there is no push service. They also need HTTPS (or
+`localhost`), and do not work in the browsers of Android, which only accept
+notifications from a service worker, nor on an iPhone. `ReminderSettings`, under
+the lists of the home page, asks for the permission only when the user presses
+`Activer les rappels`, and otherwise says whether reminders are on, blocked or
+unavailable. Nothing else depends on the permission.
+
+- `models/reminder.rs` derives the reminders from the tasks; `ReminderService`
+  keeps those due now that no device has shown.
+- `state/reminder_watch.rs` checks every 5 seconds, from 15 seconds after the page
+  opens, so that what other devices showed is downloaded first. A browser slows
+  down the timers of a background tab: a reminder may then be a minute late.
+- `notifications/` holds the browser APIs. Native builds have no notifications yet
+  and compile without them.
+
+**Showing a reminder once.** In one browser, the first tab to take a lock named after
+the reminder (Web Locks API) shows it. Between devices, a shown reminder is a
+synchronized row: a page on screen shows a reminder at once, and a page in the
+background waits 15 to 45 seconds for that row first (`ReminderQueue`). Two
+devices still both show it when both are on screen, or when one is offline.
 
 ### Activity log
 

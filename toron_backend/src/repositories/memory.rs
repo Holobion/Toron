@@ -7,13 +7,16 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::{
-    AccountRepository, ContributionRepository, DatabaseProbe, NewAccount, NewRefreshToken,
-    RefreshTokenRepository, RepositoryError, StoredAccount, StoredRefreshToken, TaskRepository,
-    UserRepository, WriteOutcome,
+    AccountRepository, ContributionRepository, DailyPlanRepository, DatabaseProbe, NewAccount,
+    NewRefreshToken, RefreshTokenRepository, ReminderRepository, RepositoryError, StoredAccount,
+    StoredRefreshToken, TaskRepository, UserRepository, WriteOutcome,
 };
 use crate::{
     auth::RefreshTokenDigest,
-    domain::{Contribution, ContributionId, EmailAddress, Task, TaskId, Timestamp, UserId},
+    domain::{
+        Contribution, ContributionId, DailyPlan, DailyPlanChanges, DailyPlanId, EmailAddress,
+        Reminder, ReminderId, Task, TaskId, Timestamp, UserId,
+    },
 };
 
 /// In-memory implementation of every repository, with the same guards as the PostgreSQL one.
@@ -24,6 +27,8 @@ pub struct MemoryStore {
     accounts: Mutex<HashMap<EmailAddress, StoredAccount>>,
     tasks: Mutex<HashMap<TaskId, Task>>,
     contributions: Mutex<HashMap<ContributionId, Contribution>>,
+    daily_plans: Mutex<HashMap<DailyPlanId, DailyPlan>>,
+    reminders: Mutex<HashMap<ReminderId, Reminder>>,
     refresh_tokens: Mutex<HashMap<RefreshTokenDigest, StoredRefreshToken>>,
 }
 
@@ -40,6 +45,11 @@ fn outcome(applied: bool) -> WriteOutcome {
 }
 
 impl MemoryStore {
+    /// Returns how many shown reminders are stored, for any owner.
+    pub fn reminder_count(&self) -> usize {
+        lock(&self.reminders).len()
+    }
+
     /// Returns whether the user `id` exists.
     pub fn has_user(&self, id: UserId) -> bool {
         lock(&self.users).contains(&id)
@@ -180,6 +190,58 @@ impl ContributionRepository for MemoryStore {
         contribution.deleted_at = Some(at);
         contribution.updated_at = contribution.updated_at.max(at);
         Ok(WriteOutcome::Applied)
+    }
+}
+
+#[async_trait]
+impl DailyPlanRepository for MemoryStore {
+    async fn merge(&self, plan: DailyPlan) -> Result<Option<DailyPlan>, RepositoryError> {
+        let mut plans = lock(&self.daily_plans);
+        let merged = match plans.get(&plan.id) {
+            Some(stored) if stored.owner_id != plan.owner_id => return Ok(None),
+            Some(stored) => plan.merged_with(stored),
+            None => plan,
+        };
+        plans.insert(merged.id, merged.clone());
+        Ok(Some(merged))
+    }
+
+    async fn change(
+        &self,
+        owner: UserId,
+        id: DailyPlanId,
+        changes: &DailyPlanChanges,
+        updated_at: Timestamp,
+    ) -> Result<Option<DailyPlan>, RepositoryError> {
+        let mut plans = lock(&self.daily_plans);
+        let stored = plans.get(&id).filter(|plan| plan.owner_id == owner);
+        let Some(stored) = stored.cloned() else {
+            return Ok(None);
+        };
+        let changed = stored.with_changes(changes, updated_at);
+        plans.insert(id, changed.clone());
+        Ok(Some(changed))
+    }
+}
+
+#[async_trait]
+impl ReminderRepository for MemoryStore {
+    async fn record(&self, reminder: &Reminder) -> Result<WriteOutcome, RepositoryError> {
+        let mut reminders = lock(&self.reminders);
+        let stored = reminders
+            .entry(reminder.id)
+            .or_insert_with(|| reminder.clone());
+        let is_owned = stored.owner_id == reminder.owner_id;
+        if is_owned {
+            stored.shown_at = stored.shown_at.min(reminder.shown_at);
+        }
+        Ok(outcome(is_owned))
+    }
+
+    async fn forget_before(&self, owner: UserId, limit: Timestamp) -> Result<(), RepositoryError> {
+        lock(&self.reminders)
+            .retain(|_, reminder| reminder.owner_id != owner || reminder.shown_at >= limit);
+        Ok(())
     }
 }
 

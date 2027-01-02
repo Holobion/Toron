@@ -20,6 +20,12 @@ pub struct Task {
     pub status: TaskStatus,
     pub schedule: TaskSchedule,
     pub priority: TaskPriority,
+    /// When the user gave the task up. Finishing the task anyway takes precedence.
+    pub abandoned_at: Option<Timestamp>,
+    /// The day the task was first planned for, once it was carried over to a later one.
+    pub carried_from: Option<LocalDate>,
+    /// When the user sorted the task after capturing it; `None` while it is still to be sorted.
+    pub triaged_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -32,9 +38,19 @@ impl Task {
         self.deleted_at.is_some()
     }
 
-    /// Returns whether the task is unfinished although its last day is before `today`.
+    /// Returns whether the user gave the task up before finishing it.
+    pub fn is_abandoned(&self) -> bool {
+        self.abandoned_at.is_some() && !self.status.is_done()
+    }
+
+    /// Returns whether the task is still to be done: neither finished nor abandoned.
+    pub fn is_open(&self) -> bool {
+        self.abandoned_at.is_none() && !self.status.is_done()
+    }
+
+    /// Returns whether the task is open although its last day is before `today`.
     pub fn is_late(&self, today: LocalDate) -> bool {
-        !self.status.is_done() && self.schedule.last_day().is_some_and(|day| day < today)
+        self.is_open() && self.schedule.last_day().is_some_and(|day| day < today)
     }
 }
 
@@ -74,6 +90,9 @@ mod tests {
             status,
             schedule: TaskSchedule::parse(schedule).expect(schedule),
             priority: TaskPriority::default(),
+            abandoned_at: None,
+            carried_from: None,
+            triaged_at: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

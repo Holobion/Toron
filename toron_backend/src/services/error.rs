@@ -10,6 +10,8 @@ use crate::{auth::RetryAfter, repositories::RepositoryError};
 pub enum Entity {
     Task,
     Contribution,
+    DailyPlan,
+    Reminder,
 }
 
 impl fmt::Display for Entity {
@@ -17,6 +19,8 @@ impl fmt::Display for Entity {
         formatter.write_str(match self {
             Self::Task => "task",
             Self::Contribution => "contribution",
+            Self::DailyPlan => "daily plan",
+            Self::Reminder => "reminder",
         })
     }
 }

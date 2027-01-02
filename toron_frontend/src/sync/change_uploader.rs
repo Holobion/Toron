@@ -88,6 +88,9 @@ impl<A: WriteApi, T: TokenSource> ChangeUploader<A, T> {
             match self.send_with_refresh(request).await? {
                 UploadOutcome::Uploaded => {}
                 UploadOutcome::Refused(kind) if tolerates_refusal(request, kind) => {}
+                UploadOutcome::Refused(kind) if is_unknown_collection(request, kind) => {
+                    return Err(RetryLater)
+                }
                 UploadOutcome::Refused(kind) => return Ok(Some(kind)),
                 UploadOutcome::Unauthorized | UploadOutcome::RetryLater => return Err(RetryLater),
             }
@@ -109,6 +112,12 @@ impl<A: WriteApi, T: TokenSource> ChangeUploader<A, T> {
             self.api.send(request, &token).await,
         ))
     }
+}
+
+/// A `PUT` creates what does not exist, so a missing route is the only reason not to find it: the
+/// backend is older than the app and will accept the change once it is updated.
+fn is_unknown_collection(request: &UploadRequest, kind: RefusalKind) -> bool {
+    request.method == UploadMethod::Put && kind == RefusalKind::Missing
 }
 
 /// A `DELETE` of a record the server no longer has already did what it was asked.
@@ -236,6 +245,26 @@ mod tests {
         let (api, tokens) = (ScriptedApi::new(&[]), tokens(false));
         assert_eq!(run(&api, &tokens, &[put_task("a")]), Err(RetryLater));
         assert!(api.sent.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_record_an_older_backend_cannot_create_waits_for_its_update() {
+        let (api, tokens) = (ScriptedApi::new(&[404]), tokens(true));
+        let plan = entry(
+            "a",
+            CrudOperation::Put,
+            "daily_plans",
+            json!({"day": "2027-01-02"}),
+        );
+        assert_eq!(run(&api, &tokens, &[plan]), Err(RetryLater));
+    }
+
+    #[test]
+    fn an_edit_of_a_record_the_server_does_not_have_is_refused() {
+        let (api, tokens) = (ScriptedApi::new(&[404]), tokens(true));
+        let edit = entry("a", CrudOperation::Patch, "tasks", json!({"title": "T"}));
+        let report = run(&api, &tokens, &[edit]).expect("done");
+        assert_eq!(report.refused[0].kind, RefusalKind::Missing);
     }
 
     #[test]

@@ -2,7 +2,9 @@
 
 mod accounts;
 mod contributions;
+mod daily_plans;
 mod refresh_tokens;
+mod reminders;
 mod rows;
 mod tasks;
 mod users;
@@ -13,7 +15,9 @@ use std::time::Duration;
 
 pub use accounts::PgAccountRepository;
 pub use contributions::PgContributionRepository;
+pub use daily_plans::PgDailyPlanRepository;
 pub use refresh_tokens::PgRefreshTokenRepository;
+pub use reminders::PgReminderRepository;
 pub use tasks::PgTaskRepository;
 pub use users::PgUserRepository;
 

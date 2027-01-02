@@ -2,11 +2,12 @@
 //! the browser storage repositories and the PowerSync repositories (on a real SQLite database).
 
 use super::{
-    ContributionRepository, ContributionRepositoryError, TaskRepository, TaskRepositoryError,
+    ContributionRepository, ContributionRepositoryError, DailyPlanRepository, TaskRepository,
+    TaskRepositoryError,
 };
 use crate::models::{
-    Contribution, ContributionContent, ContributionId, SyncStatus, Task, TaskDescription, TaskId,
-    TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
+    Contribution, ContributionContent, ContributionId, DailyPlan, LocalDate, SyncStatus, Task,
+    TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp, UserId,
 };
 
 fn task(id: &str, title: &str, created_at: u64) -> Task {
@@ -17,6 +18,9 @@ fn task(id: &str, title: &str, created_at: u64) -> Task {
         status: TaskStatus::Backlog,
         schedule: TaskSchedule::default(),
         priority: TaskPriority::default(),
+        abandoned_at: None,
+        carried_from: None,
+        triaged_at: None,
         created_at: Timestamp::from_millis(created_at),
         updated_at: Timestamp::from_millis(created_at),
         deleted_at: None,
@@ -77,6 +81,35 @@ pub fn task_repository_contract<R: TaskRepository>(
     );
 }
 
+/// Checks the [`DailyPlanRepository`] contract (see [`task_repository_contract`]).
+pub fn daily_plan_repository_contract<R: DailyPlanRepository>(
+    mut repository: R,
+    mut settle: impl FnMut(&mut R),
+) {
+    assert_eq!(repository.list(), Ok(Vec::new()), "starts empty");
+
+    let owner = UserId::parse("99999999-9999-4999-8999-999999999999").expect("owner");
+    let plan = |day| {
+        let day = LocalDate::parse(day).expect("day");
+        DailyPlan::new(&owner, day, Timestamp::from_millis(1_000))
+    };
+    let (first, second) = (plan("2027-01-02"), plan("2027-01-03"));
+    for plan in [&first, &second] {
+        assert_eq!(repository.save(plan.clone()), Ok(plan.clone()));
+    }
+    settle(&mut repository);
+    assert_eq!(repository.list(), Ok(vec![first.clone(), second.clone()]));
+
+    let changed = DailyPlan {
+        completed_at: Some(Timestamp::from_millis(2_000)),
+        updated_at: Timestamp::from_millis(2_000),
+        ..second
+    };
+    assert_eq!(repository.save(changed.clone()), Ok(changed.clone()));
+    settle(&mut repository);
+    assert_eq!(repository.list(), Ok(vec![first, changed]));
+}
+
 /// Checks the [`ContributionRepository`] contract (see [`task_repository_contract`]).
 pub fn contribution_repository_contract<R: ContributionRepository>(
     mut repository: R,
@@ -108,7 +141,14 @@ pub fn contribution_repository_contract<R: ContributionRepository>(
 
 mod mock {
     use super::*;
-    use crate::repositories::{MockContributionRepository, MockTaskRepository};
+    use crate::repositories::{
+        MockContributionRepository, MockDailyPlanRepository, MockTaskRepository,
+    };
+
+    #[test]
+    fn mock_daily_plan_repository_meets_the_contract() {
+        daily_plan_repository_contract(MockDailyPlanRepository::default(), |_| {});
+    }
 
     #[test]
     fn mock_task_repository_meets_the_contract() {
@@ -149,10 +189,11 @@ mod browser_storage {
 mod powersync {
     use super::*;
     use crate::{
-        models::UserId,
+        models::{LocalDateTime, Reminder, ReminderSubject},
         repositories::{
-            load_contributions, load_tasks, PowerSyncContributionRepository,
-            PowerSyncTaskRepository,
+            load_contributions, load_daily_plans, load_shown_reminders, load_tasks,
+            PowerSyncContributionRepository, PowerSyncDailyPlanRepository,
+            PowerSyncReminderRepository, PowerSyncTaskRepository, ReminderRepository,
         },
         sync::{write_queue, LocalDatabase, Snapshot, SqlStatement, SqliteTestDatabase},
     };
@@ -190,6 +231,100 @@ mod powersync {
         });
     }
 
+    #[test]
+    fn powersync_daily_plan_repository_meets_the_contract_on_sqlite() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let snapshot = Snapshot::default();
+        let repository = PowerSyncDailyPlanRepository::new(owner(), snapshot.clone(), writes);
+        daily_plan_repository_contract(repository, |_| {
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            let loaded = block_on(load_daily_plans(&database)).expect("plans read");
+            assert_eq!(loaded.error, None);
+            snapshot.replace(loaded.rows);
+        });
+    }
+
+    #[test]
+    fn a_plan_downloaded_meanwhile_is_completed_on_sqlite() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let day = LocalDate::parse("2027-01-04").expect("day");
+        let task = |raw| Some(TaskId::parse(raw).expect("id"));
+        let (chosen, other) = (
+            task("11111111-1111-4111-8111-111111111111"),
+            task("22222222-2222-4222-8222-222222222222"),
+        );
+        let mut save = |plan: &DailyPlan| {
+            let mut repository =
+                PowerSyncDailyPlanRepository::new(owner(), Snapshot::default(), writes.clone());
+            repository.save(plan.clone()).expect("saved");
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            block_on(load_daily_plans(&database)).expect("read").rows
+        };
+        let downloaded = DailyPlan {
+            top_task_id: other,
+            completed_at: Some(Timestamp::from_millis(1_500)),
+            ..DailyPlan::new(&owner(), day, Timestamp::from_millis(1_000))
+        };
+        save(&downloaded);
+
+        let decided = DailyPlan {
+            top_task_id: chosen.clone(),
+            ..DailyPlan::new(&owner(), day, Timestamp::from_millis(2_000))
+        };
+        let merged = DailyPlan {
+            top_task_id: chosen,
+            updated_at: Timestamp::from_millis(2_000),
+            ..downloaded
+        };
+        assert_eq!(save(&decided), vec![merged.clone()]);
+
+        let same_choice = DailyPlan {
+            updated_at: Timestamp::from_millis(3_000),
+            ..decided
+        };
+        assert_eq!(
+            save(&same_choice),
+            vec![merged],
+            "a row with only a new updated_at would be refused by the backend"
+        );
+    }
+
+    #[test]
+    fn shown_reminders_are_recorded_once_on_sqlite() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let snapshot = Snapshot::default();
+        let mut repository = PowerSyncReminderRepository::new(owner(), snapshot.clone(), writes);
+        let due_at = LocalDateTime::parse("2027-01-04T18:00").expect("moment");
+        let task_id = task("11111111-1111-4111-8111-111111111111", "Une", 1_000).id;
+        for subject in [ReminderSubject::Task(task_id), ReminderSubject::Planning] {
+            let reminder = Reminder::new(&owner(), subject, due_at);
+            assert!(!repository.was_shown(reminder.id));
+            for shown_at in [1_000, 2_000] {
+                let shown_at = Timestamp::from_millis(shown_at);
+                repository.record(&reminder, shown_at).expect("recorded");
+                block_on(receiver.apply_queued(&database)).expect("writes applied");
+            }
+            let loaded = block_on(load_shown_reminders(&database)).expect("reminders read");
+            assert_eq!(loaded.error, None);
+            snapshot.replace(loaded.rows);
+            assert!(repository.was_shown(reminder.id));
+        }
+        let query = SqlStatement::new(
+            "SELECT owner_id, task_id, due_at, shown_at FROM reminders ORDER BY task_id",
+            Vec::new(),
+        );
+        let rows: Vec<serde_json::Value> = block_on(database.query(&query)).expect("read");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["task_id"], serde_json::Value::Null);
+        assert_eq!(rows[1]["task_id"], "11111111-1111-4111-8111-111111111111");
+        assert_eq!(rows[1]["due_at"], "2027-01-04T18:00");
+        assert_eq!(rows[1]["shown_at"], "1970-01-01T00:00:01.000Z");
+        assert_eq!(rows[1]["owner_id"], owner().as_str());
+    }
+
     fn stored_task(database: &SqliteTestDatabase) -> serde_json::Value {
         let query = SqlStatement::new("SELECT schedule, priority FROM tasks", Vec::new());
         let mut rows: Vec<serde_json::Value> = block_on(database.query(&query)).expect("read");
@@ -223,6 +358,28 @@ mod powersync {
         repository.insert(stored.clone()).expect("inserted");
         for priority in TaskPriority::ALL {
             stored.priority = priority;
+            repository.update(stored.clone()).expect("updated");
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            let loaded = block_on(load_tasks(&database)).expect("read");
+            assert_eq!(loaded.rows, vec![stored.clone()]);
+        }
+    }
+
+    #[test]
+    fn abandoning_and_carrying_over_are_stored_and_undone() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let mut repository = PowerSyncTaskRepository::new(owner(), Snapshot::default(), writes);
+        let mut stored = task("11111111-1111-4111-8111-111111111111", "Une", 1_000);
+        repository.insert(stored.clone()).expect("inserted");
+        let day = LocalDate::parse("2027-01-04").expect("day");
+        stored.triaged_at = Some(Timestamp::from_millis(1_500));
+        for (abandoned_at, carried_from) in [
+            (Some(Timestamp::from_millis(2_000)), Some(day)),
+            (None, None),
+        ] {
+            stored.abandoned_at = abandoned_at;
+            stored.carried_from = carried_from;
             repository.update(stored.clone()).expect("updated");
             block_on(receiver.apply_queued(&database)).expect("writes applied");
             let loaded = block_on(load_tasks(&database)).expect("read");

@@ -10,11 +10,13 @@ use crate::{
         AccountRepository, DatabaseProbe, RefreshTokenRepository,
         memory::MemoryStore,
         postgres::{
-            PgAccountRepository, PgContributionRepository, PgDatabaseProbe,
-            PgRefreshTokenRepository, PgTaskRepository,
+            PgAccountRepository, PgContributionRepository, PgDailyPlanRepository, PgDatabaseProbe,
+            PgRefreshTokenRepository, PgReminderRepository, PgTaskRepository,
         },
     },
-    services::{AuthService, Clock, ContributionService, TaskService},
+    services::{
+        AuthService, Clock, ContributionService, DailyPlanService, ReminderService, TaskService,
+    },
 };
 
 /// Window of the per-client-address rate limit on the auth endpoints.
@@ -41,11 +43,21 @@ impl AuthSetup {
     }
 }
 
+/// The services applying uploaded client changes, one per synchronized table.
+struct WriteServices {
+    tasks: TaskService,
+    contributions: ContributionService,
+    daily_plans: DailyPlanService,
+    reminders: ReminderService,
+}
+
 /// Services shared by every handler.
 #[derive(Clone)]
 pub struct AppState {
     pub tasks: TaskService,
     pub contributions: ContributionService,
+    pub daily_plans: DailyPlanService,
+    pub reminders: ReminderService,
     pub auth: AuthService,
     pub database: Arc<dyn DatabaseProbe>,
     pub token_key: Arc<TokenKey>,
@@ -60,9 +72,19 @@ impl AppState {
         let tasks = Arc::new(PgTaskRepository::new(pool.clone()));
         let contributions = Arc::new(PgContributionRepository::new(pool.clone()));
         let accounts = Arc::new(PgAccountRepository::new(pool.clone()));
+        let daily_plans = Arc::new(PgDailyPlanRepository::new(pool.clone()));
+        let reminders = Arc::new(PgReminderRepository::new(pool.clone()));
         Self::assemble(
-            TaskService::new(tasks.clone(), clock.clone()),
-            ContributionService::new(contributions, tasks, clock.clone()),
+            WriteServices {
+                tasks: TaskService::new(tasks.clone(), clock.clone()),
+                contributions: ContributionService::new(
+                    contributions,
+                    tasks.clone(),
+                    clock.clone(),
+                ),
+                daily_plans: DailyPlanService::new(daily_plans, tasks.clone(), clock.clone()),
+                reminders: ReminderService::new(reminders, tasks, clock.clone()),
+            },
             accounts,
             Arc::new(PgRefreshTokenRepository::new(pool.clone())),
             Arc::new(PgDatabaseProbe::new(pool)),
@@ -74,8 +96,16 @@ impl AppState {
     /// Builds the state on an in-memory store, for tests.
     pub fn memory(store: Arc<MemoryStore>, clock: Arc<dyn Clock>, auth: AuthSetup) -> Self {
         Self::assemble(
-            TaskService::new(store.clone(), clock.clone()),
-            ContributionService::new(store.clone(), store.clone(), clock.clone()),
+            WriteServices {
+                tasks: TaskService::new(store.clone(), clock.clone()),
+                contributions: ContributionService::new(
+                    store.clone(),
+                    store.clone(),
+                    clock.clone(),
+                ),
+                daily_plans: DailyPlanService::new(store.clone(), store.clone(), clock.clone()),
+                reminders: ReminderService::new(store.clone(), store.clone(), clock.clone()),
+            },
             store.clone(),
             store.clone(),
             store,
@@ -85,8 +115,7 @@ impl AppState {
     }
 
     fn assemble(
-        tasks: TaskService,
-        contributions: ContributionService,
+        writes: WriteServices,
         accounts: Arc<dyn AccountRepository>,
         refresh_tokens: Arc<dyn RefreshTokenRepository>,
         database: Arc<dyn DatabaseProbe>,
@@ -99,8 +128,10 @@ impl AppState {
             auth.settings.access_token_ttl,
         );
         Self {
-            tasks,
-            contributions,
+            tasks: writes.tasks,
+            contributions: writes.contributions,
+            daily_plans: writes.daily_plans,
+            reminders: writes.reminders,
             auth: AuthService::new(accounts, refresh_tokens, auth.hasher, issuer, clock),
             database,
             token_key: auth.token_key,

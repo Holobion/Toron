@@ -36,6 +36,9 @@ async fn stored_task(pool: &PgPool, title: &str) -> Task {
         status: draft.status,
         schedule: draft.schedule.unwrap_or_default(),
         priority: draft.priority.unwrap_or_default(),
+        abandoned_at: draft.abandoned_at,
+        carried_from: draft.carried_from,
+        triaged_at: draft.triaged_at,
         created_at: draft.created_at,
         updated_at: draft.updated_at,
         deleted_at: None,
@@ -240,11 +243,23 @@ async fn powersync_publication_lists_the_synchronized_tables(pool: PgPool) {
     .await
     .expect("publication tables");
 
-    assert_eq!(tables, ["contributions", "tasks", "users"]);
+    assert_eq!(
+        tables,
+        [
+            "contributions",
+            "daily_plans",
+            "reminders",
+            "tasks",
+            "users"
+        ]
+    );
 }
 
 /// Version of the last migration of release 0.1.0.
 const RELEASE_0_1_0: i64 = 20261206000003;
+
+/// Version of the last migration of release 0.1.1.
+const RELEASE_0_1_1: i64 = 20270102000002;
 
 /// Applies the migrations of release 0.1.0 only, and stores a task the way that release did.
 async fn database_of_release_0_1_0(pool: &PgPool) -> TaskId {
@@ -316,4 +331,32 @@ async fn schema_accepts_exactly_the_schedules_of_the_domain(pool: PgPool) {
             .await;
         assert_eq!(stored.is_ok(), raw.parse::<TaskSchedule>().is_ok(), "{raw}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn tasks_of_release_0_1_1_survive_the_migrations(pool: PgPool) {
+    let id = database_of_release_0_1_0(&pool).await;
+    sqlx::migrate!("./migrations")
+        .run_to(RELEASE_0_1_1, &pool)
+        .await
+        .expect("released migrations");
+    sqlx::query("UPDATE tasks SET schedule = 'at:2027-01-02T14:00', priority = 'p1'")
+        .execute(&pool)
+        .await
+        .expect("released task");
+
+    postgres::migrate(&pool).await.expect("upgrade");
+
+    let task = PgTaskRepository::new(pool)
+        .find(id)
+        .await
+        .expect("valid row")
+        .expect("task kept");
+    assert_eq!(task.title.as_str(), "Before");
+    assert_eq!(task.schedule.to_string(), "at:2027-01-02T14:00");
+    assert_eq!(task.priority, TaskPriority::P1);
+    assert_eq!(task.abandoned_at, None);
+    assert_eq!(task.carried_from, None);
+    assert_eq!(task.triaged_at, None);
 }

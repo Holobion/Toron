@@ -3,6 +3,9 @@
 mod home;
 pub use home::Home;
 
+mod planning;
+pub use planning::Planning;
+
 mod task_page;
 pub use task_page::TaskPage;
 

@@ -14,8 +14,8 @@ streams:
   tasks:
     auto_subscribe: true
     query: >-
-      SELECT id, owner_id, title, description, status, schedule, priority,
-             created_at, updated_at, deleted_at
+      SELECT id, owner_id, title, description, status, schedule, priority, abandoned_at,
+             carried_from, triaged_at, created_at, updated_at, deleted_at
       FROM tasks
       WHERE owner_id = auth.user_id() AND deleted_at IS NULL
   contributions:
@@ -24,3 +24,15 @@ streams:
       SELECT id, task_id, owner_id, content, created_at, updated_at, deleted_at
       FROM contributions
       WHERE owner_id = auth.user_id() AND deleted_at IS NULL
+  daily_plans:
+    auto_subscribe: true
+    query: >-
+      SELECT id, owner_id, day, top_task_id, completed_at, created_at, updated_at
+      FROM daily_plans
+      WHERE owner_id = auth.user_id()
+  reminders:
+    auto_subscribe: true
+    query: >-
+      SELECT id, owner_id, task_id, due_at, shown_at
+      FROM reminders
+      WHERE owner_id = auth.user_id()

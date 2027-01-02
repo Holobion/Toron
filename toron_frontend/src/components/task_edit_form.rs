@@ -57,7 +57,7 @@ pub fn TaskEditForm(
     let mut title = use_signal(|| task.title.as_str().to_owned());
     let mut description = use_signal(|| task.description.as_str().to_owned());
     let schedule = use_signal(|| ScheduleDraft::from(task.schedule));
-    let priority = use_signal(|| task.priority);
+    let mut priority = use_signal(|| task.priority);
     let mut errors = use_signal(Vec::<String>::new);
 
     rsx! {
@@ -90,7 +90,7 @@ pub fn TaskEditForm(
                 }
             }
             ScheduleEditor { draft: schedule }
-            PrioritySelect { priority }
+            PrioritySelect { priority: priority(), on_select: move |choice| priority.set(choice) }
             for message in errors() {
                 p { class: "task-edit-error", role: "alert", "{message}" }
             }

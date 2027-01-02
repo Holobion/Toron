@@ -1,4 +1,4 @@
-use super::{LocalDate, Task, TaskPriority, TaskStatus, TimeOfDay};
+use super::{LocalDate, Task, TaskId, TaskPriority, TaskStatus, TimeOfDay};
 
 const UPCOMING_DAYS: i64 = 7;
 
@@ -17,15 +17,17 @@ pub enum DaySlot {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DayPlan {
     pub today: Vec<Task>,
+    /// The most important task of the day, first of `today`, unless it is finished.
+    pub top_task: Option<TaskId>,
     pub upcoming: Vec<Task>,
     pub undated_count: usize,
 }
 
 impl DaySlot {
-    /// Returns where `task` is in the plan of the day `today`, or `None` when it is finished,
+    /// Returns where `task` is in the plan of the day `today`, or `None` when it is finished or abandoned,
     /// later than the coming days, or an undated draft of the backlog.
     pub fn of(task: &Task, today: LocalDate) -> Option<Self> {
-        if task.status.is_done() {
+        if !task.is_open() {
             return None;
         }
         if task.status == TaskStatus::Doing {
@@ -41,9 +43,9 @@ impl DaySlot {
 }
 
 impl DayPlan {
-    /// Sorts `tasks` into the plan of the day `today`. In each list, the earliest due day comes
-    /// first, then the most important task, then the earliest time; ties keep their order.
-    pub fn of(tasks: Vec<Task>, today: LocalDate) -> Self {
+    /// Sorts `tasks` into the plan of the day `today`. The most important task `top_task` comes
+    /// first when it is to be done today. In each list, the earliest due day then comes first, then the most important task, then the earliest time; ties keep their order.
+    pub fn of(tasks: Vec<Task>, today: LocalDate, top_task: Option<&TaskId>) -> Self {
         let mut plan = Self::default();
         for task in tasks {
             match DaySlot::of(&task, today) {
@@ -55,8 +57,13 @@ impl DayPlan {
         }
         plan.today.sort_by_key(|task| {
             let due = task.schedule.last_day().unwrap_or(today).min(today);
-            order_within(due, task)
+            (Some(&task.id) != top_task, order_within(due, task))
         });
+        plan.top_task = plan
+            .today
+            .first()
+            .map(|task| task.id.clone())
+            .filter(|id| Some(id) == top_task);
         plan.upcoming
             .sort_by_key(|task| order_within(task.schedule.first_day().unwrap_or(today), task));
         plan
@@ -86,6 +93,9 @@ mod tests {
             status,
             schedule: TaskSchedule::parse(schedule).expect(schedule),
             priority,
+            abandoned_at: None,
+            carried_from: None,
+            triaged_at: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,
@@ -149,6 +159,7 @@ mod tests {
                 task("doing-p1", TaskStatus::Doing, "whenever", TaskPriority::P1),
             ],
             today(),
+            None,
         );
         assert_eq!(
             names(&plan.today),
@@ -164,6 +175,24 @@ mod tests {
     }
 
     #[test]
+    fn the_most_important_task_comes_first() {
+        let tasks = vec![
+            todo("late", "deadline:2027-01-01", TaskPriority::P1),
+            todo("chosen", "deadline:2027-01-02", TaskPriority::P4),
+            todo("tomorrow", "deadline:2027-01-03", TaskPriority::P1),
+        ];
+        let id_of = |title: &str| {
+            let task = tasks.iter().find(|task| task.title.as_str() == title);
+            task.map(|task| task.id.clone())
+        };
+        let plan = |title: &str| DayPlan::of(tasks.clone(), today(), id_of(title).as_ref());
+        assert_eq!(names(&plan("chosen").today), ["chosen", "late"]);
+        assert_eq!(plan("chosen").top_task, id_of("chosen"));
+        assert_eq!(names(&plan("tomorrow").today), ["late", "chosen"]);
+        assert_eq!(plan("tomorrow").top_task, None);
+    }
+
+    #[test]
     fn a_running_window_counts_as_due_today() {
         let window = "window:2026-12-30T10:00/2027-01-05T10:00";
         let plan = DayPlan::of(
@@ -172,6 +201,7 @@ mod tests {
                 todo("today-p1", "deadline:2027-01-02", TaskPriority::P1),
             ],
             today(),
+            None,
         );
         assert_eq!(names(&plan.today), ["today-p1", "running-p3"]);
     }
@@ -186,6 +216,7 @@ mod tests {
                 todo("undated", "whenever", TaskPriority::P1),
             ],
             today(),
+            None,
         );
         assert_eq!(
             names(&plan.upcoming),

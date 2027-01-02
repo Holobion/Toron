@@ -5,14 +5,14 @@ use crate::{
         card::{Card, CardContent, CardHeader, CardTitle},
         labels::{status_action_label, sync_status_label},
         schedule_labels::schedule_label,
-        TaskEditForm, TaskPriorityBadge, TaskStatusBadge,
+        CarriedOverBadge, TaskEditForm, TaskPriorityBadge, TaskStatusBadge,
     },
     models::{DaySlot, LocalDate, Task, TaskEdit},
 };
 use dioxus::prelude::*;
 
 /// Renders the detail view of `task` (title, schedule as read on `today`, status, sync status). The back button calls `on_back`,
-/// the action button calls `on_advance` to move the task to its next status, the today button, offered unless the task is finished or already among today's, calls `on_assign_today`, the edit form calls `on_edit`
+/// the action button calls `on_advance` to move the task to its next status, the today button, offered when the task is open and not already among today's, calls `on_assign_today`, the abandon button, offered while the task is open, calls `on_abandon`, the button bringing an abandoned task back calls `on_resume`, the edit form calls `on_edit`
 /// with the new values, and the delete button asks for a confirmation before calling `on_delete`. `children` are shown at the bottom of the card.
 #[component]
 pub fn TaskDetail(
@@ -21,6 +21,8 @@ pub fn TaskDetail(
     on_back: EventHandler<()>,
     on_advance: EventHandler<()>,
     on_assign_today: EventHandler<()>,
+    on_abandon: EventHandler<()>,
+    on_resume: EventHandler<()>,
     on_edit: EventHandler<TaskEdit>,
     on_delete: EventHandler<()>,
     children: Element,
@@ -64,7 +66,8 @@ pub fn TaskDetail(
                     }
                     p { class: "task-detail-schedule",
                         strong { "Quand : " }
-                        "{schedule_label(task.schedule, today)}"
+                        "{schedule_label(task.schedule, today)} "
+                        CarriedOverBadge { task: task.clone(), today }
                     }
                     p { class: "task-detail-priority",
                         strong { "Priorité : " }
@@ -74,17 +77,34 @@ pub fn TaskDetail(
                         strong { "État : " }
                         TaskStatusBadge { status: task.status }
                     }
-                    Button {
-                        class: "task-detail-advance",
-                        onclick: move |_| on_advance.call(()),
-                        "{status_action_label(task.status)}"
+                    if task.is_abandoned() {
+                        p { class: "task-abandoned", "Tu as abandonné cette tâche." }
+                        Button {
+                            class: "task-resume",
+                            onclick: move |_| on_resume.call(()),
+                            "Reprendre"
+                        }
+                    } else {
+                        Button {
+                            class: "task-detail-advance",
+                            onclick: move |_| on_advance.call(()),
+                            "{status_action_label(task.status)}"
+                        }
                     }
-                    if !task.status.is_done() && DaySlot::of(&task, today) != Some(DaySlot::Today) {
+                    if task.is_open() && DaySlot::of(&task, today) != Some(DaySlot::Today) {
                         Button {
                             class: "task-assign-today",
                             variant: ButtonVariant::Outline,
                             onclick: move |_| on_assign_today.call(()),
                             "Faire aujourd'hui"
+                        }
+                    }
+                    if task.is_open() {
+                        Button {
+                            class: "task-abandon",
+                            variant: ButtonVariant::Ghost,
+                            onclick: move |_| on_abandon.call(()),
+                            "Abandonner"
                         }
                     }
                     if is_confirming_delete() {

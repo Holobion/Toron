@@ -14,6 +14,7 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components", rev = "9a758255ea26e2b20c8cecf4c1c946feb9e71da7", version = "0.0.1", default-features = false }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+uuid = { version = "1", default-features = false, features = ["v5"] }
 
 [features]
 default = ["web"]
@@ -28,7 +29,7 @@ mobile = ["dioxus/mobile"]
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Window", "Storage", "Location"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "Document", "Navigator", "Notification", "NotificationOptions", "NotificationPermission", "VisibilityState"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 rusqlite = { version = "0.43.0", features = ["bundled"] }

@@ -1,12 +1,14 @@
 use crate::{
     components::AuthMode,
     models::{
-        ContributionContentError, EmailError, HomeView, PasswordError, SyncStatus,
-        TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus, TaskTitleError,
+        ContributionContentError, EmailError, HomeView, LocalDate, MissingField, PasswordError,
+        RitualStep, SyncStatus, TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus,
+        TaskTitleError, TimeOfDay,
     },
+    notifications::NotificationAccess,
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     services::AuthError,
-    state::StoreError,
+    state::{StoreError, Undo, UndoableAction},
     storage::StorageError,
     sync::{DatabaseError, SyncState, SyncSummary},
 };
@@ -102,6 +104,7 @@ pub fn home_view_label(view: HomeView) -> &'static str {
         HomeView::List(TaskFilter::Active) => "À faire et en cours",
         HomeView::List(TaskFilter::Backlog) => "Backlog",
         HomeView::List(TaskFilter::Done) => "Terminées",
+        HomeView::List(TaskFilter::Abandoned) => "Abandonnées",
     }
 }
 
@@ -119,6 +122,92 @@ pub fn empty_list_label(filter: TaskFilter) -> &'static str {
         TaskFilter::Active => "Rien à faire pour le moment. Ajoute une tâche avec le bouton +.",
         TaskFilter::Backlog => "Le backlog est vide.",
         TaskFilter::Done => "Aucune tâche terminée pour le moment.",
+        TaskFilter::Abandoned => "Aucune tâche abandonnée.",
+    }
+}
+
+/// Returns the French name of what a captured task still lacks.
+pub fn missing_field_label(field: MissingField) -> &'static str {
+    match field {
+        MissingField::Day => "Quand ?",
+    }
+}
+
+/// Returns the French sentence saying what was just done, next to the button undoing it.
+pub fn undo_label(undo: &Undo) -> String {
+    let (one, many) = match undo.action {
+        UndoableAction::Abandoned => ("Abandonnée", "abandonnées"),
+        UndoableAction::Finished => ("Terminée", "terminées"),
+        UndoableAction::Picked => ("Ajoutée", "ajoutées"),
+        UndoableAction::Kept => ("Gardée", "gardées"),
+        UndoableAction::Postponed => ("Reportée", "reportées"),
+    };
+    match undo.previous.as_slice() {
+        [task] => format!("{one} : {}", task.title.as_str()),
+        tasks => format!("{} tâches {many}", tasks.len()),
+    }
+}
+
+/// Returns the short French name of a step of the planning ritual.
+pub fn ritual_step_label(step: RitualStep) -> &'static str {
+    match step {
+        RitualStep::Triage => "Trier",
+        RitualStep::Leftovers => "Décider",
+        RitualStep::Pick => "Choisir",
+        RitualStep::TopTask => "L'essentiel",
+    }
+}
+
+/// Returns the French sentence inviting to plan `day`, as read on `today`.
+pub fn ritual_invitation_label(day: LocalDate, today: LocalDate) -> &'static str {
+    if day > today {
+        "Quelques clics pour préparer demain."
+    } else {
+        "Ta journée n'est pas encore planifiée."
+    }
+}
+
+/// Returns the French text of the notification of a task planned at `time`.
+pub fn task_reminder_label(time: TimeOfDay) -> String {
+    format!("Prévue à {time}.")
+}
+
+/// Returns the French text of the end-of-day notification, with `undated` tasks without a date.
+pub fn planning_reminder_label(undated: usize) -> String {
+    match undated {
+        0 => "Quelques clics suffisent.".to_owned(),
+        1 => "1 tâche sans date attend un jour. Quelques clics suffisent.".to_owned(),
+        count => format!("{count} tâches sans date attendent un jour. Quelques clics suffisent."),
+    }
+}
+
+/// Returns what the user is told, in French, about the reminders on this device.
+pub fn reminder_access_label(access: NotificationAccess) -> &'static str {
+    match access {
+        NotificationAccess::Undecided => {
+            "Un rappel à l'heure de tes tâches, et le soir pour préparer demain ? \
+             Il ne s'affiche que si Toron est ouvert dans un onglet."
+        }
+        NotificationAccess::Granted => {
+            "Rappels activés sur cet appareil, tant que Toron est ouvert dans un onglet."
+        }
+        NotificationAccess::Denied => {
+            "Rappels bloqués. Pour en recevoir, autorise les notifications de ce site dans les \
+             réglages du navigateur."
+        }
+        NotificationAccess::Unavailable => {
+            "Ce navigateur ne peut pas afficher de rappels. Essaie sur un ordinateur, avec une \
+             adresse en https."
+        }
+    }
+}
+
+/// Returns how many tasks a planned day has, in French.
+pub fn planned_tasks_label(count: usize) -> String {
+    match count {
+        0 => "Rien de prévu, journée libre.".to_owned(),
+        1 => "1 tâche prévue.".to_owned(),
+        count => format!("{count} tâches prévues."),
     }
 }
 
@@ -226,9 +315,8 @@ pub fn store_error_label(error: &StoreError) -> &'static str {
             "Cette entrée est introuvable."
         }
         StoreError::Task(TaskRepositoryError::Storage(error))
-        | StoreError::Contribution(ContributionRepositoryError::Storage(error)) => {
-            storage_error_label(error)
-        }
+        | StoreError::Contribution(ContributionRepositoryError::Storage(error))
+        | StoreError::Storage(error) => storage_error_label(error),
         StoreError::Database(DatabaseError::Unavailable) => {
             "La base de données locale est indisponible."
         }
@@ -375,9 +463,30 @@ mod tests {
     }
 
     #[test]
+    fn says_what_can_be_undone() {
+        let undo = |previous| Undo {
+            action: UndoableAction::Abandoned,
+            previous,
+        };
+        let task = crate::models::test_task("Lire");
+        assert_eq!(undo_label(&undo(vec![task.clone()])), "Abandonnée : Lire");
+        let both = vec![task.clone(), task];
+        assert_eq!(undo_label(&undo(both)), "2 tâches abandonnées");
+    }
+
+    #[test]
     fn counts_undated_tasks() {
         assert_eq!(undated_tasks_label(1), "1 tâche sans date");
         assert_eq!(undated_tasks_label(3), "3 tâches sans date");
+    }
+
+    #[test]
+    fn says_that_reminders_need_an_open_tab() {
+        for access in [NotificationAccess::Undecided, NotificationAccess::Granted] {
+            assert!(reminder_access_label(access).contains("ouvert dans un onglet"));
+        }
+        assert!(planning_reminder_label(3).starts_with("3 tâches sans date"));
+        assert!(!planning_reminder_label(0).contains("sans date"));
     }
 
     #[test]

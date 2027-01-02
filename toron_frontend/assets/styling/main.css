@@ -15,6 +15,11 @@ body {
     padding-bottom: 12px;
 }
 
+.navbar-links {
+    display: flex;
+    gap: 16px;
+}
+
 #navbar a {
     color: #ffffff;
     text-decoration: none;
@@ -69,6 +74,26 @@ body {
 
 #tasks .task-late {
     color: #ff8a80;
+}
+
+#tasks .task-item[data-top="true"] {
+    border: 1px solid #6ea8fe;
+}
+
+#tasks .task-top {
+    border-color: #6ea8fe;
+    color: #6ea8fe;
+    background-color: transparent;
+    font-size: 0.8rem;
+}
+
+.task-item .task-carried-over,
+.task-detail-card .task-carried-over,
+#planning .task-carried-over {
+    border-color: #3c4658;
+    color: #ffb74d;
+    background-color: transparent;
+    font-size: 0.8rem;
 }
 
 @media (min-width: 768px) {
