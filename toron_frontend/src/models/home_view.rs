@@ -58,6 +58,7 @@ mod tests {
             priority: TaskPriority::default(),
             abandoned_at: None,
             carried_from: None,
+            triaged_at: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

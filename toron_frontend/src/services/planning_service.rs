@@ -32,19 +32,6 @@ where
         Ok(plans.into_iter().find(|plan| plan.day == day))
     }
 
-    /// Returns when the new captures were last sorted, for any day, or `None` when they never were.
-    pub fn last_triage(&self) -> Result<Option<Timestamp>, StorageError> {
-        let plans = self.repository.list()?;
-        Ok(plans.iter().filter_map(|plan| plan.triaged_at).max())
-    }
-
-    /// Records, in the plan of `day`, that every capture made until now is sorted.
-    ///
-    /// Returns a [`StorageError`] when the plan cannot be stored.
-    pub fn finish_triage(&mut self, day: LocalDate) -> Result<DailyPlan, StorageError> {
-        self.change(day, |plan, now| plan.triaged_at = Some(now))
-    }
-
     /// Makes the task `id` the most important one of `day`.
     ///
     /// Returns a [`StorageError`] when the plan cannot be stored.
@@ -108,15 +95,6 @@ mod tests {
     }
 
     #[test]
-    fn the_last_triage_is_the_latest_of_any_day() {
-        let mut service = service();
-        assert_eq!(service.last_triage(), Ok(None));
-        service.finish_triage(day("2027-01-03")).expect("stored");
-        service.finish_triage(day("2027-01-02")).expect("stored");
-        assert_eq!(service.last_triage(), Ok(Some(Timestamp::from_millis(101))));
-    }
-
-    #[test]
     fn the_ritual_settles_the_plan_step_by_step() {
         let mut service = service();
         let (monday, tuesday) = (day("2027-01-04"), day("2027-01-05"));
@@ -125,10 +103,9 @@ mod tests {
             TaskId::parse("11111111-1111-4111-8111-111111111111").expect("id"),
             TaskId::parse("22222222-2222-4222-8222-222222222222").expect("id"),
         );
-        service.finish_triage(monday).expect("stored");
         let chosen = service.choose_top_task(monday, &first).expect("stored");
         assert_eq!(chosen.top_task_id, Some(first));
-        assert!(chosen.triaged_at.is_some() && !chosen.is_completed());
+        assert!(!chosen.is_completed());
         let completed = service
             .complete(monday, Some(second.clone()))
             .expect("stored");
@@ -141,8 +118,10 @@ mod tests {
     #[test]
     fn a_day_keeps_one_plan() {
         let mut service = service();
-        let first = service.finish_triage(day("2027-01-03")).expect("stored");
-        let second = service.finish_triage(day("2027-01-03")).expect("stored");
+        let id = TaskId::parse("11111111-1111-4111-8111-111111111111").expect("id");
+        let monday = day("2027-01-04");
+        let first = service.choose_top_task(monday, &id).expect("stored");
+        let second = service.complete(monday, Some(id)).expect("stored");
         assert_eq!(first.id, second.id);
         assert_eq!(second.created_at, first.created_at);
         assert_eq!(service.repository.list().expect("plans"), vec![second]);

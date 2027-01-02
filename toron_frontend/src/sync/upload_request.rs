@@ -80,6 +80,7 @@ const WRITABLE_TABLES: [WritableTable; 4] = [
             "priority",
             "abandoned_at",
             "carried_from",
+            "triaged_at",
             "created_at",
             "updated_at",
         ],
@@ -91,6 +92,7 @@ const WRITABLE_TABLES: [WritableTable; 4] = [
             "priority",
             "abandoned_at",
             "carried_from",
+            "triaged_at",
             "updated_at",
         ],
         clearable_fields: &["abandoned_at", "carried_from"],
@@ -108,13 +110,12 @@ const WRITABLE_TABLES: [WritableTable; 4] = [
         put_fields: &[
             "owner_id",
             "day",
-            "triaged_at",
             "top_task_id",
             "completed_at",
             "created_at",
             "updated_at",
         ],
-        patch_fields: &["triaged_at", "top_task_id", "completed_at", "updated_at"],
+        patch_fields: &["top_task_id", "completed_at", "updated_at"],
         clearable_fields: &["top_task_id"],
     },
     WritableTable {
@@ -251,7 +252,8 @@ mod tests {
 
     #[test]
     fn resuming_a_task_sends_null_but_a_new_task_does_not() {
-        let data = json!({"abandoned_at": null, "schedule": null, "updated_at": "u"});
+        let data =
+            json!({"abandoned_at": null, "schedule": null, "triaged_at": null, "updated_at": "u"});
         let patch = upload_requests(&entry("PATCH", "tasks", data.clone())).expect("requests");
         assert_eq!(
             patch[0].body,
@@ -275,7 +277,7 @@ mod tests {
 
     #[test]
     fn a_daily_plan_has_its_own_collection() {
-        let data = json!({"owner_id": "o", "day": "2027-01-03", "triaged_at": null,
+        let data = json!({"owner_id": "o", "day": "2027-01-03", "top_task_id": null,
                           "created_at": "c", "updated_at": "u"});
         let requests = upload_requests(&entry("PUT", "daily_plans", data)).expect("requests");
         assert_eq!(requests[0].path, format!("/api/daily-plans/{ID}"));

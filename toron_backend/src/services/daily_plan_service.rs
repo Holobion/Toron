@@ -13,7 +13,6 @@ use crate::{
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DailyPlanDraft {
     pub day: LocalDate,
-    pub triaged_at: Option<Timestamp>,
     pub top_task_id: Option<TaskId>,
     pub completed_at: Option<Timestamp>,
     pub created_at: Timestamp,
@@ -70,7 +69,6 @@ impl DailyPlanService {
             id,
             owner_id: owner,
             day: draft.day,
-            triaged_at: draft.triaged_at,
             top_task_id: draft.top_task_id,
             completed_at: draft.completed_at,
             created_at: draft.created_at,
@@ -97,7 +95,7 @@ impl DailyPlanService {
         if changes == DailyPlanChanges::default() {
             return Err(ServiceError::invalid(
                 "body",
-                "must change at least one of triaged_at, top_task_id, completed_at",
+                "must change at least one of top_task_id, completed_at",
             ));
         }
         if let Change::Set(top_task_id) = changes.top_task_id {

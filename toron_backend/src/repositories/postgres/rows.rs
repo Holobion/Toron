@@ -22,6 +22,7 @@ pub struct TaskRow {
     priority: String,
     abandoned_at: Option<DateTime<Utc>>,
     carried_from: Option<NaiveDate>,
+    triaged_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
@@ -45,7 +46,6 @@ pub struct DailyPlanRow {
     id: Uuid,
     owner_id: Uuid,
     day: NaiveDate,
-    triaged_at: Option<DateTime<Utc>>,
     top_task_id: Option<Uuid>,
     completed_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
@@ -80,6 +80,7 @@ impl TryFrom<TaskRow> for Task {
                 .map(LocalDate::from_date)
                 .transpose()
                 .map_err(|e| corrupt(&e))?,
+            triaged_at: row.triaged_at.map(Timestamp::from_datetime),
             created_at: Timestamp::from_datetime(row.created_at),
             updated_at: Timestamp::from_datetime(row.updated_at),
             deleted_at: row.deleted_at.map(Timestamp::from_datetime),
@@ -115,7 +116,6 @@ impl TryFrom<DailyPlanRow> for DailyPlan {
             id: DailyPlanId::from_uuid(row.id).map_err(|e| corrupt(&e))?,
             owner_id: UserId::from_uuid(row.owner_id).map_err(|e| corrupt(&e))?,
             day: LocalDate::from_date(row.day).map_err(|e| corrupt(&e))?,
-            triaged_at: row.triaged_at.map(Timestamp::from_datetime),
             top_task_id: row
                 .top_task_id
                 .map(TaskId::from_uuid)

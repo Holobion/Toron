@@ -555,13 +555,14 @@ and does not change under the user.
 
 Covered by `e2e/tests/daily_ritual.rs`.
 
-**Triage.** `TriageList` shows the open tasks captured since the last triage
-(`new_captures`, see [`DailyPlan`](DATA_MODEL.md#dailyplan)), oldest first. Each
+**Triage.** `TriageList` shows the captured tasks still to be sorted
+(`new_captures`, see [the rule](DATA_MODEL.md#sorting-captures)), oldest first. Each
 one has its editors in place: `Aujourd'hui`, `Demain` or `Autre…` for the day
 (`DayChoice`), the priority, and `Abandonner`. What a task still lacks
 (`Task::missing_fields`) is highlighted; today that is only the day, since every
 task has a priority. Every choice is saved at once, and a sorted task stays in
-place until `Continuer`, so that nothing jumps under the pointer. A task may be
+place until `Continuer`, so that nothing jumps under the pointer. That button marks
+the tasks on screen as sorted, and no other. A task may be
 left without a day.
 
 `TriageList` only receives tasks and handlers (`TriageActions`): the weekly

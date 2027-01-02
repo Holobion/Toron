@@ -46,6 +46,7 @@ digests only); neither is ever synchronized: see the
 | `priority` | `TaskPriority` | Default `P3`; see [`TaskPriority`](#taskpriority) |
 | `abandoned_at` | timestamp, nullable | When the user gave the task up; see [Abandoning a task](#abandoning-a-task) |
 | `carried_from` | local date, nullable | The day it was first planned for; see [Carrying a task over](#carrying-a-task-over) |
+| `triaged_at` | timestamp, nullable | When the user sorted the task after capturing it; see [Sorting captures](#sorting-captures) |
 | `created_at`, `updated_at` | timestamp | |
 | `deleted_at` | timestamp, nullable | Soft delete |
 
@@ -81,6 +82,22 @@ The rule applies wherever a day is chosen (planning page, `Faire aujourd'hui`,
 edit form), in one place of the frontend (`Task::reschedule`). The backend only
 checks that the date exists: whether a day is past depends on the user's clock.
 Undoing empties the field.
+
+#### Sorting captures
+
+The planning page proposes to sort every open task that is not started and has no
+`triaged_at`. Going on marks the tasks **that were on screen**, and only those:
+
+- Finishing a triage on one device finishes it on the others.
+- A task captured offline before that triage, or arriving while the user presses
+  the button, was not seen: it is still proposed.
+- A task is sorted once. The latest date wins, and nothing empties it: undoing an
+  abandon or reopening a task does not bring it back to be sorted.
+
+The mark is on each task because a single date for the whole triage cannot tell a
+task that was seen from one that was not synchronized yet. Tasks created by a
+client that does not know the field, and those that existed before it, are
+proposed at the next triage.
 
 #### `TaskSchedule`
 
@@ -172,21 +189,14 @@ The planning of one local day by its user, filled by the planning page.
 | `id` | UUID | Primary key, [derived](#derived-ids) from the owner and the day |
 | `owner_id` | UUID | References `User` |
 | `day` | local date | The day being planned; one plan per user and day |
-| `triaged_at` | timestamp, nullable | When the user finished sorting new captures |
 | `top_task_id` | UUID, nullable | The most important task of the day: a `Task` of the same owner, which may have been deleted since |
 | `completed_at` | timestamp, nullable | When the user finished planning the day |
 | `created_at`, `updated_at` | timestamp | |
 
-**"Since the last ritual"** is the latest `triaged_at` of all the plans of the
-user: an open task created after it still has to be sorted. It is a date on a
-synchronized row rather than a mark on each task, so finishing a triage on one
-device finishes it on the others, and a task captured offline meanwhile is still
-proposed.
-
 Two devices may plan the same day without seeing each other. Their changes are
-merged whatever the order they arrive in: the latest `triaged_at` and `completed_at`
-win, the most important task is the one of the latest `updated_at`, and a field
-that a device did not fill never erases what the other one stored.
+merged whatever the order they arrive in: the latest `completed_at` wins, the most
+important task is the one of the latest `updated_at`, and a field that a device
+did not fill never erases what the other one stored.
 
 The most important task is stored on the plan and not on the task: there is one
 per day, so choosing another one is a single change that cannot leave two, and

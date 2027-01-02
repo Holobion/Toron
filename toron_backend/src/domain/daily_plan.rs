@@ -10,7 +10,6 @@ pub struct DailyPlan {
     pub owner_id: UserId,
     pub day: LocalDate,
     /// When the new captures were last sorted; later captures are still to be sorted.
-    pub triaged_at: Option<Timestamp>,
     /// The most important task of the day.
     pub top_task_id: Option<TaskId>,
     /// When the planning of the day was finished.
@@ -23,7 +22,6 @@ pub struct DailyPlan {
 /// change.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct DailyPlanChanges {
-    pub triaged_at: Option<Timestamp>,
     pub top_task_id: Change<TaskId>,
     pub completed_at: Option<Timestamp>,
 }
@@ -40,7 +38,6 @@ impl DailyPlan {
             self.top_task_id
         };
         Self {
-            triaged_at: self.triaged_at.max(changes.triaged_at),
             top_task_id,
             completed_at: self.completed_at.max(changes.completed_at),
             updated_at: self.updated_at.max(updated_at),
@@ -58,7 +55,6 @@ impl DailyPlan {
             stored.top_task_id.or(self.top_task_id)
         };
         Self {
-            triaged_at: self.triaged_at.max(stored.triaged_at),
             top_task_id,
             completed_at: self.completed_at.max(stored.completed_at),
             created_at: self.created_at.min(stored.created_at),
@@ -76,16 +72,15 @@ mod tests {
         Timestamp::parse(raw).expect("timestamp")
     }
 
-    fn plan(triaged_at: Option<&str>, created_at: &str, updated_at: &str) -> DailyPlan {
+    fn plan(completed_at: Option<&str>, created_at: &str, updated_at: &str) -> DailyPlan {
         let owner_id = UserId::parse("0f8e4d2c-3b1a-4e5f-8a7b-9c6d5e4f3a21").expect("id");
         let day = LocalDate::parse("2027-01-03").expect("day");
         DailyPlan {
             id: DailyPlanId::for_day(owner_id, day),
             owner_id,
             day,
-            triaged_at: triaged_at.map(at),
+            completed_at: completed_at.map(at),
             top_task_id: None,
-            completed_at: None,
             created_at: at(created_at),
             updated_at: at(updated_at),
         }
@@ -102,7 +97,7 @@ mod tests {
 
         let merged = late.merged_with(&stored);
 
-        assert_eq!(merged.triaged_at, Some(at("2027-01-02T19:00:00Z")));
+        assert_eq!(merged.completed_at, Some(at("2027-01-02T19:00:00Z")));
         assert_eq!(merged.created_at, at("2027-01-02T18:00:00Z"));
         assert_eq!(merged.updated_at, at("2027-01-02T19:00:00Z"));
     }

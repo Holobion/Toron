@@ -1,16 +1,16 @@
 use crate::{
     components::{button::Button, TriageActions, TriageList},
-    models::LocalDate,
+    models::TaskId,
     state::use_task_store,
 };
 use dioxus::prelude::*;
 
-/// Sorts the tasks captured since the last ritual; going on records them as sorted.
+/// Sorts the new captures; going on records those on screen as sorted.
 #[component]
-pub fn TriageStep(day: LocalDate, on_next: EventHandler<()>) -> Element {
+pub fn TriageStep(on_next: EventHandler<()>) -> Element {
     let store = use_task_store();
     let captures = store.new_captures();
-    let has_captures = !captures.is_empty();
+    let shown: Vec<TaskId> = captures.iter().map(|task| task.id.clone()).collect();
     let actions = TriageActions {
         on_schedule: use_callback(move |(id, schedule)| store.plan_task(&id, schedule)),
         on_prioritize: use_callback(move |(id, priority)| store.prioritize_task(&id, priority)),
@@ -19,7 +19,7 @@ pub fn TriageStep(day: LocalDate, on_next: EventHandler<()>) -> Element {
     rsx! {
         section { class: "planning-triage",
             h3 { "Tes nouvelles captures" }
-            if has_captures {
+            if !captures.is_empty() {
                 TriageList { tasks: captures, today: store.today(), actions }
             } else {
                 p { class: "planning-empty", "Rien de nouveau à trier." }
@@ -27,9 +27,7 @@ pub fn TriageStep(day: LocalDate, on_next: EventHandler<()>) -> Element {
             Button {
                 class: "planning-next",
                 onclick: move |_| {
-                    if has_captures {
-                        store.finish_triage(day);
-                    }
+                    store.finish_triage(&shown);
                     on_next.call(());
                 },
                 "Continuer"

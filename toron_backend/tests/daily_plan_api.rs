@@ -42,20 +42,20 @@ async fn invalid_bodies_are_rejected() {
     let uri = plan_uri(&user);
     let invalid = json!({
         "day": "2027-02-30",
-        "triaged_at": "yesterday",
+        "completed_at": "yesterday",
         "created_at": "2027-01-02T19:00:00Z",
     });
     for (method, body, fields) in [
         (
             Method::PUT,
             invalid,
-            vec!["day", "triaged_at", "updated_at"],
+            vec!["day", "completed_at", "updated_at"],
         ),
         (Method::PATCH, json!({}), vec!["body"]),
         (
             Method::PATCH,
-            json!({ "triaged_at": "later" }),
-            vec!["triaged_at"],
+            json!({ "completed_at": "later" }),
+            vec!["completed_at"],
         ),
     ] {
         let (status, body) = send_as(&app, &user.token, method, &uri, Some(body)).await;

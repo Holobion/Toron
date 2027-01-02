@@ -6,8 +6,6 @@ use super::{DailyPlanId, LocalDate, TaskId, Timestamp, UserId};
 pub struct DailyPlan {
     pub id: DailyPlanId,
     pub day: LocalDate,
-    /// When the new captures were last sorted; later captures are still to be sorted.
-    pub triaged_at: Option<Timestamp>,
     /// The most important task of the day.
     pub top_task_id: Option<TaskId>,
     /// When the planning of the day was finished.
@@ -22,7 +20,6 @@ impl DailyPlan {
         Self {
             id: DailyPlanId::for_day(owner, day),
             day,
-            triaged_at: None,
             top_task_id: None,
             completed_at: None,
             created_at: now,

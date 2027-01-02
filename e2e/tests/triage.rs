@@ -3,7 +3,8 @@ use toron_e2e::{
     E2eError, TestApp,
     account::sign_up,
     clock::set_local_hour,
-    devices::{two_devices, wait_for_indicator, wait_for_xpath},
+    devices::{two_devices, wait_for_indicator, wait_for_task, wait_for_xpath},
+    network::set_offline,
     page::{
         browser_day, capture_task, click, fill_field, next_planning_step, open_and_wait_for,
         open_planning, select_filter, task_containing, texts, wait_until_saved,
@@ -205,6 +206,39 @@ async fn a_triage_reaches_the_other_device() -> Result<(), E2eError> {
     next_planning_step(&app.driver, "planning-pick").await?;
     wait_for_xpath(&second, "//*[contains(@class, 'planning-pick')]").await?;
     wait_for_indicator(&app.driver, "up-to-date").await?;
+
+    second.quit().await?;
+    app.shutdown().await
+}
+
+/// A task captured offline is still proposed when it arrives after the triage of another device.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the Compose stack: TORON_E2E_FRONTEND_URL=http://localhost:8000"]
+async fn a_task_captured_offline_before_a_triage_is_still_to_be_sorted() -> Result<(), E2eError> {
+    let app = TestApp::start().await?;
+    let second = two_devices(&app).await?;
+    wait_for_indicator(&app.driver, "up-to-date").await?;
+    set_offline(&app.driver, true).await?;
+    capture_task(&app.driver, "Hors ligne", None, None).await?;
+    app.driver
+        .query(task_containing("Hors ligne"))
+        .first()
+        .await?;
+
+    capture_task(&second, "Triée", None, None).await?;
+    second.query(task_containing("Triée")).first().await?;
+    open_planning(&second).await?;
+    triaged(&second, "Triée").await?;
+    next_planning_step(&second, "planning-pick").await?;
+    wait_until_saved(&second).await?;
+
+    set_offline(&app.driver, false).await?;
+    click(&second, "#navbar a[href='/']").await?;
+    select_filter(&second, "Backlog").await?;
+    wait_for_task(&second, "Hors ligne").await?;
+    open_planning(&second).await?;
+    triaged(&second, "Hors ligne").await?;
+    assert_eq!(texts(&second, ".triage-item").await?.len(), 1);
 
     second.quit().await?;
     app.shutdown().await

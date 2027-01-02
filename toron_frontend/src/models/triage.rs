@@ -1,4 +1,4 @@
-use super::{Task, TaskStatus, Timestamp};
+use super::{Task, TaskStatus};
 
 /// Something a captured task still lacks to be planned.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,23 +19,20 @@ impl Task {
     }
 }
 
-/// Returns the open tasks to sort: those captured after `last_triage` (all of them when there was
-/// none) and not started, oldest first. A task stays in the list while its fields are filled in.
-pub fn new_captures(tasks: &[Task], last_triage: Option<Timestamp>) -> Vec<Task> {
-    let mut captures: Vec<Task> = tasks
-        .iter()
-        .filter(|task| task.is_open() && task.status != TaskStatus::Doing)
-        .filter(|task| last_triage.is_none_or(|triaged_at| task.created_at > triaged_at))
-        .cloned()
-        .collect();
-    captures.sort_by_key(|task| task.created_at);
-    captures
+/// Returns the captured `tasks` still to be sorted: open, not started, and never sorted before; oldest
+/// first. A task stays in the list while its fields are filled in.
+pub fn new_captures(mut tasks: Vec<Task>) -> Vec<Task> {
+    tasks.retain(|task| {
+        task.triaged_at.is_none() && task.is_open() && task.status != TaskStatus::Doing
+    });
+    tasks.sort_by_key(|task| task.created_at);
+    tasks
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{test_task, TaskSchedule};
+    use crate::models::{test_task, TaskSchedule, Timestamp};
 
     fn captured(id: &str, created_at: u64) -> Task {
         Task {
@@ -49,15 +46,17 @@ mod tests {
     }
 
     #[test]
-    fn lists_what_was_captured_since_the_last_triage() {
-        let tasks = [
-            captured("new", 300),
-            captured("newer", 400),
-            captured("old", 200),
+    fn a_capture_older_than_the_last_triage_is_still_to_be_sorted() {
+        let sorted = Task {
+            triaged_at: Some(Timestamp::from_millis(400)),
+            ..captured("sorted", 200)
+        };
+        let tasks = vec![
+            captured("new", 500),
+            sorted,
+            captured("captured_offline", 300),
         ];
-        assert_eq!(ids(&new_captures(&tasks, None)), ["old", "new", "newer"]);
-        let since = Some(Timestamp::from_millis(200));
-        assert_eq!(ids(&new_captures(&tasks, since)), ["new", "newer"]);
+        assert_eq!(ids(&new_captures(tasks)), ["captured_offline", "new"]);
     }
 
     #[test]
@@ -70,12 +69,12 @@ mod tests {
             abandoned_at: Some(Timestamp::from_millis(400)),
             ..captured("abandoned", 300)
         };
-        let tasks = [
+        let tasks = vec![
             with_status(TaskStatus::Doing),
             with_status(TaskStatus::Done),
             abandoned,
         ];
-        assert_eq!(new_captures(&tasks, None), []);
+        assert_eq!(new_captures(tasks), []);
     }
 
     #[test]
@@ -88,6 +87,6 @@ mod tests {
             ..undated
         };
         assert_eq!(dated.missing_fields(), []);
-        assert_eq!(ids(&new_captures(&[dated], None)), ["a"]);
+        assert_eq!(ids(&new_captures(vec![dated])), ["a"]);
     }
 }

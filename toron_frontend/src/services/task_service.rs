@@ -53,6 +53,7 @@ where
             priority: input.priority,
             abandoned_at: None,
             carried_from: None,
+            triaged_at: None,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -146,6 +147,24 @@ where
         priority: TaskPriority,
     ) -> Result<Task, TaskRepositoryError> {
         self.change(id, |task| task.priority = priority)
+    }
+
+    /// Records that the captured tasks `ids` are sorted. Those sorted or deleted meanwhile, here or on
+    /// another device, stay as they are.
+    ///
+    /// Returns a [`TaskRepositoryError`] when a task cannot be read or stored.
+    pub fn finish_triage(&mut self, ids: &[TaskId]) -> Result<(), TaskRepositoryError> {
+        let triaged_at = self.clock.now();
+        let still_listed = self
+            .list()?
+            .into_iter()
+            .filter(|task| ids.contains(&task.id));
+        for task in still_listed {
+            self.change(&task.id, |task| {
+                task.triaged_at.get_or_insert(triaged_at);
+            })?;
+        }
+        Ok(())
     }
 
     /// Abandons the task `id`: it is no longer to be done, but keeps its status and its schedule.
@@ -473,5 +492,26 @@ mod tests {
             Ok(planned.clone())
         );
         assert_eq!(service.list(), Ok(vec![planned]));
+    }
+
+    #[test]
+    fn finishing_a_triage_sorts_only_the_given_tasks_once() {
+        let mut service = service();
+        let shown = create(&mut service, "Shown").id;
+        let arrived_meanwhile = create(&mut service, "Arrived meanwhile").id;
+        let deleted = create(&mut service, "Deleted").id;
+        service.delete(&deleted).expect("deleted");
+
+        let ids = [shown.clone(), deleted];
+        service.finish_triage(&ids).expect("sorted");
+        let sorted = service.list().expect("tasks");
+        service.finish_triage(&ids).expect("already sorted");
+
+        let is_sorted = |id: &TaskId| {
+            let task = sorted.iter().find(|task| &task.id == id);
+            task.is_some_and(|task| task.triaged_at.is_some())
+        };
+        assert!(is_sorted(&shown) && !is_sorted(&arrived_meanwhile));
+        assert_eq!(service.list(), Ok(sorted));
     }
 }

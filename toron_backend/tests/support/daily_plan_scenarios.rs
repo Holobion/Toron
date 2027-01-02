@@ -37,24 +37,24 @@ pub async fn daily_plan_lifecycle(app: &Router) {
     let uri = plan_uri(&user);
     let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
 
-    let (status, _) = send(Method::PATCH, json!({ "triaged_at": EVENING })).await;
+    let (status, _) = send(Method::PATCH, json!({ "completed_at": EVENING })).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     let (status, body) = send(Method::PUT, plan_body(EVENING)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["owner_id"], user.id);
     assert_eq!(body["day"], DAY);
-    assert_eq!(body["triaged_at"], Value::Null);
+    assert_eq!(body["completed_at"], Value::Null);
 
-    let patch = json!({ "triaged_at": EVENING, "updated_at": LATE });
+    let patch = json!({ "completed_at": EVENING, "updated_at": LATE });
     let (status, body) = send(Method::PATCH, patch).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["triaged_at"], EVENING);
+    assert_eq!(body["completed_at"], EVENING);
     assert_eq!(body["updated_at"], LATE);
 
     let (status, body) = send(Method::PUT, plan_body(MORNING)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["triaged_at"], EVENING);
+    assert_eq!(body["completed_at"], EVENING);
     assert_eq!(body["created_at"], MORNING);
     assert_eq!(body["updated_at"], LATE);
 }
@@ -145,7 +145,7 @@ pub async fn daily_plans_are_isolated(app: &Router) {
     let put = send_as(app, &bob.token, Method::PUT, &uri, Some(plan_body(LATE))).await;
     assert_eq!(put.0, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(put.1["fields"][0]["field"], "day");
-    let patch = json!({ "triaged_at": LATE });
+    let patch = json!({ "completed_at": LATE });
     let (status, _) = send_as(app, &bob.token, Method::PATCH, &uri, Some(patch)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 

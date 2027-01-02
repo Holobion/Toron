@@ -24,6 +24,8 @@ pub struct Task {
     pub abandoned_at: Option<Timestamp>,
     /// The day the task was first planned for, once it was carried over to a later one.
     pub carried_from: Option<LocalDate>,
+    /// When the user sorted the task after capturing it; `None` while it is still to be sorted.
+    pub triaged_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -90,6 +92,7 @@ mod tests {
             priority: TaskPriority::default(),
             abandoned_at: None,
             carried_from: None,
+            triaged_at: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

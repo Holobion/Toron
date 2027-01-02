@@ -13,7 +13,6 @@ use crate::{
 pub struct PutDailyPlanRequest {
     owner_id: Option<String>,
     day: Option<String>,
-    triaged_at: Option<String>,
     top_task_id: Option<String>,
     completed_at: Option<String>,
     created_at: Option<String>,
@@ -25,7 +24,6 @@ pub struct PutDailyPlanRequest {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PatchDailyPlanRequest {
-    triaged_at: Option<String>,
     #[serde(default, deserialize_with = "present")]
     top_task_id: NullableField,
     completed_at: Option<String>,
@@ -38,7 +36,6 @@ pub struct DailyPlanResponse {
     id: String,
     owner_id: String,
     day: String,
-    triaged_at: Option<String>,
     top_task_id: Option<String>,
     completed_at: Option<String>,
     created_at: String,
@@ -53,8 +50,6 @@ impl PutDailyPlanRequest {
         let mut errors = FieldErrors::default();
         errors.owner(self.owner_id.as_deref(), owner);
         let day = errors.required("day", self.day.as_deref(), LocalDate::parse);
-        let triaged_at =
-            errors.optional("triaged_at", self.triaged_at.as_deref(), Timestamp::parse);
         let top_task_id =
             errors.optional("top_task_id", self.top_task_id.as_deref(), TaskId::parse);
         let completed_at = errors.optional(
@@ -69,7 +64,6 @@ impl PutDailyPlanRequest {
         let draft = (|| {
             Some(DailyPlanDraft {
                 day: day?,
-                triaged_at,
                 top_task_id,
                 completed_at,
                 created_at: created_at?,
@@ -87,7 +81,6 @@ impl PatchDailyPlanRequest {
     pub fn into_changes(self) -> Result<(DailyPlanChanges, Option<Timestamp>), Vec<FieldError>> {
         let mut errors = FieldErrors::default();
         let changes = DailyPlanChanges {
-            triaged_at: errors.optional("triaged_at", self.triaged_at.as_deref(), Timestamp::parse),
             top_task_id: errors.change("top_task_id", &self.top_task_id, TaskId::parse),
             completed_at: errors.optional(
                 "completed_at",
@@ -107,7 +100,6 @@ impl From<DailyPlan> for DailyPlanResponse {
             id: plan.id.to_string(),
             owner_id: plan.owner_id.to_string(),
             day: plan.day.to_string(),
-            triaged_at: plan.triaged_at.map(|at| at.to_string()),
             top_task_id: plan.top_task_id.map(|id| id.to_string()),
             completed_at: plan.completed_at.map(|at| at.to_string()),
             created_at: plan.created_at.to_string(),

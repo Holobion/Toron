@@ -25,7 +25,7 @@ async fn lock(
     id: DailyPlanId,
 ) -> Result<Option<DailyPlan>, RepositoryError> {
     sqlx::query_as::<_, DailyPlanRow>(
-        "SELECT id, owner_id, day, triaged_at, top_task_id, completed_at, created_at, updated_at
+        "SELECT id, owner_id, day, top_task_id, completed_at, created_at, updated_at
          FROM daily_plans WHERE id = $1 FOR UPDATE",
     )
     .bind(id.as_uuid())
@@ -38,15 +38,14 @@ async fn lock(
 /// Inserts `plan` and returns whether it was new. Waits for another transaction inserting it.
 async fn insert(connection: &mut PgConnection, plan: &DailyPlan) -> Result<bool, RepositoryError> {
     let result = sqlx::query(
-        "INSERT INTO daily_plans (id, owner_id, day, triaged_at, top_task_id, completed_at,
+        "INSERT INTO daily_plans (id, owner_id, day, top_task_id, completed_at,
                                   created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (id) DO NOTHING",
     )
     .bind(plan.id.as_uuid())
     .bind(plan.owner_id.as_uuid())
     .bind(plan.day.as_date())
-    .bind(plan.triaged_at.map(Timestamp::as_datetime))
     .bind(plan.top_task_id.map(TaskId::as_uuid))
     .bind(plan.completed_at.map(Timestamp::as_datetime))
     .bind(plan.created_at.as_datetime())
@@ -59,12 +58,10 @@ async fn insert(connection: &mut PgConnection, plan: &DailyPlan) -> Result<bool,
 async fn replace(connection: &mut PgConnection, plan: &DailyPlan) -> Result<(), RepositoryError> {
     sqlx::query(
         "UPDATE daily_plans
-         SET triaged_at = $2, top_task_id = $3, completed_at = $4, created_at = $5,
-             updated_at = $6
+         SET top_task_id = $2, completed_at = $3, created_at = $4, updated_at = $5
          WHERE id = $1",
     )
     .bind(plan.id.as_uuid())
-    .bind(plan.triaged_at.map(Timestamp::as_datetime))
     .bind(plan.top_task_id.map(TaskId::as_uuid))
     .bind(plan.completed_at.map(Timestamp::as_datetime))
     .bind(plan.created_at.as_datetime())

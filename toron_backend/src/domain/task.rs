@@ -19,6 +19,8 @@ pub struct Task {
     pub abandoned_at: Option<Timestamp>,
     /// The day the task was first planned for, once it was carried over to a later one.
     pub carried_from: Option<LocalDate>,
+    /// When the user sorted the captured task; `None` while it is still to be sorted.
+    pub triaged_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -39,6 +41,7 @@ pub struct TaskChanges {
     pub priority: Option<TaskPriority>,
     pub abandoned_at: Change<Timestamp>,
     pub carried_from: Change<LocalDate>,
+    pub triaged_at: Option<Timestamp>,
 }
 
 impl Task {
@@ -75,6 +78,7 @@ impl Task {
         }
         self.abandoned_at = changes.abandoned_at.applied_to(self.abandoned_at);
         self.carried_from = changes.carried_from.applied_to(self.carried_from);
+        self.triaged_at = self.triaged_at.max(changes.triaged_at);
         self.updated_at = updated_at;
         Ok(self)
     }
@@ -106,6 +110,7 @@ mod tests {
             priority: TaskPriority::P2,
             abandoned_at: None,
             carried_from: None,
+            triaged_at: None,
             created_at: at("2026-01-01T10:00:00Z"),
             updated_at: at("2026-01-01T10:00:00Z"),
             deleted_at: None,

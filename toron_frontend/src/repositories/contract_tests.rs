@@ -20,6 +20,7 @@ fn task(id: &str, title: &str, created_at: u64) -> Task {
         priority: TaskPriority::default(),
         abandoned_at: None,
         carried_from: None,
+        triaged_at: None,
         created_at: Timestamp::from_millis(created_at),
         updated_at: Timestamp::from_millis(created_at),
         deleted_at: None,
@@ -100,7 +101,7 @@ pub fn daily_plan_repository_contract<R: DailyPlanRepository>(
     assert_eq!(repository.list(), Ok(vec![first.clone(), second.clone()]));
 
     let changed = DailyPlan {
-        triaged_at: Some(Timestamp::from_millis(2_000)),
+        completed_at: Some(Timestamp::from_millis(2_000)),
         updated_at: Timestamp::from_millis(2_000),
         ..second
     };
@@ -372,6 +373,7 @@ mod powersync {
         let mut stored = task("11111111-1111-4111-8111-111111111111", "Une", 1_000);
         repository.insert(stored.clone()).expect("inserted");
         let day = LocalDate::parse("2027-01-04").expect("day");
+        stored.triaged_at = Some(Timestamp::from_millis(1_500));
         for (abandoned_at, carried_from) in [
             (Some(Timestamp::from_millis(2_000)), Some(day)),
             (None, None),

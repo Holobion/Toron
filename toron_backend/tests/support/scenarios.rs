@@ -89,6 +89,7 @@ pub async fn task_lifecycle(app: &Router) {
             "priority": "p3",
             "abandoned_at": null,
             "carried_from": null,
+            "triaged_at": null,
             "created_at": MICROS_CREATED,
             "updated_at": MICROS_CREATED,
             "deleted_at": null,
@@ -233,6 +234,31 @@ pub async fn task_carry_over_can_be_undone(app: &Router) {
     let (status, body) = send(Method::PATCH, json!({ "carried_from": "2027-02-30" })).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["fields"][0]["field"], "carried_from");
+}
+
+/// A sorted task stays sorted: neither an older client nor a late device forgets it.
+pub async fn a_sorted_task_stays_sorted(app: &Router) {
+    let user = signed_up_user(app).await;
+    let uri = format!("/api/tasks/{}", new_task_id());
+    let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
+    send(Method::PUT, task_body("Write")).await;
+    for (method, body) in [
+        (Method::PATCH, json!({ "triaged_at": UPDATED })),
+        (Method::PATCH, json!({ "triaged_at": CREATED })),
+        (
+            Method::PATCH,
+            json!({ "triaged_at": null, "priority": "p1" }),
+        ),
+        (Method::PUT, task_body("From an older client")),
+    ] {
+        let (status, body) = send(method, body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["triaged_at"], MICROS_UPDATED);
+    }
+
+    let (status, body) = send(Method::PATCH, json!({ "triaged_at": "never" })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["fields"][0]["field"], "triaged_at");
 }
 
 /// PUT, PATCH and DELETE of a contribution; deleting its task deletes it too.

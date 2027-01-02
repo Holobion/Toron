@@ -53,6 +53,11 @@ async fn task_abandonment_can_be_undone() {
 }
 
 #[tokio::test]
+async fn a_sorted_task_stays_sorted() {
+    scenarios::a_sorted_task_stays_sorted(&memory_app()).await;
+}
+
+#[tokio::test]
 async fn task_carry_over_can_be_undone() {
     scenarios::task_carry_over_can_be_undone(&memory_app()).await;
 }

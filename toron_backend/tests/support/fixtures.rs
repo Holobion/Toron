@@ -36,6 +36,7 @@ pub fn task_draft(title: &str) -> TaskDraft {
         priority: None,
         abandoned_at: None,
         carried_from: None,
+        triaged_at: None,
         created_at: at(CREATED),
         updated_at: at(CREATED),
     }

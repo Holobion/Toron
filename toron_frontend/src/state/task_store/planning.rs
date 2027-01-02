@@ -34,14 +34,9 @@ impl TaskStore {
         is_waiting.then_some(day)
     }
 
-    /// Returns the tasks captured since the captures were last sorted, oldest first.
+    /// Returns the captured tasks still to be sorted, oldest first.
     pub fn new_captures(&self) -> Vec<Task> {
-        self.watch_changes();
-        let last_triage = self.planning.read().last_triage();
-        match last_triage {
-            Ok(last_triage) => new_captures(&self.tasks(), last_triage),
-            Err(error) => self.read_or_empty(Err(error)),
-        }
+        new_captures(self.tasks())
     }
 
     /// Returns the unfinished tasks of the days before `day` to decide on, earliest day first. Those
@@ -53,12 +48,12 @@ impl TaskStore {
         leftovers(tasks, day, local_now())
     }
 
-    /// Records, in the plan of `day`, that the current captures are sorted.
+    /// Records that the captured tasks `ids` are sorted.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
-    pub fn finish_triage(&self, day: LocalDate) {
-        let mut planning = self.planning;
-        let outcome = planning.write().finish_triage(day);
+    pub fn finish_triage(&self, ids: &[TaskId]) {
+        let mut tasks = self.tasks;
+        let outcome = tasks.write().finish_triage(ids);
         self.record(outcome);
     }
 

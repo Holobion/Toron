@@ -70,6 +70,7 @@ pub const LOCAL_SCHEMA: LocalSchema = LocalSchema {
                 text("priority"),
                 text("abandoned_at"),
                 text("carried_from"),
+                text("triaged_at"),
                 text("created_at"),
                 text("updated_at"),
                 text("deleted_at"),
@@ -93,7 +94,6 @@ pub const LOCAL_SCHEMA: LocalSchema = LocalSchema {
             columns: &[
                 text("owner_id"),
                 text("day"),
-                text("triaged_at"),
                 text("top_task_id"),
                 text("completed_at"),
                 text("created_at"),

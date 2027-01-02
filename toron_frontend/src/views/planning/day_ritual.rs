@@ -81,7 +81,7 @@ pub fn DayRitual(day: LocalDate, on_plan_day: EventHandler<LocalDate>) -> Elemen
                     RitualProgress { current: step, on_select: move |step| go_to(Stage::Deciding(step)) }
                     match step {
                         RitualStep::Triage => rsx! {
-                            TriageStep { day, on_next: move |_| go_to_step_after(step) }
+                            TriageStep { on_next: move |_| go_to_step_after(step) }
                         },
                         RitualStep::Leftovers => rsx! {
                             LeftoversStep { day, on_next: move |_| go_to_step_after(step) }
