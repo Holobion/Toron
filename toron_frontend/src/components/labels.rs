@@ -1,12 +1,12 @@
 use crate::{
     components::AuthMode,
     models::{
-        ContributionContentError, EmailError, HomeView, PasswordError, SyncStatus,
+        ContributionContentError, EmailError, HomeView, MissingField, PasswordError, SyncStatus,
         TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus, TaskTitleError,
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     services::AuthError,
-    state::StoreError,
+    state::{StoreError, Undo, UndoableAction},
     storage::StorageError,
     sync::{DatabaseError, SyncState, SyncSummary},
 };
@@ -102,6 +102,7 @@ pub fn home_view_label(view: HomeView) -> &'static str {
         HomeView::List(TaskFilter::Active) => "À faire et en cours",
         HomeView::List(TaskFilter::Backlog) => "Backlog",
         HomeView::List(TaskFilter::Done) => "Terminées",
+        HomeView::List(TaskFilter::Abandoned) => "Abandonnées",
     }
 }
 
@@ -119,6 +120,25 @@ pub fn empty_list_label(filter: TaskFilter) -> &'static str {
         TaskFilter::Active => "Rien à faire pour le moment. Ajoute une tâche avec le bouton +.",
         TaskFilter::Backlog => "Le backlog est vide.",
         TaskFilter::Done => "Aucune tâche terminée pour le moment.",
+        TaskFilter::Abandoned => "Aucune tâche abandonnée.",
+    }
+}
+
+/// Returns the French name of what a captured task still lacks.
+pub fn missing_field_label(field: MissingField) -> &'static str {
+    match field {
+        MissingField::Day => "Quand ?",
+    }
+}
+
+/// Returns the French sentence saying what was just done, next to the button undoing it.
+pub fn undo_label(undo: &Undo) -> String {
+    let (one, many) = match undo.action {
+        UndoableAction::Abandoned => ("abandonnée", "abandonnées"),
+    };
+    match undo.previous.as_slice() {
+        [task] => format!("« {} » {one}", task.title.as_str()),
+        tasks => format!("{} tâches {many}", tasks.len()),
     }
 }
 
@@ -226,9 +246,8 @@ pub fn store_error_label(error: &StoreError) -> &'static str {
             "Cette entrée est introuvable."
         }
         StoreError::Task(TaskRepositoryError::Storage(error))
-        | StoreError::Contribution(ContributionRepositoryError::Storage(error)) => {
-            storage_error_label(error)
-        }
+        | StoreError::Contribution(ContributionRepositoryError::Storage(error))
+        | StoreError::Storage(error) => storage_error_label(error),
         StoreError::Database(DatabaseError::Unavailable) => {
             "La base de données locale est indisponible."
         }
@@ -372,6 +391,18 @@ mod tests {
             }
         }
         assert_eq!(home_view_label(HomeView::Today), "Aujourd'hui");
+    }
+
+    #[test]
+    fn says_what_can_be_undone() {
+        let undo = |previous| Undo {
+            action: UndoableAction::Abandoned,
+            previous,
+        };
+        let task = crate::models::test_task("Lire");
+        assert_eq!(undo_label(&undo(vec![task.clone()])), "« Lire » abandonnée");
+        let both = vec![task.clone(), task];
+        assert_eq!(undo_label(&undo(both)), "2 tâches abandonnées");
     }
 
     #[test]

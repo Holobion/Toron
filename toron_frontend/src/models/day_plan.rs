@@ -22,10 +22,10 @@ pub struct DayPlan {
 }
 
 impl DaySlot {
-    /// Returns where `task` is in the plan of the day `today`, or `None` when it is finished,
+    /// Returns where `task` is in the plan of the day `today`, or `None` when it is finished or abandoned,
     /// later than the coming days, or an undated draft of the backlog.
     pub fn of(task: &Task, today: LocalDate) -> Option<Self> {
-        if task.status.is_done() {
+        if !task.is_open() {
             return None;
         }
         if task.status == TaskStatus::Doing {
@@ -86,6 +86,7 @@ mod tests {
             status,
             schedule: TaskSchedule::parse(schedule).expect(schedule),
             priority,
+            abandoned_at: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

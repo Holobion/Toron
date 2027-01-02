@@ -3,6 +3,7 @@
 mod auth_service;
 mod clock;
 mod contribution_service;
+mod daily_plan_service;
 mod error;
 mod task_service;
 
@@ -12,5 +13,6 @@ pub use auth_service::{
 };
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use contribution_service::{ContributionDraft, ContributionService};
+pub use daily_plan_service::{DailyPlanChanges, DailyPlanDraft, DailyPlanService};
 pub use error::{Entity, FieldError, ServiceError};
 pub use task_service::{TaskDraft, TaskService};

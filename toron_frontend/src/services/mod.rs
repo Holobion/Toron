@@ -7,6 +7,7 @@ mod contribution_service;
 mod id_generator;
 mod legacy_import;
 mod local_calendar;
+mod planning_service;
 mod refresh_error;
 mod session_restore;
 mod task_service;
@@ -27,7 +28,8 @@ pub use id_generator::IdGenerator;
 #[cfg(test)]
 pub use id_generator::SequentialIdGenerator;
 pub use legacy_import::{answer_offer, find_legacy_data, LegacyData};
-pub use local_calendar::today;
+pub use local_calendar::local_now;
+pub use planning_service::PlanningService;
 pub use refresh_error::RefreshError;
 pub use session_restore::{restore_action, RestoreAction};
 pub use task_service::TaskService;

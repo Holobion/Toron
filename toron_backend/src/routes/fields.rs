@@ -1,6 +1,22 @@
 use std::fmt::Display;
 
-use crate::{domain::UserId, services::FieldError};
+use serde::{Deserialize, Deserializer};
+
+use crate::{
+    domain::{Change, UserId},
+    services::FieldError,
+};
+
+/// A nullable text field of a `PATCH` body: outer `None` when absent, inner `None` when `null`.
+/// Use it with `#[serde(default, deserialize_with = "present")]`.
+pub type NullableField = Option<Option<String>>;
+
+/// Deserializes a [`NullableField`] that is present, `null` included.
+///
+/// Returns the deserializer's error when the value is neither text nor `null`.
+pub fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<NullableField, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
+}
 
 /// Collects every invalid field of a request body, so one response lists them all.
 #[derive(Debug, Default)]
@@ -36,6 +52,23 @@ impl FieldErrors {
                 self.0.push(FieldError::new(name, error));
                 None
             }
+        }
+    }
+
+    /// Parses the nullable field `name` into the change it asks for; records the reason when it is
+    /// invalid.
+    pub fn change<T, E: Display>(
+        &mut self,
+        name: &'static str,
+        raw: &NullableField,
+        parse: impl FnOnce(&str) -> Result<T, E>,
+    ) -> Change<T> {
+        match raw {
+            None => Change::Keep,
+            Some(None) => Change::Clear,
+            Some(Some(raw)) => self
+                .optional(name, Some(raw), parse)
+                .map_or(Change::Keep, Change::Set),
         }
     }
 

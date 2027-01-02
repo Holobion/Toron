@@ -3,25 +3,13 @@ use toron_e2e::{
     E2eError, TestApp,
     account::sign_up,
     page::{
-        browser_day, capture_task, create_todo_task, fill_field, select_filter, task_containing,
+        browser_day, capture_task, click, create_todo_task, fill_field, select_filter,
+        task_containing, texts,
     },
 };
 
 const TODAY_TITLES: &str = ".today-tasks .task-title";
 const UPCOMING_TITLES: &str = ".upcoming-tasks .task-title";
-
-async fn texts(driver: &WebDriver, css: &str) -> Result<Vec<String>, E2eError> {
-    let mut texts = Vec::new();
-    for element in driver.find_all(By::Css(css)).await? {
-        texts.push(element.text().await?);
-    }
-    Ok(texts)
-}
-
-async fn click(driver: &WebDriver, css: &str) -> Result<(), E2eError> {
-    driver.find(By::Css(css)).await?.click().await?;
-    Ok(())
-}
 
 async fn set_priority(driver: &WebDriver, title: &str, priority: &str) -> Result<(), E2eError> {
     driver.find(task_containing(title)).await?.click().await?;

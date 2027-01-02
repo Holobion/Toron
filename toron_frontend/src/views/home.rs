@@ -16,6 +16,7 @@ pub fn Home() -> Element {
     let navigator = use_navigator();
     let today = store.today();
     let view = store.home_view();
+    let tasks = store.tasks();
     let actions = TaskListActions {
         on_select: use_callback(move |id: TaskId| {
             navigator.push(Route::TaskPage { id });
@@ -31,11 +32,11 @@ pub fn Home() -> Element {
             }
             LegacyImportOffer {}
             h2 { "Mes tâches" }
-            HomeViewBar { selected: view, on_select: move |next| store.set_home_view(next) }
+            HomeViewBar { views: view.offered(&tasks), selected: view, on_select: move |next| store.set_home_view(next) }
             match view {
                 HomeView::Today => rsx! {
                     TodayView {
-                        plan: DayPlan::of(store.tasks(), today),
+                        plan: DayPlan::of(tasks, today),
                         today,
                         actions,
                         on_show_undated: move |_| store.set_home_view(HomeView::List(TaskFilter::Active)),
@@ -43,7 +44,7 @@ pub fn Home() -> Element {
                 },
                 HomeView::List(filter) => rsx! {
                     TaskList {
-                        tasks: filter.select(store.tasks()),
+                        tasks: filter.select(tasks),
                         today,
                         empty_message: empty_list_label(filter).to_owned(),
                         actions,

@@ -1,56 +1,11 @@
 use std::time::Duration;
-use thirtyfour::{By, WebDriver, prelude::ElementQueryable};
+use thirtyfour::By;
 use toron_e2e::{
     E2eError, TestApp,
-    account::{TEST_PASSWORD, sign_up, submit_credentials, wait_for},
+    devices::{two_devices, wait_for_indicator, wait_for_task, wait_for_xpath},
     network::set_offline,
     page::{capture_task, fill_field, select_filter, task_containing, wait_until_saved},
 };
-
-const SYNC_TIMEOUT: Duration = Duration::from_secs(45);
-const POLL: Duration = Duration::from_millis(300);
-
-async fn wait_for_task(driver: &WebDriver, title: &str) -> Result<(), E2eError> {
-    driver
-        .query(task_containing(title))
-        .wait(SYNC_TIMEOUT, POLL)
-        .first()
-        .await?;
-    Ok(())
-}
-
-async fn wait_for_xpath(driver: &WebDriver, xpath: &str) -> Result<(), E2eError> {
-    driver
-        .query(By::XPath(xpath))
-        .wait(SYNC_TIMEOUT, POLL)
-        .first()
-        .await?;
-    Ok(())
-}
-
-async fn wait_for_indicator(driver: &WebDriver, state: &str) -> Result<(), E2eError> {
-    driver
-        .query(By::Css(format!("#sync-indicator[data-state={state}]")))
-        .wait(SYNC_TIMEOUT, POLL)
-        .first()
-        .await?;
-    Ok(())
-}
-
-async fn sign_in(driver: &WebDriver, url: &str, email: &str) -> Result<(), E2eError> {
-    driver.goto(url).await?;
-    wait_for(driver, "#auth-form input[name=email]").await?;
-    submit_credentials(driver, email, TEST_PASSWORD).await?;
-    wait_for(driver, "#tasks h2").await
-}
-
-/// Signs up on the first device and signs in as the same user on a second one.
-async fn two_devices(app: &TestApp) -> Result<WebDriver, E2eError> {
-    let user = sign_up(app).await?;
-    let second = app.second_session().await?;
-    sign_in(&second, &app.url("/connexion"), &user.email).await?;
-    Ok(second)
-}
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the Compose stack: TORON_E2E_FRONTEND_URL=http://localhost:8000"]
@@ -151,13 +106,11 @@ async fn the_schedule_and_priority_of_a_task_reach_the_other_device_and_back()
         .await?
         .click()
         .await?;
-    app.driver
-        .query(By::XPath(
-            "//*[contains(@class, 'task-item') and contains(., 'Rendez-vous') and contains(., 'P1') and not(contains(., '2099'))]",
-        ))
-        .wait(SYNC_TIMEOUT, POLL)
-        .first()
-        .await?;
+    wait_for_xpath(
+        &app.driver,
+        "//*[contains(@class, 'task-item') and contains(., 'Rendez-vous') and contains(., 'P1') and not(contains(., '2099'))]",
+    )
+    .await?;
 
     second.quit().await?;
     app.shutdown().await

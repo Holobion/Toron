@@ -54,8 +54,10 @@ Fields, types and validation rules: [DATA_MODEL.md](DATA_MODEL.md).
 | --- | --- | --- |
 | `Task.schedule` | Typed enum: `Deadline(date)`, `At(datetime)`, `Window(start, end)`, `Whenever` | 5 |
 | `Task.priority`, `Task.progress` | Manual priority; progress set by the user or computed from children | 5, 7 |
+| `Task.abandoned_at` | When the user gave the task up | 5 |
+| `DailyPlan` | The planning of one day: when captures were sorted | 5 |
 | `Reminder` | When to notify about a task | 5 |
-| `Task.estimate` | Expected duration, used by planning and the end-of-task check-in | 5 |
+| `Task.estimate` | Expected duration, used by planning and the end-of-task check-in | 6 |
 | `FocusSession` | Start and end time of work on a task (timer, statistics), end kind (`Done` or `Stopped`), stop reason and estimated progress | 6 |
 | `Task.objective` | Expected outcome ("definition of done"), compared with the result when the task is closed | 6 |
 | `Task.follows_id` | Optional reference to the task this one follows up on; shown in both activity logs | 7 |
@@ -242,7 +244,10 @@ unfinished tasks carry over, and reminders fire at the right time.
 (see [DATA_MODEL.md](DATA_MODEL.md#time-zones)). 5.2 done: the default priority,
 also given to existing tasks, is P3. 5.3 done: the home page opens on today's
 tasks and the next seven days (see
-[FRONTEND.md](FRONTEND.md#today-view)).
+[FRONTEND.md](FRONTEND.md#today-view)). 5.9 done: new captures are sorted on the
+planning page (see [FRONTEND.md](FRONTEND.md#planning-page)); the project field
+of the triage comes with Phase 7, and its estimate with the story that creates
+`Task.estimate`.
 
 | # | Story | How |
 | --- | --- | --- |

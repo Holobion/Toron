@@ -5,6 +5,9 @@ mod civil;
 mod contribution;
 mod contribution_content;
 mod contribution_id;
+mod daily_plan;
+mod daily_plan_id;
+mod day_part;
 mod day_plan;
 mod email_address;
 mod home_view;
@@ -21,7 +24,10 @@ mod task_priority;
 mod task_schedule;
 mod task_status;
 mod task_title;
+#[cfg(test)]
+mod test_task;
 mod timestamp;
+mod triage;
 mod user_id;
 
 pub use access_token::AccessToken;
@@ -29,6 +35,9 @@ pub use contribution::Contribution;
 #[allow(unused_imports)]
 pub use contribution_content::{ContributionContent, ContributionContentError, MAX_CONTENT_LENGTH};
 pub use contribution_id::ContributionId;
+pub use daily_plan::DailyPlan;
+pub use daily_plan_id::DailyPlanId;
+pub use day_part::DayPart;
 pub use day_plan::{DayPlan, DaySlot};
 #[allow(unused_imports)]
 pub use email_address::{EmailAddress, EmailError, MAX_EMAIL_LENGTH};
@@ -52,9 +61,12 @@ pub use task_schedule::{TaskSchedule, TaskScheduleError, TimeWindow};
 pub use task_status::TaskStatus;
 #[allow(unused_imports)]
 pub use task_title::{TaskTitle, TaskTitleError, MAX_TITLE_LENGTH};
+#[cfg(test)]
+pub use test_task::test_task;
 #[allow(
     unused_imports,
     reason = "the error is returned by Timestamp::parse_rfc3339"
 )]
 pub use timestamp::{Timestamp, TimestampError};
+pub use triage::{new_captures, MissingField};
 pub use user_id::UserId;

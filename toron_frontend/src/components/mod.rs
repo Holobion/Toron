@@ -33,6 +33,18 @@ pub use priority_select::PrioritySelect;
 mod schedule_editor;
 pub use schedule_editor::ScheduleEditor;
 
+mod schedule_picker;
+pub use schedule_picker::SchedulePicker;
+
+mod day_choice;
+pub use day_choice::DayChoice;
+
+mod triage_list;
+pub use triage_list::{TriageActions, TriageList};
+
+mod undo_bar;
+pub use undo_bar::UndoBar;
+
 mod task_edit_form;
 pub use task_edit_form::TaskEditForm;
 

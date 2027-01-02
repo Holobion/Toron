@@ -184,12 +184,11 @@ files from [`powersync/`](../powersync/):
 | File | Content |
 | --- | --- |
 | [`powersync.yaml`](../powersync/powersync.yaml) | Source database (`PS_DATA_SOURCE_URI`, through the replication role), bucket storage (`PS_STORAGE_SOURCE_URI`), port, and client authentication: the backend's JWKS (`PS_JWKS_URI`, from `JWKS_URI`) and the token audience (`PS_JWT_AUDIENCE`, from `JWT_AUDIENCE`). The service only substitutes variables whose name starts with `PS_`. `block_local_jwks: false` lets it read the JWKS from the backend container on the private network. |
-| [`sync_rules.yaml`](../powersync/sync_rules.yaml) | Sync Streams (edition 3, subscribed automatically): `tasks` and `contributions` rows whose `owner_id` is the token's user (`auth.user_id()`, the `sub` claim), soft-deleted rows excluded. Edition 3 sends timestamps as ISO 8601 text. |
+| [`sync_rules.yaml`](../powersync/sync_rules.yaml) | Sync Streams (edition 3, subscribed automatically): `tasks`, `contributions` and `daily_plans` rows whose `owner_id` is the token's user (`auth.user_id()`, the `sub` claim), soft-deleted rows excluded. Edition 3 sends timestamps as ISO 8601 text. |
 
 What reaches clients is bounded twice: the `powersync` publication lists only
-`users`, `tasks` and `contributions` (never `credentials` nor
-`refresh_tokens`), and the streams only select the user's own tasks and
-contributions.
+`users`, `tasks`, `contributions` and `daily_plans` (never `credentials` nor
+`refresh_tokens`), and the streams only select the user's own rows.
 
 Bucket storage lives in its own database, `powersync_storage`
 (`POWERSYNC_STORAGE_DB`), created by `db/02-powersync-storage.sh`. On a data

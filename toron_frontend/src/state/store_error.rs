@@ -1,5 +1,6 @@
 use crate::{
     repositories::{ContributionRepositoryError, TaskRepositoryError},
+    storage::StorageError,
     sync::DatabaseError,
 };
 
@@ -8,6 +9,7 @@ use crate::{
 pub enum StoreError {
     Task(TaskRepositoryError),
     Contribution(ContributionRepositoryError),
+    Storage(StorageError),
     Database(DatabaseError),
 }
 
@@ -20,6 +22,12 @@ impl From<TaskRepositoryError> for StoreError {
 impl From<ContributionRepositoryError> for StoreError {
     fn from(error: ContributionRepositoryError) -> Self {
         Self::Contribution(error)
+    }
+}
+
+impl From<StorageError> for StoreError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
     }
 }
 

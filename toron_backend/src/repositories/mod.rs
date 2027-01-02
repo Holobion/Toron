@@ -2,6 +2,7 @@
 
 mod account_repository;
 mod contribution_repository;
+mod daily_plan_repository;
 mod database_probe;
 mod error;
 pub mod memory;
@@ -13,6 +14,7 @@ mod write_outcome;
 
 pub use account_repository::{AccountRepository, NewAccount, StoredAccount};
 pub use contribution_repository::ContributionRepository;
+pub use daily_plan_repository::DailyPlanRepository;
 pub use database_probe::DatabaseProbe;
 pub use error::RepositoryError;
 pub use refresh_token_repository::{NewRefreshToken, RefreshTokenRepository, StoredRefreshToken};

@@ -15,6 +15,11 @@ body {
     padding-bottom: 12px;
 }
 
+.navbar-links {
+    display: flex;
+    gap: 16px;
+}
+
 #navbar a {
     color: #ffffff;
     text-decoration: none;

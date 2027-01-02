@@ -1,0 +1,147 @@
+#planning h2 {
+    margin: 12px 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+#planning h3 {
+    margin: 20px 0 4px;
+    color: #a9b4c6;
+    font-weight: 600;
+}
+
+.triage-list {
+    padding: 0;
+    list-style: none;
+}
+
+.triage-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px solid #3c4658;
+    border-left: 4px solid #ffb74d;
+    border-radius: 8px;
+}
+
+.triage-item[data-complete="true"] {
+    border-left-color: #66bb6a;
+}
+
+.triage-title {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+
+.triage-title .task-schedule {
+    margin-left: 0;
+    font-weight: 400;
+}
+
+#planning .triage-missing {
+    border-color: #ffb74d;
+    color: #ffb74d;
+    background-color: transparent;
+}
+
+.day-choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#planning button[data-style="outline"],
+#planning button[data-style="ghost"] {
+    border: 1px solid #3c4658;
+    color: #c3ccda;
+    background-color: transparent;
+}
+
+#planning button[data-style="ghost"] {
+    border-color: transparent;
+}
+
+#planning button[data-style="outline"]:hover,
+#planning button[data-style="outline"]:focus-visible,
+#planning button[data-style="ghost"]:hover,
+#planning button[data-style="ghost"]:focus-visible {
+    border-color: #6ea8fe;
+    color: #ffffff;
+    background-color: #2d3340;
+}
+
+#planning button[data-style="primary"] {
+    color: #0f1116;
+    background-color: #6ea8fe;
+}
+
+.triage-item label,
+.schedule-picker label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #8b93a3;
+    font-size: 0.9rem;
+}
+
+.triage-item select,
+.triage-item input {
+    max-width: 100%;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid #3c4658;
+    border-radius: 6px;
+    color: #ffffff;
+    color-scheme: dark;
+    background-color: #0f1116;
+    font: inherit;
+}
+
+.schedule-picker {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.schedule-picker-error {
+    flex-basis: 100%;
+    margin: 0;
+    color: #ff8a80;
+}
+
+.planning-empty {
+    color: #8b93a3;
+}
+
+.undo-bar {
+    position: sticky;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 16px;
+    padding: 10px 14px;
+    border: 1px solid #3c4658;
+    border-radius: 8px;
+    background-color: #1b202b;
+}
+
+.undo-message {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

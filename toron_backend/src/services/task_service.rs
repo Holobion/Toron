@@ -12,8 +12,8 @@ use crate::{
 /// A complete task as uploaded by a client, before it is stored. Its owner is the
 /// authenticated user, passed separately.
 ///
-/// `schedule` and `priority` are `None` when the client does not know them: the stored value is
-/// then kept, and a new task gets the default one.
+/// `schedule`, `priority` and `abandoned_at` are `None` when the client does not know them: the
+/// stored value is then kept, and a new task gets the default one.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TaskDraft {
     pub title: TaskTitle,
@@ -21,6 +21,7 @@ pub struct TaskDraft {
     pub status: TaskStatus,
     pub schedule: Option<TaskSchedule>,
     pub priority: Option<TaskPriority>,
+    pub abandoned_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -78,8 +79,11 @@ impl TaskService {
                 .unwrap_or_default(),
             priority: draft
                 .priority
-                .or(stored.map(|task| task.priority))
+                .or(stored.as_ref().map(|task| task.priority))
                 .unwrap_or_default(),
+            abandoned_at: draft
+                .abandoned_at
+                .or(stored.and_then(|task| task.abandoned_at)),
             created_at,
             updated_at: draft.updated_at,
             deleted_at: None,
@@ -105,7 +109,7 @@ impl TaskService {
         if changes.is_empty() {
             return Err(ServiceError::invalid(
                 "body",
-                "must change at least one of title, description, status, schedule, priority",
+                "must change at least one of title, description, status, schedule, priority, abandoned_at",
             ));
         }
         let stored = self

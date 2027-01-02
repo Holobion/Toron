@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use components::{Navbar, RequireSession, RequireSignedOut};
 use models::TaskId;
 use state::provide_session_store;
-use views::{Home, SignIn, SignUp, TaskPage};
+use views::{Home, Planning, SignIn, SignUp, TaskPage};
 
 /// Define reusable UI components for the application.
 mod components;
@@ -38,6 +38,8 @@ enum Route {
         #[layout(RequireSession)]
             #[route("/")]
             Home {},
+            #[route("/planification")]
+            Planning {},
             #[route("/tasks/:id")]
             TaskPage { id: TaskId },
 }
@@ -47,6 +49,7 @@ enum Route {
 const FAVICON: Asset = asset!("/assets/favicon.ico");
 // The asset macro also minifies some assets like CSS and JS to make bundled smaller
 const MAIN_CSS: Asset = asset!("/assets/styling/main.css");
+const PLANNING_CSS: Asset = asset!("/assets/styling/planning.css");
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 const COMPONENTS_THEME_CSS: Asset = asset!("/assets/dx-components-theme.css");
 
@@ -65,6 +68,7 @@ fn App() -> Element {
         // we are using the `document::Link` component to add a link to our favicon and main CSS file into the head of our app.
         document::Link { rel: "icon", href: FAVICON }
         document::Link { rel: "stylesheet", href: MAIN_CSS }
+        document::Link { rel: "stylesheet", href: PLANNING_CSS }
         document::Link { rel: "stylesheet", href: TAILWIND_CSS }
         document::Link { rel: "stylesheet", href: COMPONENTS_THEME_CSS }
         // The router component renders the route enum we defined above. It will handle synchronization of the URL and render

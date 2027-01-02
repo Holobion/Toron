@@ -1,13 +1,13 @@
 use super::TaskStore;
 
-/// Keeps [`TaskStore::today`] current while the app stays open past midnight. Never returns.
+/// Keeps the day and the part of the day of the [`TaskStore`] current while the app stays open. Never returns.
 #[cfg(target_arch = "wasm32")]
 pub async fn follow(store: TaskStore) {
     use std::time::Duration;
     const CHECK_INTERVAL: Duration = Duration::from_secs(30);
     loop {
         crate::sync::sleep(CHECK_INTERVAL).await;
-        store.refresh_today();
+        store.refresh_now();
     }
 }
 

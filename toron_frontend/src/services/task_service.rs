@@ -1,7 +1,7 @@
 use crate::{
     models::{
-        LocalDate, NewTask, SyncStatus, Task, TaskDescription, TaskEdit, TaskId, TaskStatus,
-        TaskTitle,
+        LocalDate, NewTask, SyncStatus, Task, TaskDescription, TaskEdit, TaskId, TaskPriority,
+        TaskSchedule, TaskStatus, TaskTitle,
     },
     repositories::{TaskRepository, TaskRepositoryError},
 };
@@ -50,6 +50,7 @@ where
             status: TaskStatus::Backlog,
             schedule: input.schedule,
             priority: input.priority,
+            abandoned_at: None,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -57,7 +58,7 @@ where
         })
     }
 
-    /// Sets the status of the task `id`.
+    /// Sets the status of the task `id`; an abandoned task is thereby resumed.
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
     pub fn set_status(
@@ -65,7 +66,10 @@ where
         id: &TaskId,
         status: TaskStatus,
     ) -> Result<Task, TaskRepositoryError> {
-        self.change(id, |task| task.status = status)
+        self.change(id, |task| {
+            task.status = status;
+            task.abandoned_at = None;
+        })
     }
 
     /// Replaces the title of the task `id`.
@@ -107,11 +111,56 @@ where
         id: &TaskId,
         day: LocalDate,
     ) -> Result<Task, TaskRepositoryError> {
-        self.change(id, |task| {
-            task.schedule = task.schedule.moved_to(day);
-            if task.status == TaskStatus::Backlog {
-                task.status = TaskStatus::Todo;
-            }
+        self.change(id, |task| schedule_task(task, task.schedule.moved_to(day)))
+    }
+
+    /// Gives the task `id` the schedule `schedule`, in one change; a `Backlog` task becomes `Todo`
+    /// when it gets a date.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn plan(
+        &mut self,
+        id: &TaskId,
+        schedule: TaskSchedule,
+    ) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| schedule_task(task, schedule))
+    }
+
+    /// Replaces the priority of the task `id`.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn prioritize(
+        &mut self,
+        id: &TaskId,
+        priority: TaskPriority,
+    ) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| task.priority = priority)
+    }
+
+    /// Abandons the task `id`: it is no longer to be done, but keeps its status and its schedule.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn abandon(&mut self, id: &TaskId) -> Result<Task, TaskRepositoryError> {
+        let abandoned_at = self.clock.now();
+        self.change(id, |task| task.abandoned_at = Some(abandoned_at))
+    }
+
+    /// Resumes the abandoned task `id`, as it was before.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn resume(&mut self, id: &TaskId) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| task.abandoned_at = None)
+    }
+
+    /// Gives the task `previous.id` the planning it had in `previous`: its schedule, its status
+    /// and whether it is abandoned. Its other values stay as they are now.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn restore_planning(&mut self, previous: &Task) -> Result<Task, TaskRepositoryError> {
+        self.change(&previous.id, |task| {
+            task.schedule = previous.schedule;
+            task.status = previous.status;
+            task.abandoned_at = previous.abandoned_at;
         })
     }
 
@@ -139,6 +188,14 @@ where
         task.updated_at = self.clock.now();
         task.sync_status = SyncStatus::Pending;
         self.repository.update(task)
+    }
+}
+
+/// Gives `task` a schedule; one with a date is a decision to do the task.
+fn schedule_task(task: &mut Task, schedule: TaskSchedule) {
+    task.schedule = schedule;
+    if task.status == TaskStatus::Backlog && schedule != TaskSchedule::Whenever {
+        task.status = TaskStatus::Todo;
     }
 }
 
@@ -303,6 +360,56 @@ mod tests {
         assert_eq!(
             service.delete(&task.id),
             Err(TaskRepositoryError::NotFound(task.id))
+        );
+    }
+
+    #[test]
+    fn abandoning_and_resuming_keep_the_rest() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+        let abandoned = service.abandon(&task.id).expect("abandoned");
+        assert!(abandoned.is_abandoned());
+        assert_eq!(abandoned.status, task.status);
+        let resumed = service.resume(&task.id).expect("resumed");
+        assert!(resumed.is_open());
+        assert_eq!(resumed.status, task.status);
+    }
+
+    #[test]
+    fn changing_the_status_resumes_an_abandoned_task() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+        service.abandon(&task.id).expect("abandoned");
+        let started = service
+            .set_status(&task.id, TaskStatus::Doing)
+            .expect("started");
+        assert_eq!(started.abandoned_at, None);
+    }
+
+    #[test]
+    fn planning_a_date_leaves_the_backlog_and_can_be_undone() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+        let undated = service
+            .plan(&task.id, TaskSchedule::Whenever)
+            .expect("planned");
+        assert_eq!(undated.status, TaskStatus::Backlog);
+
+        let dated = TaskSchedule::parse("deadline:2027-01-08").expect("schedule");
+        let planned = service.plan(&task.id, dated).expect("planned");
+        assert_eq!(planned.schedule, dated);
+        assert_eq!(planned.status, TaskStatus::Todo);
+
+        service
+            .prioritize(&task.id, TaskPriority::P1)
+            .expect("prioritized");
+        let restored = service.restore_planning(&task).expect("restored");
+        assert_eq!(restored.schedule, task.schedule);
+        assert_eq!(restored.status, task.status);
+        assert_eq!(
+            restored.priority,
+            TaskPriority::P1,
+            "not part of the planning"
         );
     }
 }

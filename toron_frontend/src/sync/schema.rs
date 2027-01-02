@@ -48,6 +48,8 @@ const fn integer(name: &'static str) -> ColumnSchema {
 pub const TASKS_TABLE: &str = "tasks";
 /// Name of the synchronized contributions table, as in PostgreSQL.
 pub const CONTRIBUTIONS_TABLE: &str = "contributions";
+/// Name of the synchronized daily plans table, as in PostgreSQL.
+pub const DAILY_PLANS_TABLE: &str = "daily_plans";
 /// Name of the local-only table recording changes the backend refused or could not take yet.
 pub const UPLOAD_FAILURES_TABLE: &str = "upload_failures";
 
@@ -65,6 +67,7 @@ pub const LOCAL_SCHEMA: LocalSchema = LocalSchema {
                 text("status"),
                 text("schedule"),
                 text("priority"),
+                text("abandoned_at"),
                 text("created_at"),
                 text("updated_at"),
                 text("deleted_at"),
@@ -80,6 +83,17 @@ pub const LOCAL_SCHEMA: LocalSchema = LocalSchema {
                 text("created_at"),
                 text("updated_at"),
                 text("deleted_at"),
+            ],
+        },
+        TableSchema {
+            name: DAILY_PLANS_TABLE,
+            local_only: false,
+            columns: &[
+                text("owner_id"),
+                text("day"),
+                text("triaged_at"),
+                text("created_at"),
+                text("updated_at"),
             ],
         },
         TableSchema {
@@ -111,12 +125,12 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&LOCAL_SCHEMA.to_json()).expect("valid JSON");
         let tables = json["tables"].as_array().expect("tables");
-        assert_eq!(tables.len(), 3);
+        assert_eq!(tables.len(), 4);
         assert_eq!(tables[0]["name"], "tasks");
         assert_eq!(tables[0]["local_only"], false);
         assert_eq!(tables[0]["columns"][0]["name"], "owner_id");
         assert_eq!(tables[0]["columns"][0]["type"], "text");
-        assert_eq!(tables[2]["local_only"], true);
-        assert_eq!(tables[2]["columns"][2]["type"], "integer");
+        assert_eq!(tables[3]["local_only"], true);
+        assert_eq!(tables[3]["columns"][2]["type"], "integer");
     }
 }

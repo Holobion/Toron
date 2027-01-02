@@ -92,6 +92,7 @@ production and on `repositories::memory::MemoryStore` in tests.
 | Type | Rule |
 | --- | --- |
 | `UserId`, `TaskId`, `ContributionId` | UUID, not nil |
+| `DailyPlanId` | UUID derived from the owner and the day, see [DATA_MODEL.md](DATA_MODEL.md#derived-ids) |
 | `EmailAddress` | Trimmed and lowercased, at most 254 characters, `local@domain.tld` without spaces |
 | `Password` | Exactly as typed (never trimmed); 12 to 128 characters for a new account, 1 to 128 to sign in; wiped from memory when dropped |
 | `TaskTitle` | Trimmed, 1 to 200 characters |
@@ -147,6 +148,7 @@ Rules that apply to every story:
 | `GET /api/health` | `200` `{"status": "ok", "version": "0.1.0", "database": "up"}`, or `503` with `"status": "unavailable", "database": "down"` | 2.1, 2.3 (done) |
 | `PUT`, `PATCH`, `DELETE /api/tasks/{id}` | Apply an uploaded task change of the signed-in user (see [Write API](#write-api)) | 2.5, 3.3 (done) |
 | `PUT`, `PATCH`, `DELETE /api/contributions/{id}` | Apply an uploaded activity entry change of the signed-in user | 2.5, 3.3 (done) |
+| `PUT`, `PATCH /api/daily-plans/{id}` | Apply an uploaded daily plan change of the signed-in user | 5.9 (done) |
 | `POST /api/auth/register` | Create an account (see [Accounts](#accounts)) | 3.2 (done) |
 | `POST /api/auth/login` | Sign in: an access token, and the refresh cookie | 3.2, 3.5 (done) |
 | `POST /api/auth/refresh` | Exchange the refresh cookie for a new access token (see [Refresh tokens](#refresh-tokens)) | 3.5 (done) |
@@ -254,12 +256,14 @@ UTC with microseconds (`2026-01-31T09:30:00.000000Z`).
 
 | Request | Body | Success | Rules |
 | --- | --- | --- | --- |
-| `PUT /api/tasks/{id}` | `title`, `status`, `created_at`, `updated_at` required; `description` optional (absent or `null` = none); `schedule` and `priority` optional (absent or `null` = the stored value, `whenever` and `p3` for a new task); `owner_id` optional | `200` with the task | Creates a task of the caller, or replaces it when it is an active task of the caller; the stored `created_at` is kept. |
-| `PATCH /api/tasks/{id}` | At least one of `title`, `description`, `status`, `schedule`, `priority`; optional `updated_at` (server time otherwise) | `200` with the task | Only an active task of the caller. |
+| `PUT /api/tasks/{id}` | `title`, `status`, `created_at`, `updated_at` required; `description` optional (absent or `null` = none); `schedule` and `priority` optional (absent or `null` = the stored value, `whenever` and `p3` for a new task); `abandoned_at` optional; `owner_id` optional | `200` with the task | Creates a task of the caller, or replaces it when it is an active task of the caller; the stored `created_at` is kept. |
+| `PATCH /api/tasks/{id}` | At least one of `title`, `description`, `status`, `schedule`, `priority`, `abandoned_at` (`null` resumes the task); optional `updated_at` (server time otherwise) | `200` with the task | Only an active task of the caller. |
 | `DELETE /api/tasks/{id}` | none | `204` | Soft delete (`deleted_at` set) of the caller's task and its contributions; deleting a deleted task succeeds. |
 | `PUT /api/contributions/{id}` | `task_id`, `content`, `created_at`, `updated_at` required; `owner_id` optional | `200` with the contribution | `task_id` must be an active task of the caller; an existing contribution keeps its owner and task. |
 | `PATCH /api/contributions/{id}` | `content` required; optional `updated_at` | `200` with the contribution | Only an active contribution of the caller. |
 | `DELETE /api/contributions/{id}` | none | `204` | Soft delete of the caller's contribution; deleting a deleted one succeeds. |
+| `PUT /api/daily-plans/{id}` | `day`, `created_at`, `updated_at` required; `triaged_at`, `owner_id` optional | `200` with the plan | The id must be the one [derived](DATA_MODEL.md#derived-ids) from the caller and `day`. Creates the plan, or merges into the stored one. |
+| `PATCH /api/daily-plans/{id}` | `triaged_at`; optional `updated_at` | `200` with the plan | Only a plan of the caller. |
 
 Validation follows [DATA_MODEL.md](DATA_MODEL.md) (trimmed texts, length
 limits, lowercase status, `updated_at` not before `created_at`). A body with an
@@ -331,8 +335,9 @@ Migrations live in `toron_backend/migrations/` and follow
 | `users` | `id uuid` PK, `created_at`, `updated_at` | `updated_at >= created_at` |
 | `refresh_tokens` | `id uuid` PK, `family_id`, `user_id` → `users` (cascade), `token_hash bytea`, `created_at`, `expires_at`, `rotated_at`, `revoked_at` (nullable) | unique `token_hash` of 32 bytes (SHA-256), `expires_at > created_at`, indexes on `family_id` and `user_id`; **not published** to PowerSync |
 | `credentials` | `user_id` PK → `users` (cascade), `email`, `password_hash`, `created_at`, `updated_at` | unique `email`, stored trimmed and lowercased; hash is an Argon2 PHC string; **not published** to PowerSync |
-| `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `schedule text` (default `whenever`), `priority task_priority` (default `p3`), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `schedule` in one of the four forms with existing dates and an end after its start, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
+| `tasks` | `id uuid` PK, `owner_id` → `users`, `title`, `description` (default `''`), `status task_status` (default `backlog`), `schedule text` (default `whenever`), `priority task_priority` (default `p3`), `abandoned_at` (nullable), `created_at`, `updated_at`, `deleted_at` (nullable) | title 1–200 characters, description ≤ 5000, `schedule` in one of the four forms with existing dates and an end after its start, `updated_at >= created_at`, `UNIQUE (id, owner_id)`, index on `owner_id` |
 | `contributions` | `id uuid` PK, `task_id`, `owner_id` → `users`, `content`, `created_at`, `updated_at`, `deleted_at` (nullable) | `(task_id, owner_id)` → `tasks (id, owner_id)` so an entry always has its task's owner, content 1–5000 characters, `updated_at >= created_at`, indexes on `(task_id, created_at)` and `owner_id` |
+| `daily_plans` | `id uuid` PK, `owner_id` → `users`, `day date`, `triaged_at` (nullable), `created_at`, `updated_at` | `UNIQUE (owner_id, day)`, `updated_at >= created_at` |
 
 `task_status` (`backlog`, `todo`, `doing`, `done`) and `task_priority` (`p1` to
 `p5`) are PostgreSQL enums. All timestamps are `timestamptz`. The checks repeat
@@ -344,7 +349,7 @@ Add a migration with a new timestamped file, for example
 refuses to start when a checksum changes). Deployed instances update
 themselves, so a migration must keep existing rows valid and older clients
 working: see [the rules](DATA_MODEL.md#older-clients-and-existing-tasks).
-`tests/postgres_schema.rs` upgrades a database filled by version 0.1.0.
+`tests/postgres_schema.rs` upgrades databases filled by versions 0.1.0 and 0.1.1.
 
 ### Replication
 

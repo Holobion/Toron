@@ -2,6 +2,7 @@
 
 pub mod auth;
 mod contributions;
+mod daily_plans;
 mod extract;
 mod fields;
 mod health;
@@ -47,6 +48,10 @@ pub fn router(state: AppState) -> Router {
             put(contributions::put)
                 .patch(contributions::patch)
                 .delete(contributions::delete),
+        )
+        .route(
+            "/daily-plans/{id}",
+            put(daily_plans::put).patch(daily_plans::patch),
         );
     Router::new()
         .nest(API_PREFIX, api)

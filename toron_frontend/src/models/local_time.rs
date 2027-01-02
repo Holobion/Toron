@@ -144,6 +144,9 @@ impl fmt::Display for LocalDate {
 }
 
 impl TimeOfDay {
+    /// 00:00, the first minute of a day.
+    pub const MIDNIGHT: Self = Self { hour: 0, minute: 0 };
+
     /// Parses a time written exactly as `HH:MM`, the value of a time input.
     ///
     /// Returns [`LocalTimeError`] for another format or a time out of range.
@@ -154,6 +157,10 @@ impl TimeOfDay {
             return Err(LocalTimeError);
         }
         Ok(Self { hour, minute })
+    }
+
+    pub fn hour(self) -> u32 {
+        self.hour
     }
 }
 

@@ -11,7 +11,8 @@ use crate::{
 use dioxus::prelude::*;
 
 /// One task of a list, as read on `today`. Selecting it (click, Enter or Space) calls `on_select`,
-/// its checkbox calls `on_toggle`, and its button, offered unless the task is finished or already
+/// its checkbox, absent when the task is abandoned, calls `on_toggle`, and its button, offered
+/// when the task is open and not already
 /// among today's, calls `on_assign`. The arrow keys move the focus between the tasks of the page.
 #[component]
 pub fn TaskItem(
@@ -40,15 +41,19 @@ pub fn TaskItem(
                     _ => {}
                 }
             },
-            input {
-                r#type: "checkbox",
-                checked: is_done,
-                aria_label: "Terminer {task.title.as_str()}",
-                onclick: move |event: MouseEvent| {
-                    event.stop_propagation();
-                    on_toggle.call(());
-                },
-                onkeydown: |event: KeyboardEvent| event.stop_propagation(),
+            if task.is_abandoned() {
+                span { class: "task-abandoned-mark", aria_hidden: true, "–" }
+            } else {
+                input {
+                    r#type: "checkbox",
+                    checked: is_done,
+                    aria_label: "Terminer {task.title.as_str()}",
+                    onclick: move |event: MouseEvent| {
+                        event.stop_propagation();
+                        on_toggle.call(());
+                    },
+                    onkeydown: |event: KeyboardEvent| event.stop_propagation(),
+                }
             }
             span { class: if is_done { "task-title task-done" } else { "task-title" }, "{task.title.as_str()}" }
             div { class: "task-meta",
@@ -61,7 +66,7 @@ pub fn TaskItem(
                     span { class: "task-schedule", "{schedule_label(task.schedule, today)}" }
                 }
                 small { "{sync_status_label(&task.sync_status)}" }
-                if !is_done && DaySlot::of(&task, today) != Some(DaySlot::Today) {
+                if task.is_open() && DaySlot::of(&task, today) != Some(DaySlot::Today) {
                     Button {
                         class: "task-assign-today",
                         variant: ButtonVariant::Outline,

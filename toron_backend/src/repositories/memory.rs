@@ -7,13 +7,16 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::{
-    AccountRepository, ContributionRepository, DatabaseProbe, NewAccount, NewRefreshToken,
-    RefreshTokenRepository, RepositoryError, StoredAccount, StoredRefreshToken, TaskRepository,
-    UserRepository, WriteOutcome,
+    AccountRepository, ContributionRepository, DailyPlanRepository, DatabaseProbe, NewAccount,
+    NewRefreshToken, RefreshTokenRepository, RepositoryError, StoredAccount, StoredRefreshToken,
+    TaskRepository, UserRepository, WriteOutcome,
 };
 use crate::{
     auth::RefreshTokenDigest,
-    domain::{Contribution, ContributionId, EmailAddress, Task, TaskId, Timestamp, UserId},
+    domain::{
+        Contribution, ContributionId, DailyPlan, DailyPlanId, EmailAddress, Task, TaskId,
+        Timestamp, UserId,
+    },
 };
 
 /// In-memory implementation of every repository, with the same guards as the PostgreSQL one.
@@ -24,6 +27,7 @@ pub struct MemoryStore {
     accounts: Mutex<HashMap<EmailAddress, StoredAccount>>,
     tasks: Mutex<HashMap<TaskId, Task>>,
     contributions: Mutex<HashMap<ContributionId, Contribution>>,
+    daily_plans: Mutex<HashMap<DailyPlanId, DailyPlan>>,
     refresh_tokens: Mutex<HashMap<RefreshTokenDigest, StoredRefreshToken>>,
 }
 
@@ -180,6 +184,24 @@ impl ContributionRepository for MemoryStore {
         contribution.deleted_at = Some(at);
         contribution.updated_at = contribution.updated_at.max(at);
         Ok(WriteOutcome::Applied)
+    }
+}
+
+#[async_trait]
+impl DailyPlanRepository for MemoryStore {
+    async fn find(&self, id: DailyPlanId) -> Result<Option<DailyPlan>, RepositoryError> {
+        Ok(lock(&self.daily_plans).get(&id).cloned())
+    }
+
+    async fn upsert(&self, plan: &DailyPlan) -> Result<WriteOutcome, RepositoryError> {
+        let mut plans = lock(&self.daily_plans);
+        let replaceable = plans
+            .get(&plan.id)
+            .is_none_or(|stored| stored.owner_id == plan.owner_id);
+        if replaceable {
+            plans.insert(plan.id, plan.clone());
+        }
+        Ok(outcome(replaceable))
     }
 }
 

@@ -110,6 +110,7 @@ impl TryFrom<StoredTask> for Task {
             status: stored.status.into(),
             schedule: TaskSchedule::default(),
             priority: TaskPriority::default(),
+            abandoned_at: None,
             created_at: Timestamp::from_millis(stored.created_at),
             updated_at: Timestamp::from_millis(stored.updated_at),
             deleted_at: stored.deleted_at.map(Timestamp::from_millis),

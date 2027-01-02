@@ -1,7 +1,8 @@
 use thiserror::Error;
 
 use super::{
-    TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp, UserId,
+    Change, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
+    UserId,
 };
 
 /// A task as stored on the server; `deleted_at` is set once it is soft deleted.
@@ -14,6 +15,8 @@ pub struct Task {
     pub status: TaskStatus,
     pub schedule: TaskSchedule,
     pub priority: TaskPriority,
+    /// When the user gave the task up; `None` unless it is abandoned.
+    pub abandoned_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -24,7 +27,7 @@ pub struct Task {
 #[error("must not be earlier than created_at")]
 pub struct UpdatedBeforeCreated;
 
-/// A partial change to a task: only the fields that are `Some` change.
+/// A partial change to a task: only the fields that are `Some`, or not [`Change::Keep`], change.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TaskChanges {
     pub title: Option<TaskTitle>,
@@ -32,6 +35,7 @@ pub struct TaskChanges {
     pub status: Option<TaskStatus>,
     pub schedule: Option<TaskSchedule>,
     pub priority: Option<TaskPriority>,
+    pub abandoned_at: Change<Timestamp>,
 }
 
 impl Task {
@@ -66,6 +70,7 @@ impl Task {
         if let Some(priority) = changes.priority {
             self.priority = priority;
         }
+        self.abandoned_at = changes.abandoned_at.applied_to(self.abandoned_at);
         self.updated_at = updated_at;
         Ok(self)
     }
@@ -95,6 +100,7 @@ mod tests {
             status: TaskStatus::Backlog,
             schedule: TaskSchedule::Whenever,
             priority: TaskPriority::P2,
+            abandoned_at: None,
             created_at: at("2026-01-01T10:00:00Z"),
             updated_at: at("2026-01-01T10:00:00Z"),
             deleted_at: None,
@@ -115,6 +121,27 @@ mod tests {
         assert_eq!(changed.schedule, TaskSchedule::Whenever);
         assert_eq!(changed.priority, TaskPriority::P2);
         assert_eq!(changed.updated_at, at("2026-01-02T10:00:00Z"));
+    }
+
+    #[test]
+    fn abandoning_keeps_the_status_and_can_be_undone() {
+        let abandon = TaskChanges {
+            abandoned_at: Change::Set(at("2026-01-02T10:00:00Z")),
+            ..TaskChanges::default()
+        };
+        let resume = TaskChanges {
+            abandoned_at: Change::Clear,
+            ..TaskChanges::default()
+        };
+        let abandoned = task()
+            .with_changes(abandon, at("2026-01-02T10:00:00Z"))
+            .expect("valid change");
+        assert_eq!(abandoned.abandoned_at, Some(at("2026-01-02T10:00:00Z")));
+        assert_eq!(abandoned.status, TaskStatus::Backlog);
+        let resumed = abandoned
+            .with_changes(resume, at("2026-01-03T10:00:00Z"))
+            .expect("valid change");
+        assert_eq!(resumed.abandoned_at, None);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use super::schema::{CONTRIBUTIONS_TABLE, DAILY_PLANS_TABLE, TASKS_TABLE};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::fmt;
@@ -55,27 +56,58 @@ impl fmt::Display for UploadMappingError {
     }
 }
 
-const TASK_PUT_FIELDS: [&str; 8] = [
-    "owner_id",
-    "title",
-    "description",
-    "status",
-    "schedule",
-    "priority",
-    "created_at",
-    "updated_at",
+/// What the write API accepts for the rows of a table.
+struct WritableTable {
+    name: &'static str,
+    /// Path segment of the collection in the write API.
+    collection: &'static str,
+    put_fields: &'static [&'static str],
+    patch_fields: &'static [&'static str],
+    /// The fields of a `PATCH` that `null` empties; `null` is never sent for the others.
+    clearable_fields: &'static [&'static str],
+}
+
+const WRITABLE_TABLES: [WritableTable; 3] = [
+    WritableTable {
+        name: TASKS_TABLE,
+        collection: "tasks",
+        put_fields: &[
+            "owner_id",
+            "title",
+            "description",
+            "status",
+            "schedule",
+            "priority",
+            "abandoned_at",
+            "created_at",
+            "updated_at",
+        ],
+        patch_fields: &[
+            "title",
+            "description",
+            "status",
+            "schedule",
+            "priority",
+            "abandoned_at",
+            "updated_at",
+        ],
+        clearable_fields: &["abandoned_at"],
+    },
+    WritableTable {
+        name: CONTRIBUTIONS_TABLE,
+        collection: "contributions",
+        put_fields: &["task_id", "owner_id", "content", "created_at", "updated_at"],
+        patch_fields: &["content", "updated_at"],
+        clearable_fields: &[],
+    },
+    WritableTable {
+        name: DAILY_PLANS_TABLE,
+        collection: "daily-plans",
+        put_fields: &["owner_id", "day", "triaged_at", "created_at", "updated_at"],
+        patch_fields: &["triaged_at", "updated_at"],
+        clearable_fields: &[],
+    },
 ];
-const TASK_PATCH_FIELDS: [&str; 6] = [
-    "title",
-    "description",
-    "status",
-    "schedule",
-    "priority",
-    "updated_at",
-];
-const CONTRIBUTION_PUT_FIELDS: [&str; 5] =
-    ["task_id", "owner_id", "content", "created_at", "updated_at"];
-const CONTRIBUTION_PATCH_FIELDS: [&str; 2] = ["content", "updated_at"];
 
 /// Turns one local change into the requests that apply it, in order.
 ///
@@ -84,20 +116,14 @@ const CONTRIBUTION_PATCH_FIELDS: [&str; 2] = ["content", "updated_at"];
 ///
 /// Returns an [`UploadMappingError`] when the change cannot be expressed with the write API.
 pub fn upload_requests(entry: &CrudEntry) -> Result<Vec<UploadRequest>, UploadMappingError> {
-    let (collection, put_fields, patch_fields): (&str, &[&str], &[&str]) =
-        match entry.table.as_str() {
-            "tasks" => ("tasks", &TASK_PUT_FIELDS, &TASK_PATCH_FIELDS),
-            "contributions" => (
-                "contributions",
-                &CONTRIBUTION_PUT_FIELDS,
-                &CONTRIBUTION_PATCH_FIELDS,
-            ),
-            other => return Err(UploadMappingError::UnknownTable(other.to_owned())),
-        };
+    let table = WRITABLE_TABLES
+        .iter()
+        .find(|table| table.name == entry.table)
+        .ok_or_else(|| UploadMappingError::UnknownTable(entry.table.clone()))?;
     if entry.id.is_empty() || !entry.id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return Err(UploadMappingError::InvalidId);
     }
-    let path = format!("/api/{collection}/{}", entry.id);
+    let path = format!("/api/{}/{}", table.collection, entry.id);
     let request = |method, body| UploadRequest {
         method,
         path: path.clone(),
@@ -107,12 +133,15 @@ pub fn upload_requests(entry: &CrudEntry) -> Result<Vec<UploadRequest>, UploadMa
         .data
         .as_ref()
         .is_some_and(|data| data.get("deleted_at").is_some_and(|value| !value.is_null()));
-    let pick = |fields: &[&str]| -> Map<String, Value> {
+    let pick = |fields: &[&str], clearable: &[&str]| -> Map<String, Value> {
         entry
             .data
             .iter()
             .flatten()
-            .filter(|(name, value)| fields.contains(&name.as_str()) && !value.is_null())
+            .filter(|(name, value)| {
+                let name = name.as_str();
+                fields.contains(&name) && (!value.is_null() || clearable.contains(&name))
+            })
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect()
     };
@@ -122,7 +151,7 @@ pub fn upload_requests(entry: &CrudEntry) -> Result<Vec<UploadRequest>, UploadMa
         CrudOperation::Put => {
             let mut requests = vec![request(
                 UploadMethod::Put,
-                Some(Value::Object(pick(put_fields))),
+                Some(Value::Object(pick(table.put_fields, &[]))),
             )];
             if deleted {
                 requests.push(request(UploadMethod::Delete, None));
@@ -131,7 +160,7 @@ pub fn upload_requests(entry: &CrudEntry) -> Result<Vec<UploadRequest>, UploadMa
         }
         CrudOperation::Patch if deleted => Ok(vec![request(UploadMethod::Delete, None)]),
         CrudOperation::Patch => {
-            let body = pick(patch_fields);
+            let body = pick(table.patch_fields, table.clearable_fields);
             if body.is_empty() {
                 Err(UploadMappingError::NothingToSend)
             } else {
@@ -199,6 +228,33 @@ mod tests {
             requests[0].body,
             Some(
                 json!({"status": "done", "schedule": "whenever", "priority": "p3", "updated_at": "u"})
+            )
+        );
+    }
+
+    #[test]
+    fn resuming_a_task_sends_null_but_a_new_task_does_not() {
+        let data = json!({"abandoned_at": null, "schedule": null, "updated_at": "u"});
+        let patch = upload_requests(&entry("PATCH", "tasks", data.clone())).expect("requests");
+        assert_eq!(
+            patch[0].body,
+            Some(json!({"abandoned_at": null, "updated_at": "u"}))
+        );
+        let put = upload_requests(&entry("PUT", "tasks", data)).expect("requests");
+        assert_eq!(put[0].body, Some(json!({"updated_at": "u"})));
+    }
+
+    #[test]
+    fn a_daily_plan_has_its_own_collection() {
+        let data = json!({"owner_id": "o", "day": "2027-01-03", "triaged_at": null,
+                          "created_at": "c", "updated_at": "u"});
+        let requests = upload_requests(&entry("PUT", "daily_plans", data)).expect("requests");
+        assert_eq!(requests[0].path, format!("/api/daily-plans/{ID}"));
+        assert_eq!(
+            requests[0].body,
+            Some(
+                json!({"owner_id": "o", "day": "2027-01-03", "created_at": "c",
+                        "updated_at": "u"})
             )
         );
     }

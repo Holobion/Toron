@@ -362,7 +362,8 @@ views ─ TaskStore (state/) ─ services ─ repository traits ─ PowerSync re
 PowerSync records every local change in its `ps_crud` queue. The bridge hands each
 transaction to `TransactionUploader` (`sync/upload_transaction.rs`), which turns it
 into requests (`UploadRequest`) sent by `ChangeUploader` to the backend write API
-(`PUT`/`PATCH`/`DELETE` on `/api/tasks/{id}` and `/api/contributions/{id}`) with
+(`PUT`/`PATCH`/`DELETE` on `/api/tasks/{id}`, `/api/contributions/{id}` and
+`/api/daily-plans/{id}`) with
 the user's access token (`HttpWriteApi`). A soft-deleted row is sent as `DELETE`.
 
 - `401`: the token is refreshed once through the refresh cookie
@@ -370,7 +371,9 @@ the user's access token (`HttpWriteApi`). A soft-deleted row is sent as `DELETE`
   refreshed before it expires (`valid_token`, one minute margin, read from the JWT
   `exp`). Tokens are never logged.
 - Network failure, `5xx`, `408`, `429` or no token: the transaction stays queued and
-  is retried with exponential backoff (1 s, doubling, up to 60 s: `Backoff`).
+  is retried with exponential backoff (1 s, doubling, up to 60 s: `Backoff`). So is a
+  `404` on a `PUT`: the backend is older than the app and does not know that kind of
+  record yet.
 - Any other refusal (`400`, `403`, `404` on an update, `409`, `422`) can never
   succeed: the row is recorded in `upload_failures` (kind and attempts), the
   transaction is completed so the queue moves on, and the row shows "échec de
@@ -518,6 +521,32 @@ schedule moves to today: a time stays the same, a window keeps its times and
 length, and a deadline, or the absence of a date, becomes a deadline today. A
 `Backlog` task becomes `À faire`. The previous date is replaced. Covered by
 `e2e/tests/today_view.rs`.
+
+### Planning page
+
+`/planification` (`views/planning.rs`, linked from the navigation bar) prepares a
+day. Before 18:00 (`DayPart`) it plans today, and from 18:00 it plans tomorrow.
+
+**Triage.** `TriageList` shows the open tasks captured since the last triage
+(`new_captures`, see [`DailyPlan`](DATA_MODEL.md#dailyplan)), oldest first. Each
+one has its editors in place: `Aujourd'hui`, `Demain` or `Autre…` for the day
+(`DayChoice`), the priority, and `Abandonner`. What a task still lacks
+(`Task::missing_fields`) is highlighted; today that is only the day, since every
+task has a priority. Every choice is saved at once, and a sorted task stays in
+place until `Tri terminé`, so that nothing jumps under the pointer. A task may be
+left without a day.
+
+`TriageList` only receives tasks and handlers (`TriageActions`): the weekly
+ritual (story 9.6) can use it with other tasks. Later fields (project, estimate)
+are a new `MissingField` and a new editor.
+
+**Undo.** Abandoning is one press without a confirmation, and the `UndoBar`
+offers to go back. The store remembers the tasks as they were before the last
+action, until the user leaves the page.
+
+**Abandoned tasks** leave every list and are found under the `Abandonnées`
+filter, which appears once there is one. `Reprendre` on the task page brings the
+task back as it was. Covered by `e2e/tests/triage.rs`.
 
 ### Activity log
 

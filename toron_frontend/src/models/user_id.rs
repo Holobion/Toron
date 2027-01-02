@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 /// Identifier of an account, as given by the backend: a UUID in lowercase hexadecimal.
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -26,6 +27,11 @@ impl UserId {
         } else {
             Err(InvalidUserId)
         }
+    }
+
+    /// Returns the identifier as a UUID.
+    pub fn as_uuid(&self) -> Uuid {
+        Uuid::parse_str(&self.0).expect("the constructor only accepts UUIDs")
     }
 
     /// Returns the identifier as text.

@@ -34,6 +34,14 @@ pub fn TaskPage(id: TaskId) -> Element {
                         let id = id.clone();
                         move |_| store.assign_to_today(&id)
                     },
+                    on_abandon: {
+                        let id = id.clone();
+                        move |_| store.abandon_task(&id)
+                    },
+                    on_resume: {
+                        let id = id.clone();
+                        move |_| store.resume_task(&id)
+                    },
                     on_delete: {
                         let id = id.clone();
                         move |_| {
