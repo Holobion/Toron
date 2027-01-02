@@ -12,7 +12,9 @@ use support::{
     fixtures::*,
 };
 use toron_backend::{
-    domain::{ContributionContent, Task, TaskStatus, TaskTitle},
+    domain::{
+        ContributionContent, Task, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle,
+    },
     repositories::{
         ContributionRepository, TaskRepository, UserRepository, WriteOutcome,
         postgres::{self, PgContributionRepository, PgTaskRepository, PgUserRepository},
@@ -32,6 +34,8 @@ async fn stored_task(pool: &PgPool, title: &str) -> Task {
         title: draft.title,
         description: draft.description,
         status: draft.status,
+        schedule: draft.schedule.unwrap_or_default(),
+        priority: draft.priority.unwrap_or_default(),
         created_at: draft.created_at,
         updated_at: draft.updated_at,
         deleted_at: None,
@@ -237,4 +241,79 @@ async fn powersync_publication_lists_the_synchronized_tables(pool: PgPool) {
     .expect("publication tables");
 
     assert_eq!(tables, ["contributions", "tasks", "users"]);
+}
+
+/// Version of the last migration of release 0.1.0.
+const RELEASE_0_1_0: i64 = 20261206000003;
+
+/// Applies the migrations of release 0.1.0 only, and stores a task the way that release did.
+async fn database_of_release_0_1_0(pool: &PgPool) -> TaskId {
+    sqlx::migrate!("./migrations")
+        .run_to(RELEASE_0_1_0, pool)
+        .await
+        .expect("released migrations");
+
+    let (owner, id) = (new_user_id(), new_task_id());
+    PgUserRepository::new(pool.clone())
+        .ensure_exists(owner, at(CREATED))
+        .await
+        .expect("user");
+    sqlx::query(
+        "INSERT INTO tasks (id, owner_id, title, status, created_at, updated_at)
+         VALUES ($1, $2, 'Before', 'doing', now(), now())",
+    )
+    .bind(id.as_uuid())
+    .bind(owner.as_uuid())
+    .execute(pool)
+    .await
+    .expect("released task");
+    id
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn tasks_of_release_0_1_0_survive_the_migrations(pool: PgPool) {
+    let id = database_of_release_0_1_0(&pool).await;
+
+    postgres::migrate(&pool).await.expect("upgrade");
+
+    let task = PgTaskRepository::new(pool)
+        .find(id)
+        .await
+        .expect("valid row")
+        .expect("task kept");
+    assert_eq!(task.title.as_str(), "Before");
+    assert_eq!(task.status, TaskStatus::Doing);
+    assert_eq!(task.schedule, TaskSchedule::Whenever);
+    assert_eq!(task.priority, TaskPriority::P3);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn schema_accepts_exactly_the_schedules_of_the_domain(pool: PgPool) {
+    let task = stored_task(&pool, "Write").await;
+    for raw in [
+        "whenever",
+        "deadline:2028-02-29",
+        "at:2027-01-02T23:59",
+        "window:2027-01-02T14:00/2027-01-03T09:30",
+        "",
+        "someday",
+        "deadline:2027-02-29",
+        "deadline:1969-12-31",
+        "deadline:2027-01-02T10:00",
+        "at:2027-01-02",
+        "at:2027-01-02T24:00",
+        "at:2027-01-02T10:00Z",
+        "window:2027-01-02T14:00",
+        "window:2027-01-02T14:00/2027-01-02T14:00",
+        "window:2027-01-02T14:00/2027-01-02T13:00",
+    ] {
+        let stored = sqlx::query("UPDATE tasks SET schedule = $2 WHERE id = $1")
+            .bind(task.id.as_uuid())
+            .bind(raw)
+            .execute(&pool)
+            .await;
+        assert_eq!(stored.is_ok(), raw.parse::<TaskSchedule>().is_ok(), "{raw}");
+    }
 }

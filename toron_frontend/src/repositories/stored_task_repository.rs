@@ -67,7 +67,10 @@ impl<S: KeyValueStorage> TaskRepository for StoredTaskRepository<S> {
 mod tests {
     use super::*;
     use crate::{
-        models::{SyncStatus, TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp},
+        models::{
+            SyncStatus, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle,
+            Timestamp,
+        },
         storage::InMemoryStorage,
     };
 
@@ -76,6 +79,8 @@ mod tests {
             id: TaskId::parse(id).expect("id"),
             title: TaskTitle::parse(title).expect("title"),
             description: TaskDescription::parse("détail").expect("description"),
+            schedule: TaskSchedule::default(),
+            priority: TaskPriority::default(),
             status: TaskStatus::Doing,
             created_at: Timestamp::from_millis(5),
             updated_at: Timestamp::from_millis(6),

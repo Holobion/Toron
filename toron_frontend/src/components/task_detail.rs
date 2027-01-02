@@ -1,24 +1,27 @@
 use crate::{
     components::{
         badge::Badge,
-        button::{Button, ButtonSize, ButtonVariant},
+        button::{Button, ButtonVariant},
         card::{Card, CardContent, CardHeader, CardTitle},
         labels::{status_action_label, sync_status_label},
-        TaskEditForm, TaskStatusBadge,
+        schedule_labels::schedule_label,
+        TaskEditForm, TaskPriorityBadge, TaskStatusBadge,
     },
-    models::{Task, TaskDescription, TaskTitle},
+    models::{DaySlot, LocalDate, Task, TaskEdit},
 };
 use dioxus::prelude::*;
 
-/// Renders the detail view of `task` (title, status, sync status). The back button calls `on_back`,
-/// the action button calls `on_advance` to move the task to its next status, the edit form calls `on_edit`
-/// with the new title and description, and the delete button asks for a confirmation before calling `on_delete`. `children` are shown at the bottom of the card.
+/// Renders the detail view of `task` (title, schedule as read on `today`, status, sync status). The back button calls `on_back`,
+/// the action button calls `on_advance` to move the task to its next status, the today button, offered unless the task is finished or already among today's, calls `on_assign_today`, the edit form calls `on_edit`
+/// with the new values, and the delete button asks for a confirmation before calling `on_delete`. `children` are shown at the bottom of the card.
 #[component]
 pub fn TaskDetail(
     task: Task,
+    today: LocalDate,
     on_back: EventHandler<()>,
     on_advance: EventHandler<()>,
-    on_edit: EventHandler<(TaskTitle, TaskDescription)>,
+    on_assign_today: EventHandler<()>,
+    on_edit: EventHandler<TaskEdit>,
     on_delete: EventHandler<()>,
     children: Element,
 ) -> Element {
@@ -27,12 +30,11 @@ pub fn TaskDetail(
     rsx! {
         div { class: "task-detail-view",
             Button {
-                variant: ButtonVariant::Ghost,
-                size: ButtonSize::Icon,
+                variant: ButtonVariant::Outline,
                 class: "task-detail-back",
                 aria_label: "Retour aux tâches",
                 onclick: move |_| on_back.call(()),
-                "<"
+                "← Retour"
             }
             Card { class: "task-detail-card",
                 if is_editing() {
@@ -60,6 +62,14 @@ pub fn TaskDetail(
                         onclick: move |_| is_editing.set(true),
                         "Modifier"
                     }
+                    p { class: "task-detail-schedule",
+                        strong { "Quand : " }
+                        "{schedule_label(task.schedule, today)}"
+                    }
+                    p { class: "task-detail-priority",
+                        strong { "Priorité : " }
+                        TaskPriorityBadge { priority: task.priority }
+                    }
                     p {
                         strong { "État : " }
                         TaskStatusBadge { status: task.status }
@@ -68,6 +78,14 @@ pub fn TaskDetail(
                         class: "task-detail-advance",
                         onclick: move |_| on_advance.call(()),
                         "{status_action_label(task.status)}"
+                    }
+                    if !task.status.is_done() && DaySlot::of(&task, today) != Some(DaySlot::Today) {
+                        Button {
+                            class: "task-assign-today",
+                            variant: ButtonVariant::Outline,
+                            onclick: move |_| on_assign_today.call(()),
+                            "Faire aujourd'hui"
+                        }
                     }
                     if is_confirming_delete() {
                         div { class: "task-delete-confirmation", role: "alertdialog",

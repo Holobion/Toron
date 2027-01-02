@@ -85,6 +85,8 @@ pub async fn task_lifecycle(app: &Router) {
             "title": "Write",
             "description": "Some details",
             "status": "todo",
+            "schedule": "whenever",
+            "priority": "p3",
             "created_at": MICROS_CREATED,
             "updated_at": MICROS_CREATED,
             "deleted_at": null,
@@ -118,6 +120,60 @@ pub async fn task_lifecycle(app: &Router) {
     let (status, body) = send(Method::PUT, Some(task_body("Back"))).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"], "conflict");
+}
+
+/// A schedule is set by PUT or PATCH and returned in its canonical form, and a client that does
+/// not know the field never resets it.
+pub async fn task_schedule_is_kept_for_older_clients(app: &Router) {
+    let user = signed_up_user(app).await;
+    let uri = format!("/api/tasks/{}", new_task_id());
+    let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
+
+    let mut scheduled = task_body("Write");
+    scheduled["schedule"] = json!("at:2027-01-02T14:00");
+    let (status, body) = send(Method::PUT, scheduled).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["schedule"], "at:2027-01-02T14:00");
+
+    let (status, body) = send(Method::PUT, task_body("From an older client")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["title"], "From an older client");
+    assert_eq!(body["schedule"], "at:2027-01-02T14:00");
+
+    let (status, body) = send(Method::PATCH, json!({ "status": "doing" })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["schedule"], "at:2027-01-02T14:00");
+
+    let window = "window:2027-01-02T14:00/2027-01-02T15:30";
+    for schedule in [window, "deadline:2027-01-08", "whenever"] {
+        let (status, body) = send(Method::PATCH, json!({ "schedule": schedule })).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["schedule"], schedule);
+    }
+}
+
+/// A priority is set by PUT or PATCH, and a client that does not know the field never resets it.
+pub async fn task_priority_is_kept_for_older_clients(app: &Router) {
+    let user = signed_up_user(app).await;
+    let uri = format!("/api/tasks/{}", new_task_id());
+    let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
+
+    let mut important = task_body("Write");
+    important["priority"] = json!("p1");
+    let (status, body) = send(Method::PUT, important).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["priority"], "p1");
+
+    let (status, body) = send(Method::PUT, task_body("From an older client")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["priority"], "p1");
+
+    for priority in ["p2", "p3", "p4", "p5", "p1"] {
+        let (status, body) = send(Method::PATCH, json!({ "priority": priority })).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["priority"], priority);
+        assert_eq!(body["title"], "From an older client");
+    }
 }
 
 /// PUT, PATCH and DELETE of a contribution; deleting its task deletes it too.

@@ -1,5 +1,8 @@
 use crate::{
-    models::{NewTask, SyncStatus, Task, TaskDescription, TaskId, TaskStatus, TaskTitle},
+    models::{
+        LocalDate, NewTask, SyncStatus, Task, TaskDescription, TaskEdit, TaskId, TaskStatus,
+        TaskTitle,
+    },
     repositories::{TaskRepository, TaskRepositoryError},
 };
 
@@ -45,6 +48,8 @@ where
             title: input.title,
             description: input.description,
             status: TaskStatus::Backlog,
+            schedule: input.schedule,
+            priority: input.priority,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -81,18 +86,32 @@ where
         self.change(id, |task| task.description = description)
     }
 
-    /// Replaces the title and the description of the task `id` in one change.
+    /// Replaces the editable values of the task `id` with `edit`, in one change.
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
-    pub fn edit(
+    pub fn edit(&mut self, id: &TaskId, edit: TaskEdit) -> Result<Task, TaskRepositoryError> {
+        self.change(id, |task| {
+            task.title = edit.title;
+            task.description = edit.description;
+            task.schedule = edit.schedule;
+            task.priority = edit.priority;
+        })
+    }
+
+    /// Plans the task `id` for `day`, in one change: its schedule is moved there, and a `Backlog`
+    /// task becomes `Todo`.
+    ///
+    /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
+    pub fn assign_to_day(
         &mut self,
         id: &TaskId,
-        title: TaskTitle,
-        description: TaskDescription,
+        day: LocalDate,
     ) -> Result<Task, TaskRepositoryError> {
         self.change(id, |task| {
-            task.title = title;
-            task.description = description;
+            task.schedule = task.schedule.moved_to(day);
+            if task.status == TaskStatus::Backlog {
+                task.status = TaskStatus::Todo;
+            }
         })
     }
 
@@ -127,7 +146,7 @@ where
 mod tests {
     use super::*;
     use crate::{
-        models::Timestamp,
+        models::{TaskPriority, TaskSchedule, Timestamp},
         repositories::MockTaskRepository,
         services::{SequentialIdGenerator, StepClock},
     };
@@ -202,21 +221,59 @@ mod tests {
     }
 
     #[test]
-    fn edits_title_and_description_in_one_change() {
+    fn creates_tasks_with_their_schedule() {
+        let schedule = TaskSchedule::parse("at:2027-01-02T14:00").expect("schedule");
+        let task = service()
+            .create(NewTask {
+                schedule,
+                ..NewTask::titled(title("Appeler"))
+            })
+            .expect("task should be created");
+        assert_eq!(task.schedule, schedule);
+        assert_eq!(task.status, TaskStatus::Backlog);
+    }
+
+    #[test]
+    fn edits_every_value_in_one_change() {
         let mut service = service();
         let task = create(&mut service, "Lire");
+
+        let schedule = TaskSchedule::parse("deadline:2027-01-08").expect("schedule");
 
         let edited = service
             .edit(
                 &task.id,
-                title("Lire un livre"),
-                TaskDescription::parse("Roman").expect("valid description"),
+                TaskEdit {
+                    title: title("Lire un livre"),
+                    description: TaskDescription::parse("Roman").expect("valid description"),
+                    schedule,
+                    priority: TaskPriority::P1,
+                },
             )
             .expect("task should be edited");
 
         assert_eq!(edited.title.as_str(), "Lire un livre");
         assert_eq!(edited.description.as_str(), "Roman");
+        assert_eq!(edited.schedule, schedule);
+        assert_eq!(edited.priority, TaskPriority::P1);
         assert_eq!(edited.updated_at, Timestamp::from_millis(101));
+    }
+
+    #[test]
+    fn assigning_to_a_day_plans_the_task() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+        let day = LocalDate::parse("2027-01-02").expect("date");
+
+        let planned = service.assign_to_day(&task.id, day).expect("assigned");
+        assert_eq!(planned.schedule, TaskSchedule::Deadline(day));
+        assert_eq!(planned.status, TaskStatus::Todo);
+
+        service
+            .set_status(&task.id, TaskStatus::Doing)
+            .expect("started");
+        let again = service.assign_to_day(&task.id, day).expect("assigned");
+        assert_eq!(again.status, TaskStatus::Doing, "only a draft changes");
     }
 
     #[test]

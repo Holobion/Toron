@@ -6,7 +6,7 @@ use super::{
 };
 use crate::models::{
     Contribution, ContributionContent, ContributionId, SyncStatus, Task, TaskDescription, TaskId,
-    TaskStatus, TaskTitle, Timestamp,
+    TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
 };
 
 fn task(id: &str, title: &str, created_at: u64) -> Task {
@@ -15,6 +15,8 @@ fn task(id: &str, title: &str, created_at: u64) -> Task {
         title: TaskTitle::parse(title).expect("title"),
         description: TaskDescription::parse("détail").expect("description"),
         status: TaskStatus::Backlog,
+        schedule: TaskSchedule::default(),
+        priority: TaskPriority::default(),
         created_at: Timestamp::from_millis(created_at),
         updated_at: Timestamp::from_millis(created_at),
         deleted_at: None,
@@ -152,7 +154,7 @@ mod powersync {
             load_contributions, load_tasks, PowerSyncContributionRepository,
             PowerSyncTaskRepository,
         },
-        sync::{write_queue, Snapshot, SqliteTestDatabase},
+        sync::{write_queue, LocalDatabase, Snapshot, SqlStatement, SqliteTestDatabase},
     };
     use futures::executor::block_on;
 
@@ -186,6 +188,76 @@ mod powersync {
             assert_eq!(loaded.error, None);
             snapshot.replace(loaded.rows);
         });
+    }
+
+    fn stored_task(database: &SqliteTestDatabase) -> serde_json::Value {
+        let query = SqlStatement::new("SELECT schedule, priority FROM tasks", Vec::new());
+        let mut rows: Vec<serde_json::Value> = block_on(database.query(&query)).expect("read");
+        rows.remove(0)
+    }
+
+    #[test]
+    fn schedules_are_stored_and_read_back() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let mut repository = PowerSyncTaskRepository::new(owner(), Snapshot::default(), writes);
+        let mut stored = task("11111111-1111-4111-8111-111111111111", "Une", 1_000);
+        stored.schedule = TaskSchedule::parse("at:2027-01-02T14:00").expect("schedule");
+        repository.insert(stored.clone()).expect("inserted");
+        for schedule in ["at:2027-01-02T14:00", "deadline:2027-01-08", "whenever"] {
+            stored.schedule = TaskSchedule::parse(schedule).expect("schedule");
+            repository.update(stored.clone()).expect("updated");
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            assert_eq!(stored_task(&database)["schedule"], schedule);
+            let loaded = block_on(load_tasks(&database)).expect("read");
+            assert_eq!(loaded.rows, vec![stored.clone()]);
+        }
+    }
+
+    #[test]
+    fn priorities_are_stored_and_read_back() {
+        let database = SqliteTestDatabase::open();
+        let (writes, mut receiver) = write_queue();
+        let mut repository = PowerSyncTaskRepository::new(owner(), Snapshot::default(), writes);
+        let mut stored = task("11111111-1111-4111-8111-111111111111", "Une", 1_000);
+        repository.insert(stored.clone()).expect("inserted");
+        for priority in TaskPriority::ALL {
+            stored.priority = priority;
+            repository.update(stored.clone()).expect("updated");
+            block_on(receiver.apply_queued(&database)).expect("writes applied");
+            let loaded = block_on(load_tasks(&database)).expect("read");
+            assert_eq!(loaded.rows, vec![stored.clone()]);
+        }
+    }
+
+    #[test]
+    fn editing_a_row_without_a_schedule_or_priority_does_not_invent_one() {
+        let database = SqliteTestDatabase::open();
+        database.run(
+            "INSERT INTO tasks (id, owner_id, title, status, created_at, updated_at)
+             VALUES ('11111111-1111-4111-8111-111111111111', 'o', 'Ancienne', 'todo',
+                '2026-01-31T09:30:00Z', '2026-01-31T09:30:00Z');",
+        );
+        let (writes, mut receiver) = write_queue();
+        let snapshot = Snapshot::default();
+        snapshot.replace(block_on(load_tasks(&database)).expect("read").rows);
+        let mut repository = PowerSyncTaskRepository::new(owner(), snapshot.clone(), writes);
+
+        let mut edited = snapshot.rows().remove(0);
+        edited.status = TaskStatus::Doing;
+        repository.update(edited.clone()).expect("updated");
+        block_on(receiver.apply_queued(&database)).expect("writes applied");
+        let untouched = stored_task(&database);
+        assert_eq!(untouched["schedule"], serde_json::Value::Null);
+        assert_eq!(untouched["priority"], serde_json::Value::Null);
+
+        edited.schedule = TaskSchedule::parse("deadline:2027-01-08").expect("schedule");
+        edited.priority = TaskPriority::P1;
+        repository.update(edited).expect("updated");
+        block_on(receiver.apply_queued(&database)).expect("writes applied");
+        let chosen = stored_task(&database);
+        assert_eq!(chosen["schedule"], "deadline:2027-01-08");
+        assert_eq!(chosen["priority"], "p1");
     }
 
     #[test]
@@ -228,9 +300,11 @@ mod powersync {
     fn rows_written_by_the_sync_service_are_read_back_and_invalid_ones_reported() {
         let database = SqliteTestDatabase::open();
         database.run(
-            "INSERT INTO tasks VALUES ('11111111-1111-4111-8111-111111111111', 'o', 'Synchronisée',
+            "INSERT INTO tasks (id, owner_id, title, description, status, created_at, updated_at, deleted_at)
+                VALUES ('11111111-1111-4111-8111-111111111111', 'o', 'Synchronisée',
                 NULL, 'doing', '2026-01-31T09:30:00.123456Z', '2026-01-31 09:31:00Z', NULL);
-             INSERT INTO tasks VALUES ('22222222-2222-4222-8222-222222222222', 'o', '   ',
+             INSERT INTO tasks (id, owner_id, title, description, status, created_at, updated_at, deleted_at)
+                VALUES ('22222222-2222-4222-8222-222222222222', 'o', '   ',
                 '', 'todo', '2026-01-31T09:30:00Z', '2026-01-31T09:30:00Z', NULL);
              DELETE FROM ps_crud;",
         );
@@ -240,6 +314,12 @@ mod powersync {
         assert_eq!(synced.title.as_str(), "Synchronisée");
         assert_eq!(synced.description.as_str(), "");
         assert_eq!(synced.status, TaskStatus::Doing);
+        assert_eq!(
+            synced.schedule,
+            TaskSchedule::Whenever,
+            "a row downloaded before the column existed has no date"
+        );
+        assert_eq!(synced.priority, TaskPriority::P3, "nor a chosen priority");
         assert_eq!(synced.created_at, Timestamp::from_millis(1_769_851_800_123));
         assert_eq!(synced.sync_status, SyncStatus::Synced);
         assert!(loaded.error.is_some(), "the blank title is reported");

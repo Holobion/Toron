@@ -4,6 +4,7 @@ mod navbar;
 pub use navbar::Navbar;
 
 pub mod labels;
+pub mod schedule_labels;
 
 mod auth_form;
 pub use auth_form::{AuthForm, AuthMode};
@@ -11,11 +12,26 @@ pub use auth_form::{AuthForm, AuthMode};
 mod session_guard;
 pub use session_guard::{RequireSession, RequireSignedOut};
 
+mod task_item;
+pub use task_item::TaskItem;
+
 mod task_list;
-pub use task_list::TaskList;
+pub use task_list::{TaskList, TaskListActions};
+
+mod today_view;
+pub use today_view::TodayView;
 
 mod task_status_badge;
 pub use task_status_badge::TaskStatusBadge;
+
+mod task_priority_badge;
+pub use task_priority_badge::TaskPriorityBadge;
+
+mod priority_select;
+pub use priority_select::PrioritySelect;
+
+mod schedule_editor;
+pub use schedule_editor::ScheduleEditor;
 
 mod task_edit_form;
 pub use task_edit_form::TaskEditForm;
@@ -23,8 +39,8 @@ pub use task_edit_form::TaskEditForm;
 mod activity_log;
 pub use activity_log::ActivityLog;
 
-mod task_filter_bar;
-pub use task_filter_bar::TaskFilterBar;
+mod home_view_bar;
+pub use home_view_bar::HomeViewBar;
 
 mod legacy_import_offer;
 pub use legacy_import_offer::LegacyImportOffer;

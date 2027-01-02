@@ -1,8 +1,8 @@
 use crate::{
     components::AuthMode,
     models::{
-        ContributionContentError, EmailError, PasswordError, SyncStatus, TaskDescriptionError,
-        TaskFilter, TaskStatus, TaskTitleError,
+        ContributionContentError, EmailError, HomeView, PasswordError, SyncStatus,
+        TaskDescriptionError, TaskFilter, TaskPriority, TaskStatus, TaskTitleError,
     },
     repositories::{ContributionRepositoryError, TaskRepositoryError},
     services::AuthError,
@@ -63,6 +63,28 @@ pub fn task_status_label(status: TaskStatus) -> &'static str {
     }
 }
 
+/// Returns the short name of a task's priority, from "P1" to "P5".
+pub fn task_priority_label(priority: TaskPriority) -> &'static str {
+    match priority {
+        TaskPriority::P1 => "P1",
+        TaskPriority::P2 => "P2",
+        TaskPriority::P3 => "P3",
+        TaskPriority::P4 => "P4",
+        TaskPriority::P5 => "P5",
+    }
+}
+
+/// Returns the French explanation of a priority, for a choice or a tooltip.
+pub fn task_priority_description(priority: TaskPriority) -> &'static str {
+    match priority {
+        TaskPriority::P1 => "P1 – la plus haute",
+        TaskPriority::P2 => "P2 – haute",
+        TaskPriority::P3 => "P3 – normale",
+        TaskPriority::P4 => "P4 – basse",
+        TaskPriority::P5 => "P5 – la plus basse",
+    }
+}
+
 /// Returns the French label of the action that moves a task out of `status`.
 pub fn status_action_label(status: TaskStatus) -> &'static str {
     match status {
@@ -73,12 +95,21 @@ pub fn status_action_label(status: TaskStatus) -> &'static str {
     }
 }
 
-/// Returns the French label of a home list filter.
-pub fn task_filter_label(filter: TaskFilter) -> &'static str {
-    match filter {
-        TaskFilter::Active => "À faire et en cours",
-        TaskFilter::Backlog => "Backlog",
-        TaskFilter::Done => "Terminées",
+/// Returns the French label of a view of the home page.
+pub fn home_view_label(view: HomeView) -> &'static str {
+    match view {
+        HomeView::Today => "Aujourd'hui",
+        HomeView::List(TaskFilter::Active) => "À faire et en cours",
+        HomeView::List(TaskFilter::Backlog) => "Backlog",
+        HomeView::List(TaskFilter::Done) => "Terminées",
+    }
+}
+
+/// Returns the French label of the link to the `count` planned tasks without a date.
+pub fn undated_tasks_label(count: usize) -> String {
+    match count {
+        1 => "1 tâche sans date".to_owned(),
+        count => format!("{count} tâches sans date"),
     }
 }
 
@@ -263,6 +294,15 @@ mod tests {
     }
 
     #[test]
+    fn labels_every_priority() {
+        for priority in TaskPriority::ALL {
+            let label = task_priority_label(priority);
+            assert_eq!(label.to_lowercase(), priority.as_str());
+            assert!(task_priority_description(priority).starts_with(label));
+        }
+    }
+
+    #[test]
     fn labels_repository_errors() {
         let error = TaskRepositoryError::NotFound(crate::models::TaskId::parse("x").expect("id"));
         assert_eq!(
@@ -324,12 +364,20 @@ mod tests {
     }
 
     #[test]
-    fn labels_filters_and_their_empty_lists() {
-        for filter in TaskFilter::ALL {
-            assert!(!task_filter_label(filter).is_empty());
-            assert!(!empty_list_label(filter).is_empty());
+    fn labels_views_and_their_empty_lists() {
+        for view in HomeView::ALL {
+            assert!(!home_view_label(view).is_empty());
+            if let HomeView::List(filter) = view {
+                assert!(!empty_list_label(filter).is_empty());
+            }
         }
-        assert_eq!(task_filter_label(TaskFilter::Done), "Terminées");
+        assert_eq!(home_view_label(HomeView::Today), "Aujourd'hui");
+    }
+
+    #[test]
+    fn counts_undated_tasks() {
+        assert_eq!(undated_tasks_label(1), "1 tâche sans date");
+        assert_eq!(undated_tasks_label(3), "3 tâches sans date");
     }
 
     #[test]

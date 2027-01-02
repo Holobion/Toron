@@ -3,18 +3,24 @@ use std::sync::Arc;
 use super::{Clock, Entity, ServiceError};
 use crate::{
     domain::{
-        Task, TaskChanges, TaskDescription, TaskId, TaskStatus, TaskTitle, Timestamp, UserId,
+        Task, TaskChanges, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus,
+        TaskTitle, Timestamp, UserId,
     },
     repositories::{TaskRepository, WriteOutcome},
 };
 
 /// A complete task as uploaded by a client, before it is stored. Its owner is the
 /// authenticated user, passed separately.
+///
+/// `schedule` and `priority` are `None` when the client does not know them: the stored value is
+/// then kept, and a new task gets the default one.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TaskDraft {
     pub title: TaskTitle,
     pub description: TaskDescription,
     pub status: TaskStatus,
+    pub schedule: Option<TaskSchedule>,
+    pub priority: Option<TaskPriority>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -43,13 +49,16 @@ impl TaskService {
         id: TaskId,
         draft: TaskDraft,
     ) -> Result<Task, ServiceError> {
-        let created_at = match self.tasks.find(id).await? {
-            Some(stored) if stored.is_deleted() || stored.owner_id != owner => {
-                return Err(ServiceError::Conflict(Entity::Task));
-            }
-            Some(stored) => stored.created_at,
-            None => draft.created_at,
-        };
+        let stored = self.tasks.find(id).await?;
+        if stored
+            .as_ref()
+            .is_some_and(|task| task.is_deleted() || task.owner_id != owner)
+        {
+            return Err(ServiceError::Conflict(Entity::Task));
+        }
+        let created_at = stored
+            .as_ref()
+            .map_or(draft.created_at, |task| task.created_at);
         if draft.updated_at < created_at {
             return Err(ServiceError::invalid(
                 "updated_at",
@@ -63,6 +72,14 @@ impl TaskService {
             title: draft.title,
             description: draft.description,
             status: draft.status,
+            schedule: draft
+                .schedule
+                .or(stored.as_ref().map(|task| task.schedule))
+                .unwrap_or_default(),
+            priority: draft
+                .priority
+                .or(stored.map(|task| task.priority))
+                .unwrap_or_default(),
             created_at,
             updated_at: draft.updated_at,
             deleted_at: None,
@@ -88,7 +105,7 @@ impl TaskService {
         if changes.is_empty() {
             return Err(ServiceError::invalid(
                 "body",
-                "must change at least one of title, description, status",
+                "must change at least one of title, description, status, schedule, priority",
             ));
         }
         let stored = self

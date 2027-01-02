@@ -14,7 +14,8 @@ streams:
   tasks:
     auto_subscribe: true
     query: >-
-      SELECT id, owner_id, title, description, status, created_at, updated_at, deleted_at
+      SELECT id, owner_id, title, description, status, schedule, priority,
+             created_at, updated_at, deleted_at
       FROM tasks
       WHERE owner_id = auth.user_id() AND deleted_at IS NULL
   contributions:

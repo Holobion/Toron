@@ -22,12 +22,17 @@ pub fn TaskPage(id: TaskId) -> Element {
             if let Some(task) = task {
                 TaskDetail {
                     task: task.clone(),
+                    today: store.today(),
                     on_back: move |_| {
                         navigator.push(Route::Home {});
                     },
                     on_advance: {
                         let id = id.clone();
                         move |_| store.advance(&id)
+                    },
+                    on_assign_today: {
+                        let id = id.clone();
+                        move |_| store.assign_to_today(&id)
                     },
                     on_delete: {
                         let id = id.clone();
@@ -38,7 +43,7 @@ pub fn TaskPage(id: TaskId) -> Element {
                     },
                     on_edit: {
                         let id = id.clone();
-                        move |(title, description)| store.edit_task(&id, title, description)
+                        move |edit| store.edit_task(&id, edit)
                     },
                     ActivityLog {
                         entries: store.contributions_for(&id),

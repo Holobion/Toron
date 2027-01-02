@@ -10,7 +10,7 @@ use crate::{
     repositories::RepositoryError,
 };
 
-/// A `tasks` row as read from PostgreSQL (`status` cast to text), before validation.
+/// A `tasks` row as read from PostgreSQL (`status` and `priority` cast to text), before validation.
 #[derive(Debug, FromRow)]
 pub struct TaskRow {
     id: Uuid,
@@ -18,6 +18,8 @@ pub struct TaskRow {
     title: String,
     description: String,
     status: String,
+    schedule: String,
+    priority: String,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
@@ -55,6 +57,8 @@ impl TryFrom<TaskRow> for Task {
             title: TaskTitle::parse(&row.title).map_err(|e| corrupt(&e))?,
             description: TaskDescription::parse(&row.description).map_err(|e| corrupt(&e))?,
             status: row.status.parse().map_err(|e| corrupt(&e))?,
+            schedule: row.schedule.parse().map_err(|e| corrupt(&e))?,
+            priority: row.priority.parse().map_err(|e| corrupt(&e))?,
             created_at: Timestamp::from_datetime(row.created_at),
             updated_at: Timestamp::from_datetime(row.updated_at),
             deleted_at: row.deleted_at.map(Timestamp::from_datetime),

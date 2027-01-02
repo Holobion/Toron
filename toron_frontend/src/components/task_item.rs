@@ -1,0 +1,88 @@
+use crate::{
+    components::{
+        badge::{Badge, BadgeVariant},
+        button::{Button, ButtonVariant},
+        labels::sync_status_label,
+        schedule_labels::schedule_label,
+        TaskPriorityBadge, TaskStatusBadge,
+    },
+    models::{DaySlot, LocalDate, Task, TaskSchedule},
+};
+use dioxus::prelude::*;
+
+/// One task of a list, as read on `today`. Selecting it (click, Enter or Space) calls `on_select`,
+/// its checkbox calls `on_toggle`, and its button, offered unless the task is finished or already
+/// among today's, calls `on_assign`. The arrow keys move the focus between the tasks of the page.
+#[component]
+pub fn TaskItem(
+    task: Task,
+    today: LocalDate,
+    on_select: EventHandler<()>,
+    on_toggle: EventHandler<()>,
+    on_assign: EventHandler<()>,
+) -> Element {
+    let is_done = task.status.is_done();
+    rsx! {
+        li {
+            class: "task-item",
+            tabindex: "0",
+            role: "button",
+            onclick: move |_| on_select.call(()),
+            onkeydown: move |event: KeyboardEvent| {
+                match event.key() {
+                    Key::Enter => on_select.call(()),
+                    Key::Character(text) if text == " " => {
+                        event.prevent_default();
+                        on_select.call(());
+                    }
+                    Key::ArrowDown => move_focus(1),
+                    Key::ArrowUp => move_focus(-1),
+                    _ => {}
+                }
+            },
+            input {
+                r#type: "checkbox",
+                checked: is_done,
+                aria_label: "Terminer {task.title.as_str()}",
+                onclick: move |event: MouseEvent| {
+                    event.stop_propagation();
+                    on_toggle.call(());
+                },
+                onkeydown: |event: KeyboardEvent| event.stop_propagation(),
+            }
+            span { class: if is_done { "task-title task-done" } else { "task-title" }, "{task.title.as_str()}" }
+            div { class: "task-meta",
+                TaskPriorityBadge { priority: task.priority }
+                TaskStatusBadge { status: task.status }
+                if task.is_late(today) {
+                    Badge { variant: BadgeVariant::Destructive, class: "task-late", "En retard" }
+                }
+                if task.schedule != TaskSchedule::Whenever {
+                    span { class: "task-schedule", "{schedule_label(task.schedule, today)}" }
+                }
+                small { "{sync_status_label(&task.sync_status)}" }
+                if !is_done && DaySlot::of(&task, today) != Some(DaySlot::Today) {
+                    Button {
+                        class: "task-assign-today",
+                        variant: ButtonVariant::Outline,
+                        aria_label: "Faire aujourd'hui : {task.title.as_str()}",
+                        onclick: move |event: MouseEvent| {
+                            event.stop_propagation();
+                            on_assign.call(());
+                        },
+                        onkeydown: |event: KeyboardEvent| event.stop_propagation(),
+                        "Faire aujourd'hui"
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Moves the focus from the focused task to the one `step` places further on the page, if any.
+fn move_focus(step: i32) {
+    document::eval(&format!(
+        "const items = [...document.querySelectorAll('.task-item')];
+         items[items.indexOf(document.activeElement) + {step}]?.focus();"
+    ));
+}
