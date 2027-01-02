@@ -54,6 +54,12 @@ pub use leftover_list::{LeftoverActions, LeftoverList};
 mod carried_over_badge;
 pub use carried_over_badge::CarriedOverBadge;
 
+mod to_deepen_badge;
+pub use to_deepen_badge::ToDeepenBadge;
+
+mod to_deepen_button;
+pub use to_deepen_button::ToDeepenButton;
+
 mod planned_list;
 pub use planned_list::{PlannedList, PlanningTask};
 
@@ -80,6 +86,12 @@ pub use activity_log::ActivityLog;
 
 mod home_view_bar;
 pub use home_view_bar::HomeViewBar;
+
+mod search_field;
+pub use search_field::SearchField;
+
+mod search_results;
+pub use search_results::SearchResultsView;
 
 mod legacy_import_offer;
 pub use legacy_import_offer::LegacyImportOffer;

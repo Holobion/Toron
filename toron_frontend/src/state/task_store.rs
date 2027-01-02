@@ -62,6 +62,7 @@ pub struct TaskStore {
     saving: Signal<bool>,
     sync: Signal<SyncState>,
     home_view: Signal<HomeView>,
+    search_text: Signal<String>,
     today: Signal<LocalDate>,
     day_part: Signal<DayPart>,
     undo: Signal<Option<Undo>>,
@@ -146,6 +147,7 @@ impl TaskStore {
             saving: Signal::new(false),
             sync: Signal::new(SyncState::default()),
             home_view: Signal::new(HomeView::default()),
+            search_text: Signal::new(String::new()),
             today: Signal::new(now.date),
             day_part: Signal::new(DayPart::at(now.time)),
             undo: Signal::new(None),
@@ -175,6 +177,13 @@ impl TaskStore {
     pub fn contributions_for(&self, id: &TaskId) -> Vec<Contribution> {
         self.watch_changes();
         let outcome = self.contributions.read().list_for_task(id);
+        self.read_or_empty(outcome)
+    }
+
+    /// Returns the activity entries of every task, or an empty list if they cannot be read.
+    pub fn contributions(&self) -> Vec<Contribution> {
+        self.watch_changes();
+        let outcome = self.contributions.read().list();
         self.read_or_empty(outcome)
     }
 
@@ -314,10 +323,23 @@ impl TaskStore {
         *self.home_view.read()
     }
 
-    /// Chooses what the home page shows.
+    /// Chooses what the home page shows, instead of search results if any.
     pub fn set_home_view(&self, view: HomeView) {
         let mut current = self.home_view;
         current.set(view);
+        self.set_search_text(String::new());
+    }
+
+    /// Returns what the user typed in the search field of the home page; it is kept while
+    /// navigating between pages.
+    pub fn search_text(&self) -> String {
+        self.search_text.read().clone()
+    }
+
+    /// Replaces the text to search for; a blank one shows the home view again.
+    pub fn set_search_text(&self, text: String) {
+        let mut search_text = self.search_text;
+        search_text.set(text);
     }
 
     /// Returns the current day on this device; views that read it re-render when the day changes.

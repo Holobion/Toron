@@ -96,6 +96,20 @@ body {
     font-size: 0.8rem;
 }
 
+#tasks .task-to-deepen,
+#planning .task-to-deepen {
+    border-color: #3c4658;
+    color: #b39ddb;
+    background-color: transparent;
+    font-size: 0.8rem;
+}
+
+#tasks .to-deepen-toggle[aria-pressed="true"] {
+    border: 1px solid #b39ddb;
+    color: #b39ddb;
+    background-color: transparent;
+}
+
 @media (min-width: 768px) {
     .task-item {
         grid-template-columns: auto 1fr auto;
@@ -406,8 +420,54 @@ body {
     margin: 12px 0 16px;
 }
 
-.task-list-empty {
+.task-list-empty,
+.search-empty,
+.search-more {
     color: #8b93a3;
+}
+
+.search-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid #3c4658;
+    border-radius: 6px;
+    color: #ffffff;
+    background-color: #1b202b;
+}
+
+.search-input::placeholder {
+    color: #8b93a3;
+}
+
+.search-input:focus-visible {
+    outline: 2px solid #6ea8fe;
+}
+
+#tasks .search-clear {
+    color: #a9b4c6;
+    background-color: transparent;
+}
+
+.search-excerpt {
+    grid-column: 2 / -1;
+    margin: 0;
+    color: #a9b4c6;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.search-excerpt mark {
+    border-radius: 2px;
+    color: inherit;
+    background-color: #33507d;
 }
 
 .navbar-account {

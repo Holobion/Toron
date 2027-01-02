@@ -4,7 +4,7 @@ use crate::{
         button::{Button, ButtonVariant},
         labels::sync_status_label,
         schedule_labels::schedule_label,
-        CarriedOverBadge, TaskPriorityBadge, TaskStatusBadge,
+        CarriedOverBadge, TaskPriorityBadge, TaskStatusBadge, ToDeepenBadge,
     },
     models::{DaySlot, LocalDate, Task, TaskSchedule},
 };
@@ -13,7 +13,7 @@ use dioxus::prelude::*;
 /// One task of a list, as read on `today`. Selecting it (click, Enter or Space) calls `on_select`,
 /// its checkbox, absent when the task is abandoned, calls `on_toggle`, and its button, offered
 /// when the task is open and not already
-/// among today's, calls `on_assign`. `is_top` marks the most important task of the day. The arrow keys move the focus between the tasks of the page.
+/// among today's, calls `on_assign`. `children` are shown under the task. `is_top` marks the most important task of the day. The arrow keys move the focus between the tasks of the page.
 #[component]
 pub fn TaskItem(
     task: Task,
@@ -22,6 +22,7 @@ pub fn TaskItem(
     on_select: EventHandler<()>,
     on_toggle: EventHandler<()>,
     on_assign: EventHandler<()>,
+    children: Element,
 ) -> Element {
     let is_done = task.status.is_done();
     rsx! {
@@ -68,6 +69,7 @@ pub fn TaskItem(
                     Badge { variant: BadgeVariant::Destructive, class: "task-late", "En retard" }
                 }
                 CarriedOverBadge { task: task.clone(), today }
+                ToDeepenBadge { task: task.clone() }
                 if task.schedule != TaskSchedule::Whenever {
                     span { class: "task-schedule", "{schedule_label(task.schedule, today)}" }
                 }
@@ -86,6 +88,7 @@ pub fn TaskItem(
                     }
                 }
             }
+            {children}
         }
     }
 }

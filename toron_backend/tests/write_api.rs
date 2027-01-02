@@ -294,3 +294,8 @@ async fn other_methods_are_not_allowed() {
 
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
 }
+
+#[tokio::test]
+async fn a_task_to_deepen_is_kept_for_older_clients() {
+    scenarios::a_task_to_deepen_is_kept_for_older_clients(&memory_app()).await;
+}

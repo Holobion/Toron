@@ -11,6 +11,9 @@ pub struct DayAgenda {
     pub planned: Vec<Task>,
     /// What could be done that day too, the best suggestion first.
     pub suggestions: Vec<Task>,
+    /// What could be done that day and is marked "to deepen", apart from `suggestions` so that it is
+    /// not lost among them; the best suggestion first.
+    pub to_deepen: Vec<Task>,
 }
 
 impl DayAgenda {
@@ -22,16 +25,20 @@ impl DayAgenda {
             if is_planned(&task, day) {
                 agenda.planned.push(task);
             } else if is_movable(&task, day) {
-                agenda.suggestions.push(task);
+                if task.is_to_deepen() {
+                    agenda.to_deepen.push(task);
+                } else {
+                    agenda.suggestions.push(task);
+                }
             }
         }
         agenda.planned.sort_by_key(|task| {
             let time = task.schedule.start_time();
             (task.priority, time.is_none(), time)
         });
-        agenda
-            .suggestions
-            .sort_by_key(|task| suggestion_order(task, day));
+        for tasks in [&mut agenda.suggestions, &mut agenda.to_deepen] {
+            tasks.sort_by_key(|task| suggestion_order(task, day));
+        }
         agenda
     }
 
@@ -125,6 +132,27 @@ mod tests {
         );
         assert!(agenda.planned.is_empty());
         assert_eq!(agenda.top_task(None), None);
+    }
+
+    #[test]
+    fn proposes_the_tasks_to_deepen_apart() {
+        let marked = |id: &str, schedule: &str, priority| Task {
+            to_deepen_since: Some(Timestamp::from_millis(1)),
+            ..task(id, schedule, priority)
+        };
+        let agenda = DayAgenda::of(
+            vec![
+                marked("idea", "whenever", TaskPriority::P3),
+                marked("close", "deadline:2027-01-06", TaskPriority::P4),
+                marked("planned", "deadline:2027-01-05", TaskPriority::P3),
+                marked("meeting", "at:2027-01-06T10:00", TaskPriority::P3),
+                task("other", "whenever", TaskPriority::P1),
+            ],
+            day(),
+        );
+        assert_eq!(ids(&agenda.to_deepen), ["close", "idea"]);
+        assert_eq!(ids(&agenda.suggestions), ["other"]);
+        assert_eq!(ids(&agenda.planned), ["planned"]);
     }
 
     #[test]

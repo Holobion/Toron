@@ -21,6 +21,7 @@ fn task(id: &str, title: &str, created_at: u64) -> Task {
         abandoned_at: None,
         carried_from: None,
         triaged_at: None,
+        to_deepen_since: None,
         created_at: Timestamp::from_millis(created_at),
         updated_at: Timestamp::from_millis(created_at),
         deleted_at: None,
@@ -366,7 +367,7 @@ mod powersync {
     }
 
     #[test]
-    fn abandoning_and_carrying_over_are_stored_and_undone() {
+    fn abandoning_carrying_over_and_marking_to_deepen_are_stored_and_undone() {
         let database = SqliteTestDatabase::open();
         let (writes, mut receiver) = write_queue();
         let mut repository = PowerSyncTaskRepository::new(owner(), Snapshot::default(), writes);
@@ -379,6 +380,7 @@ mod powersync {
             (None, None),
         ] {
             stored.abandoned_at = abandoned_at;
+            stored.to_deepen_since = abandoned_at;
             stored.carried_from = carried_from;
             repository.update(stored.clone()).expect("updated");
             block_on(receiver.apply_queued(&database)).expect("writes applied");

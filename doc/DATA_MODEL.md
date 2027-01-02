@@ -47,6 +47,7 @@ digests only); neither is ever synchronized: see the
 | `abandoned_at` | timestamp, nullable | When the user gave the task up; see [Abandoning a task](#abandoning-a-task) |
 | `carried_from` | local date, nullable | The day it was first planned for; see [Carrying a task over](#carrying-a-task-over) |
 | `triaged_at` | timestamp, nullable | When the user sorted the task after capturing it; see [Sorting captures](#sorting-captures) |
+| `to_deepen_since` | timestamp, nullable | Since when the task is marked "to deepen"; see [Marking a task to deepen](#marking-a-task-to-deepen) |
 | `created_at`, `updated_at` | timestamp | |
 | `deleted_at` | timestamp, nullable | Soft delete |
 
@@ -98,6 +99,18 @@ The mark is on each task because a single date for the whole triage cannot tell 
 task that was seen from one that was not synchronized yet. Tasks created by a
 client that does not know the field, and those that existed before it, are
 proposed at the next triage.
+
+#### Marking a task to deepen
+
+"To deepen" says "there is more to think about here". It is a mark the user puts on
+a task or an idea, and removes when they want: it changes neither the status, nor
+the schedule, nor the priority. Planning the task keeps the mark.
+
+- It is a date and not a yes or no, so that what has been waiting for the longest
+  time comes first. An empty field means "not marked", for tasks that existed before
+  it and for clients that do not know it.
+- Only open tasks are shown as to deepen. Finishing or abandoning a task keeps the
+  field, so reopening it brings the mark back.
 
 #### `TaskSchedule`
 

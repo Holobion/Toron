@@ -81,6 +81,7 @@ const WRITABLE_TABLES: [WritableTable; 4] = [
             "abandoned_at",
             "carried_from",
             "triaged_at",
+            "to_deepen_since",
             "created_at",
             "updated_at",
         ],
@@ -93,9 +94,10 @@ const WRITABLE_TABLES: [WritableTable; 4] = [
             "abandoned_at",
             "carried_from",
             "triaged_at",
+            "to_deepen_since",
             "updated_at",
         ],
-        clearable_fields: &["abandoned_at", "carried_from"],
+        clearable_fields: &["abandoned_at", "carried_from", "to_deepen_since"],
     },
     WritableTable {
         name: CONTRIBUTIONS_TABLE,
@@ -251,13 +253,12 @@ mod tests {
     }
 
     #[test]
-    fn resuming_a_task_sends_null_but_a_new_task_does_not() {
-        let data =
-            json!({"abandoned_at": null, "schedule": null, "triaged_at": null, "updated_at": "u"});
+    fn emptying_a_field_sends_null_but_a_new_task_does_not() {
+        let data = json!({"abandoned_at": null, "to_deepen_since": null, "schedule": null, "triaged_at": null, "updated_at": "u"});
         let patch = upload_requests(&entry("PATCH", "tasks", data.clone())).expect("requests");
         assert_eq!(
             patch[0].body,
-            Some(json!({"abandoned_at": null, "updated_at": "u"}))
+            Some(json!({"abandoned_at": null, "to_deepen_since": null, "updated_at": "u"}))
         );
         let put = upload_requests(&entry("PUT", "tasks", data)).expect("requests");
         assert_eq!(put[0].body, Some(json!({"updated_at": "u"})));

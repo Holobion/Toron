@@ -14,7 +14,7 @@ Start from what you need:
 | Understand CI, container images, Compose, pinned versions and releases | [DevOps](DEVOPS.md) |
 | Contribute: workflow, commit convention and release process | [Contributing](../CONTRIBUTING.md) |
 | Deploy on Kubernetes | [Helm chart](../helm/README.md) |
-| Know why an architecture choice was made | [Architecture decision records](adr/) ([0001: authentication](adr/0001-authentication.md), [0002: PowerSync client](adr/0002-powersync-client.md)) |
+| Know why an architecture choice was made | [Architecture decision records](adr/) ([0001: authentication](adr/0001-authentication.md), [0002: PowerSync client](adr/0002-powersync-client.md), [0003: search](adr/0003-search.md)) |
 
 ## Conventions
 

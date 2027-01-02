@@ -71,6 +71,7 @@ pub const LOCAL_SCHEMA: LocalSchema = LocalSchema {
                 text("abandoned_at"),
                 text("carried_from"),
                 text("triaged_at"),
+                text("to_deepen_since"),
                 text("created_at"),
                 text("updated_at"),
                 text("deleted_at"),

@@ -14,6 +14,7 @@ pub fn TriageStep(on_next: EventHandler<()>) -> Element {
     let actions = TriageActions {
         on_schedule: use_callback(move |(id, schedule)| store.plan_task(&id, schedule)),
         on_prioritize: use_callback(move |(id, priority)| store.prioritize_task(&id, priority)),
+        on_toggle_to_deepen: use_callback(move |id| store.toggle_to_deepen(&id)),
         on_abandon: use_callback(move |id| store.abandon_task(&id)),
     };
     rsx! {

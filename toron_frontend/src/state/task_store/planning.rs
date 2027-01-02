@@ -144,6 +144,15 @@ impl TaskStore {
         self.record(outcome);
     }
 
+    /// Marks the task `id` as "to deepen", or removes that mark.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn toggle_to_deepen(&self, id: &TaskId) {
+        let mut tasks = self.tasks;
+        let outcome = tasks.write().toggle_to_deepen(id);
+        self.record(outcome);
+    }
+
     /// Returns the latest action that can still be undone.
     pub fn undoable(&self) -> Option<Undo> {
         self.undo.read().clone()

@@ -52,7 +52,7 @@ title="Replicated task $run_id"
 
 curl -fsS -o /dev/null -X PUT \
     -H "authorization: Bearer $owner_token" -H 'content-type: application/json' \
-    -d "$(printf '{"title":"%s","status":"todo","schedule":"at:2027-01-02T14:00","priority":"p1","created_at":"2026-01-31T09:30:00Z","updated_at":"2026-01-31T09:30:00Z"}' "$title")" \
+    -d "$(printf '{"title":"%s","status":"todo","schedule":"at:2027-01-02T14:00","priority":"p1","to_deepen_since":"2026-02-03T04:05:06Z","created_at":"2026-01-31T09:30:00Z","updated_at":"2026-01-31T09:30:00Z"}' "$title")" \
     "$backend/api/tasks/$task_id"
 
 plan_day="2027-01-02"
@@ -75,6 +75,7 @@ for attempt in 1 2 3 4 5; do
         && grep -q "$reminder_id" <<<"$owner_stream"; then
         grep -q 'at:2027-01-02T14:00' <<<"$owner_stream" || fail "the task arrived without its schedule"
         grep -q 'priority[^,]*p1' <<<"$owner_stream" || fail "the task arrived without its priority"
+        grep -q '2026-02-03T04:05:06' <<<"$owner_stream" || fail "the task arrived without its mark to deepen"
         echo "check-sync: the owner receives the task, the daily plan and the reminder"
         break
     fi

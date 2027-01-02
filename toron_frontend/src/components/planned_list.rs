@@ -1,5 +1,5 @@
 use crate::{
-    components::{schedule_labels::schedule_label, TaskPriorityBadge},
+    components::{schedule_labels::schedule_label, TaskPriorityBadge, ToDeepenBadge},
     models::{LocalDate, Task, TaskSchedule},
 };
 use dioxus::prelude::*;
@@ -11,6 +11,7 @@ pub fn PlanningTask(task: Task, today: LocalDate) -> Element {
         span { class: "planning-item-title",
             "{task.title.as_str()}"
             TaskPriorityBadge { priority: task.priority }
+            ToDeepenBadge { task: task.clone() }
             if task.schedule != TaskSchedule::Whenever {
                 span { class: "task-schedule", "{schedule_label(task.schedule, today)}" }
             }

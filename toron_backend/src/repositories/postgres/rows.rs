@@ -23,6 +23,7 @@ pub struct TaskRow {
     abandoned_at: Option<DateTime<Utc>>,
     carried_from: Option<NaiveDate>,
     triaged_at: Option<DateTime<Utc>>,
+    to_deepen_since: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
@@ -81,6 +82,7 @@ impl TryFrom<TaskRow> for Task {
                 .transpose()
                 .map_err(|e| corrupt(&e))?,
             triaged_at: row.triaged_at.map(Timestamp::from_datetime),
+            to_deepen_since: row.to_deepen_since.map(Timestamp::from_datetime),
             created_at: Timestamp::from_datetime(row.created_at),
             updated_at: Timestamp::from_datetime(row.updated_at),
             deleted_at: row.deleted_at.map(Timestamp::from_datetime),

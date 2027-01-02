@@ -12,6 +12,8 @@ mod day_agenda;
 mod day_part;
 mod day_plan;
 mod email_address;
+mod excerpt;
+mod folded_text;
 mod home_view;
 mod local_time;
 mod password;
@@ -28,6 +30,7 @@ mod task_filter;
 mod task_id;
 mod task_priority;
 mod task_schedule;
+mod task_search;
 mod task_status;
 mod task_title;
 #[cfg(test)]
@@ -74,6 +77,7 @@ pub use task_id::TaskId;
 pub use task_priority::TaskPriority;
 #[allow(unused_imports)]
 pub use task_schedule::{TaskSchedule, TaskScheduleError, TimeWindow};
+pub use task_search::{SearchIndex, SearchQuery, TaskMatch};
 pub use task_status::TaskStatus;
 #[allow(unused_imports)]
 pub use task_title::{TaskTitle, TaskTitleError, MAX_TITLE_LENGTH};

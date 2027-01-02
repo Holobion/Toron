@@ -26,16 +26,22 @@ where
         }
     }
 
+    /// Returns the entries of every task that are not deleted, in no particular order.
+    pub fn list(&self) -> Result<Vec<Contribution>, ContributionRepositoryError> {
+        let mut entries = self.repository.list()?;
+        entries.retain(|entry| !entry.is_deleted());
+        Ok(entries)
+    }
+
     /// Returns the entries of the task `task_id` that are not deleted, oldest first.
     pub fn list_for_task(
         &self,
         task_id: &TaskId,
     ) -> Result<Vec<Contribution>, ContributionRepositoryError> {
         let mut entries: Vec<Contribution> = self
-            .repository
             .list()?
             .into_iter()
-            .filter(|entry| &entry.task_id == task_id && !entry.is_deleted())
+            .filter(|entry| &entry.task_id == task_id)
             .collect();
         entries.sort_by_key(|entry| entry.created_at);
         Ok(entries)
@@ -127,5 +133,6 @@ mod tests {
             .expect("listed")
             .is_empty());
         assert_eq!(service.list_for_task(&task("b")).expect("listed").len(), 1);
+        assert_eq!(service.list().expect("listed").len(), 1);
     }
 }

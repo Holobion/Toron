@@ -20,6 +20,9 @@ pub struct DayPlan {
     /// The most important task of the day, first of `today`, unless it is finished.
     pub top_task: Option<TaskId>,
     pub upcoming: Vec<Task>,
+    /// The tasks to deepen that are in no list above, the most important first, then the one marked
+    /// for the longest time.
+    pub to_deepen: Vec<Task>,
     pub undated_count: usize,
 }
 
@@ -48,11 +51,15 @@ impl DayPlan {
     pub fn of(tasks: Vec<Task>, today: LocalDate, top_task: Option<&TaskId>) -> Self {
         let mut plan = Self::default();
         for task in tasks {
-            match DaySlot::of(&task, today) {
+            let slot = DaySlot::of(&task, today);
+            if slot == Some(DaySlot::Undated) {
+                plan.undated_count += 1;
+            }
+            match slot {
                 Some(DaySlot::Today) => plan.today.push(task),
                 Some(DaySlot::Upcoming) => plan.upcoming.push(task),
-                Some(DaySlot::Undated) => plan.undated_count += 1,
-                None => {}
+                Some(DaySlot::Undated) | None if task.is_to_deepen() => plan.to_deepen.push(task),
+                Some(DaySlot::Undated) | None => {}
             }
         }
         plan.today.sort_by_key(|task| {
@@ -66,6 +73,8 @@ impl DayPlan {
             .filter(|id| Some(id) == top_task);
         plan.upcoming
             .sort_by_key(|task| order_within(task.schedule.first_day().unwrap_or(today), task));
+        plan.to_deepen
+            .sort_by_key(|task| (task.priority, task.to_deepen_since));
         plan
     }
 }
@@ -96,6 +105,7 @@ mod tests {
             abandoned_at: None,
             carried_from: None,
             triaged_at: None,
+            to_deepen_since: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,
@@ -204,6 +214,32 @@ mod tests {
             None,
         );
         assert_eq!(names(&plan.today), ["today-p1", "running-p3"]);
+    }
+
+    #[test]
+    fn tasks_to_deepen_have_their_list_unless_they_are_planned_soon() {
+        let marked = |name: &str, status, schedule: &str, priority, since| Task {
+            to_deepen_since: Some(Timestamp::from_millis(since)),
+            ..task(name, status, schedule, priority)
+        };
+        let (backlog, todo, done) = (TaskStatus::Backlog, TaskStatus::Todo, TaskStatus::Done);
+        let plan = DayPlan::of(
+            vec![
+                marked("recent", backlog, "whenever", TaskPriority::P3, 9),
+                marked("old", todo, "whenever", TaskPriority::P3, 1),
+                marked("later", todo, "deadline:2027-03-01", TaskPriority::P1, 5),
+                marked("today", todo, "deadline:2027-01-02", TaskPriority::P1, 2),
+                marked("soon", todo, "deadline:2027-01-05", TaskPriority::P1, 2),
+                marked("done", done, "whenever", TaskPriority::P1, 2),
+                task("unmarked", backlog, "whenever", TaskPriority::P1),
+            ],
+            today(),
+            None,
+        );
+        assert_eq!(names(&plan.to_deepen), ["later", "old", "recent"]);
+        assert_eq!(names(&plan.today), ["today"]);
+        assert_eq!(names(&plan.upcoming), ["soon"]);
+        assert_eq!(plan.undated_count, 1);
     }
 
     #[test]
