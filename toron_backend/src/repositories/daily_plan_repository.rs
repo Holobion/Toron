@@ -1,19 +1,28 @@
 use async_trait::async_trait;
 
-use super::{RepositoryError, WriteOutcome};
-use crate::domain::{DailyPlan, DailyPlanId};
+use super::RepositoryError;
+use crate::domain::{DailyPlan, DailyPlanChanges, DailyPlanId, Timestamp, UserId};
 
-/// Persistence of daily plans.
+/// Persistence of daily plans. Each write reads the stored plan and replaces it in one step, so
+/// that simultaneous uploads of two devices never erase each other.
 #[async_trait]
 pub trait DailyPlanRepository: Send + Sync {
-    /// Returns the plan `id`, or `None` when it was never stored.
+    /// Stores `plan`, merged with the one already stored ([`DailyPlan::merged_with`]), and returns
+    /// the result, or `None` when the plan of another owner has that id.
     ///
     /// Returns a [`RepositoryError`] when the store fails or the stored row is invalid.
-    async fn find(&self, id: DailyPlanId) -> Result<Option<DailyPlan>, RepositoryError>;
+    async fn merge(&self, plan: DailyPlan) -> Result<Option<DailyPlan>, RepositoryError>;
 
-    /// Inserts `plan`, or replaces the stored plan with the same id and owner.
-    /// [`WriteOutcome::Skipped`] means the plan of another owner kept that id.
+    /// Applies `changes`, decided at `updated_at`, to the plan `id` of `owner`
+    /// ([`DailyPlan::with_changes`]), and returns the result, or `None` when `owner` has no such
+    /// plan.
     ///
-    /// Returns a [`RepositoryError`] when the store fails.
-    async fn upsert(&self, plan: &DailyPlan) -> Result<WriteOutcome, RepositoryError>;
+    /// Returns a [`RepositoryError`] when the store fails or the stored row is invalid.
+    async fn change(
+        &self,
+        owner: UserId,
+        id: DailyPlanId,
+        changes: &DailyPlanChanges,
+        updated_at: Timestamp,
+    ) -> Result<Option<DailyPlan>, RepositoryError>;
 }

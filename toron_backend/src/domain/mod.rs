@@ -17,7 +17,7 @@ mod timestamp;
 
 pub use change::Change;
 pub use contribution::Contribution;
-pub use daily_plan::DailyPlan;
+pub use daily_plan::{DailyPlan, DailyPlanChanges};
 pub use email_address::{EmailAddress, EmailError, MAX_EMAIL_LENGTH};
 pub use ids::{ContributionId, DailyPlanId, IdError, ReminderId, TaskId, UserId};
 pub use local_time::{LocalDate, LocalDateError, LocalDateTime, LocalDateTimeError};

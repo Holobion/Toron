@@ -14,8 +14,8 @@ use super::{
 use crate::{
     auth::RefreshTokenDigest,
     domain::{
-        Contribution, ContributionId, DailyPlan, DailyPlanId, EmailAddress, Reminder, ReminderId,
-        Task, TaskId, Timestamp, UserId,
+        Contribution, ContributionId, DailyPlan, DailyPlanChanges, DailyPlanId, EmailAddress,
+        Reminder, ReminderId, Task, TaskId, Timestamp, UserId,
     },
 };
 
@@ -195,19 +195,32 @@ impl ContributionRepository for MemoryStore {
 
 #[async_trait]
 impl DailyPlanRepository for MemoryStore {
-    async fn find(&self, id: DailyPlanId) -> Result<Option<DailyPlan>, RepositoryError> {
-        Ok(lock(&self.daily_plans).get(&id).cloned())
+    async fn merge(&self, plan: DailyPlan) -> Result<Option<DailyPlan>, RepositoryError> {
+        let mut plans = lock(&self.daily_plans);
+        let merged = match plans.get(&plan.id) {
+            Some(stored) if stored.owner_id != plan.owner_id => return Ok(None),
+            Some(stored) => plan.merged_with(stored),
+            None => plan,
+        };
+        plans.insert(merged.id, merged.clone());
+        Ok(Some(merged))
     }
 
-    async fn upsert(&self, plan: &DailyPlan) -> Result<WriteOutcome, RepositoryError> {
+    async fn change(
+        &self,
+        owner: UserId,
+        id: DailyPlanId,
+        changes: &DailyPlanChanges,
+        updated_at: Timestamp,
+    ) -> Result<Option<DailyPlan>, RepositoryError> {
         let mut plans = lock(&self.daily_plans);
-        let replaceable = plans
-            .get(&plan.id)
-            .is_none_or(|stored| stored.owner_id == plan.owner_id);
-        if replaceable {
-            plans.insert(plan.id, plan.clone());
-        }
-        Ok(outcome(replaceable))
+        let stored = plans.get(&id).filter(|plan| plan.owner_id == owner);
+        let Some(stored) = stored.cloned() else {
+            return Ok(None);
+        };
+        let changed = stored.with_changes(changes, updated_at);
+        plans.insert(id, changed.clone());
+        Ok(Some(changed))
     }
 }
 

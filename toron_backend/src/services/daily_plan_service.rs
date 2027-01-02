@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use super::{Clock, Entity, ServiceError};
 use crate::{
-    domain::{Change, DailyPlan, DailyPlanId, LocalDate, TaskId, Timestamp, UserId},
-    repositories::{DailyPlanRepository, TaskRepository, WriteOutcome},
+    domain::{
+        Change, DailyPlan, DailyPlanChanges, DailyPlanId, LocalDate, TaskId, Timestamp, UserId,
+    },
+    repositories::{DailyPlanRepository, TaskRepository},
 };
 
 /// A daily plan as uploaded by a client. Its owner is the authenticated user, passed separately.
@@ -16,15 +18,6 @@ pub struct DailyPlanDraft {
     pub completed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
-}
-
-/// A partial change to a daily plan: only the fields that are `Some`, or not [`Change::Keep`],
-/// change.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct DailyPlanChanges {
-    pub triaged_at: Option<Timestamp>,
-    pub top_task_id: Change<TaskId>,
-    pub completed_at: Option<Timestamp>,
 }
 
 /// Daily plan write use cases applied to uploaded client changes, on behalf of one user.
@@ -83,19 +76,17 @@ impl DailyPlanService {
             created_at: draft.created_at,
             updated_at: draft.updated_at,
         };
-        let plan = match self.find_owned(owner, id).await? {
-            Some(stored) => plan.merged_with(&stored),
-            None => plan,
-        };
-        self.store(plan).await
+        self.plans
+            .merge(plan)
+            .await?
+            .ok_or(ServiceError::Conflict(Entity::DailyPlan))
     }
 
     /// Applies `changes` to the plan `id` of `owner`. Without `updated_at`, the server time is
     /// used.
     ///
     /// Returns [`ServiceError::Validation`] when nothing would change or the most important task
-    /// is not one of `owner`, and
-    /// [`ServiceError::NotFound`] when `owner` has no plan with that id.
+    /// is not one of `owner`, and [`ServiceError::NotFound`] when `owner` has no plan with that id.
     pub async fn patch(
         &self,
         owner: UserId,
@@ -109,23 +100,14 @@ impl DailyPlanService {
                 "must change at least one of triaged_at, top_task_id, completed_at",
             ));
         }
-        let stored = self
-            .find_owned(owner, id)
+        if let Change::Set(top_task_id) = changes.top_task_id {
+            self.check_top_task(owner, Some(top_task_id)).await?;
+        }
+        let updated_at = updated_at.unwrap_or_else(|| self.clock.now());
+        self.plans
+            .change(owner, id, &changes, updated_at)
             .await?
-            .ok_or(ServiceError::NotFound(Entity::DailyPlan))?;
-        let top_task_id = changes.top_task_id.applied_to(stored.top_task_id);
-        self.check_top_task(owner, top_task_id).await?;
-        let updated_at = updated_at
-            .unwrap_or_else(|| self.clock.now())
-            .max(stored.updated_at);
-        self.store(DailyPlan {
-            triaged_at: changes.triaged_at.or(stored.triaged_at),
-            top_task_id,
-            completed_at: changes.completed_at.or(stored.completed_at),
-            updated_at,
-            ..stored
-        })
-        .await
+            .ok_or(ServiceError::NotFound(Entity::DailyPlan))
     }
 
     /// Returns [`ServiceError::Validation`] unless `top_task_id` is a task of `owner`. It may be
@@ -145,26 +127,5 @@ impl DailyPlanService {
                 "must be one of your tasks",
             )),
         }
-    }
-
-    async fn store(&self, plan: DailyPlan) -> Result<DailyPlan, ServiceError> {
-        match self.plans.upsert(&plan).await? {
-            WriteOutcome::Applied => Ok(plan),
-            WriteOutcome::Skipped => Err(ServiceError::Conflict(Entity::DailyPlan)),
-        }
-    }
-
-    /// Returns the plan `id` when it belongs to `owner`; another user's plan is reported as
-    /// absent, so its existence is not revealed.
-    async fn find_owned(
-        &self,
-        owner: UserId,
-        id: DailyPlanId,
-    ) -> Result<Option<DailyPlan>, ServiceError> {
-        Ok(self
-            .plans
-            .find(id)
-            .await?
-            .filter(|plan| plan.owner_id == owner))
     }
 }

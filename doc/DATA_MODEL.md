@@ -184,8 +184,9 @@ device finishes it on the others, and a task captured offline meanwhile is still
 proposed.
 
 Two devices may plan the same day without seeing each other. Their changes are
-merged: the latest `triaged_at` and `completed_at` win, and a field that a device did not fill
-never erases what the other one stored.
+merged whatever the order they arrive in: the latest `triaged_at` and `completed_at`
+win, the most important task is the one of the latest `updated_at`, and a field
+that a device did not fill never erases what the other one stored.
 
 The most important task is stored on the plan and not on the task: there is one
 per day, so choosing another one is a single change that cannot leave two, and

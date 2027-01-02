@@ -14,7 +14,7 @@ pub use auth_service::{
 };
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use contribution_service::{ContributionDraft, ContributionService};
-pub use daily_plan_service::{DailyPlanChanges, DailyPlanDraft, DailyPlanService};
+pub use daily_plan_service::{DailyPlanDraft, DailyPlanService};
 pub use error::{Entity, FieldError, ServiceError};
 pub use reminder_service::{ReminderDraft, ReminderService};
 pub use task_service::{TaskDraft, TaskService};

@@ -15,7 +15,8 @@ use super::{
 
 const DAY: &str = "2027-01-03";
 const MORNING: &str = "2027-01-02T08:00:00.000000Z";
-const EVENING: &str = "2027-01-02T19:00:00.000000Z";
+/// When the plans of the scenarios are made.
+pub const EVENING: &str = "2027-01-02T19:00:00.000000Z";
 const LATE: &str = "2027-01-02T22:00:00.000000Z";
 
 /// The URI of the plan of `user` for [`DAY`].
@@ -93,9 +94,37 @@ pub async fn the_ritual_is_recorded(app: &Router) {
     assert_eq!(body["completed_at"], LATE);
     assert_eq!(body["top_task_id"], json!(task));
 
-    let (status, body) = send(Method::PATCH, json!({ "top_task_id": null })).await;
+    let without_top_task = json!({ "top_task_id": null, "updated_at": LATE });
+    let (status, body) = send(Method::PATCH, without_top_task).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["top_task_id"], Value::Null);
+}
+
+/// What an offline device settled earlier, uploaded late, does not replace newer decisions.
+pub async fn late_changes_do_not_go_back_in_time(app: &Router) {
+    let user = signed_up_user(app).await;
+    let (early_choice, latest_choice) =
+        (create_task(app, &user).await, create_task(app, &user).await);
+    let uri = plan_uri(&user);
+    let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
+    let mut plan = plan_body(MORNING);
+    plan["updated_at"] = json!(LATE);
+    plan["completed_at"] = json!(LATE);
+    plan["top_task_id"] = json!(latest_choice);
+    send(Method::PUT, plan).await;
+
+    let mut late_put = plan_body(MORNING);
+    late_put["top_task_id"] = json!(early_choice);
+    let late_patch = json!({
+        "completed_at": EVENING, "top_task_id": early_choice, "updated_at": EVENING,
+    });
+    for (method, body) in [(Method::PUT, late_put), (Method::PATCH, late_patch)] {
+        let (status, body) = send(method, body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["completed_at"], LATE);
+        assert_eq!(body["top_task_id"], json!(latest_choice));
+        assert_eq!(body["updated_at"], LATE);
+    }
 }
 
 /// A user can neither write another user's plan nor give a plan an id of their own choice.
