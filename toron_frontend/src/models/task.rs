@@ -22,6 +22,8 @@ pub struct Task {
     pub priority: TaskPriority,
     /// When the user gave the task up. Finishing the task anyway takes precedence.
     pub abandoned_at: Option<Timestamp>,
+    /// The day the task was first planned for, once it was carried over to a later one.
+    pub carried_from: Option<LocalDate>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -87,6 +89,7 @@ mod tests {
             schedule: TaskSchedule::parse(schedule).expect(schedule),
             priority: TaskPriority::default(),
             abandoned_at: None,
+            carried_from: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

@@ -55,6 +55,7 @@ Fields, types and validation rules: [DATA_MODEL.md](DATA_MODEL.md).
 | `Task.schedule` | Typed enum: `Deadline(date)`, `At(datetime)`, `Window(start, end)`, `Whenever` | 5 |
 | `Task.priority`, `Task.progress` | Manual priority; progress set by the user or computed from children | 5, 7 |
 | `Task.abandoned_at` | When the user gave the task up | 5 |
+| `Task.carried_from` | The day an unfinished task was first planned for | 5 |
 | `DailyPlan` | The planning of one day: when captures were sorted | 5 |
 | `Reminder` | When to notify about a task | 5 |
 | `Task.estimate` | Expected duration, used by planning and the end-of-task check-in | 6 |
@@ -247,7 +248,8 @@ tasks and the next seven days (see
 [FRONTEND.md](FRONTEND.md#today-view)). 5.9 done: new captures are sorted on the
 planning page (see [FRONTEND.md](FRONTEND.md#planning-page)); the project field
 of the triage comes with Phase 7, and its estimate with the story that creates
-`Task.estimate`.
+`Task.estimate`. 5.4 done: unfinished tasks are
+decided on the same page, and show since when they are carried over.
 
 | # | Story | How |
 | --- | --- | --- |

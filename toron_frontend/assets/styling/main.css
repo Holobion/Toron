@@ -76,6 +76,15 @@ body {
     color: #ff8a80;
 }
 
+.task-item .task-carried-over,
+.task-detail-card .task-carried-over,
+#planning .task-carried-over {
+    border-color: #3c4658;
+    color: #ffb74d;
+    background-color: transparent;
+    font-size: 0.8rem;
+}
+
 @media (min-width: 768px) {
     .task-item {
         grid-template-columns: auto 1fr auto;

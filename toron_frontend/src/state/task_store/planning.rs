@@ -1,9 +1,12 @@
-//! Planning actions of the [`TaskStore`]: sorting captures, abandoning tasks, and undoing.
+//! Planning actions of the [`TaskStore`]: sorting captures, deciding on unfinished tasks, and undoing.
 
 use super::TaskStore;
 use crate::{
-    models::{new_captures, LocalDate, Task, TaskId, TaskPriority, TaskSchedule},
+    models::{
+        leftovers, new_captures, LocalDate, Task, TaskId, TaskPriority, TaskSchedule, TaskStatus,
+    },
     repositories::TaskRepositoryError,
+    services::local_now,
     state::{StoreError, Undo, UndoableAction},
 };
 use dioxus::prelude::*;
@@ -24,6 +27,15 @@ impl TaskStore {
         }
     }
 
+    /// Returns the unfinished tasks of the days before `day` to decide on, earliest day first. Those
+    /// still among [`Self::new_captures`] are left out: they are sorted there.
+    pub fn leftovers(&self, day: LocalDate) -> Vec<Task> {
+        let captures = self.new_captures();
+        let mut tasks = self.tasks();
+        tasks.retain(|task| captures.iter().all(|capture| capture.id != task.id));
+        leftovers(tasks, day, local_now())
+    }
+
     /// Records, in the plan of `day`, that the current captures are sorted.
     ///
     /// A failure is kept in [`Self::last_error`]; a success clears it.
@@ -38,7 +50,7 @@ impl TaskStore {
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn plan_task(&self, id: &TaskId, schedule: TaskSchedule) {
         let mut tasks = self.tasks;
-        let outcome = tasks.write().plan(id, schedule);
+        let outcome = tasks.write().plan(id, schedule, self.today());
         self.record(outcome);
     }
 
@@ -49,6 +61,31 @@ impl TaskStore {
         let mut tasks = self.tasks;
         let outcome = tasks.write().prioritize(id, priority);
         self.record(outcome);
+    }
+
+    /// Carries the tasks `ids` over to `day`; [`Self::undo`] puts them back.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn keep_tasks(&self, ids: &[TaskId], day: LocalDate) {
+        self.move_tasks(UndoableAction::Kept, ids, day);
+    }
+
+    /// Carries the task `id` over to `day`, later than the day being planned; [`Self::undo`] puts
+    /// it back.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn postpone_task(&self, id: &TaskId, day: LocalDate) {
+        self.move_tasks(UndoableAction::Postponed, std::slice::from_ref(id), day);
+    }
+
+    /// Marks the task `id` as done; [`Self::undo`] brings it back.
+    ///
+    /// A failure is kept in [`Self::last_error`]; a success clears it.
+    pub fn finish_task(&self, id: &TaskId) {
+        let mut tasks = self.tasks;
+        self.change_undoably(UndoableAction::Finished, std::slice::from_ref(id), |id| {
+            tasks.write().set_status(id, TaskStatus::Done)
+        });
     }
 
     /// Abandons the task `id`; [`Self::undo`] brings it back.
@@ -97,6 +134,14 @@ impl TaskStore {
             .try_for_each(|previous| tasks.write().restore_planning(previous).map(drop));
         self.forget_undo();
         self.record(outcome);
+    }
+
+    fn move_tasks(&self, action: UndoableAction, ids: &[TaskId], day: LocalDate) {
+        let mut tasks = self.tasks;
+        let today = self.today();
+        self.change_undoably(action, ids, |id| {
+            tasks.write().assign_to_day(id, day, today)
+        });
     }
 
     /// Applies `change` to every task of `ids`, and remembers how they were to undo `action`.

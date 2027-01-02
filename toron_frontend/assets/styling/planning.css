@@ -10,12 +10,14 @@
     font-weight: 600;
 }
 
-.triage-list {
+.triage-list,
+.leftover-list {
     padding: 0;
     list-style: none;
 }
 
-.triage-item {
+.triage-item,
+.leftover-item {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -27,11 +29,16 @@
     border-radius: 8px;
 }
 
+.leftover-item {
+    gap: 8px;
+    border-left-color: #6ea8fe;
+}
+
 .triage-item[data-complete="true"] {
     border-left-color: #66bb6a;
 }
 
-.triage-title {
+.planning-item-title {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
@@ -43,7 +50,7 @@
     font-weight: 600;
 }
 
-.triage-title .task-schedule {
+.planning-item-title > * {
     margin-left: 0;
     font-weight: 400;
 }

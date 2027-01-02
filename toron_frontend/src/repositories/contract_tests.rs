@@ -19,6 +19,7 @@ fn task(id: &str, title: &str, created_at: u64) -> Task {
         schedule: TaskSchedule::default(),
         priority: TaskPriority::default(),
         abandoned_at: None,
+        carried_from: None,
         created_at: Timestamp::from_millis(created_at),
         updated_at: Timestamp::from_millis(created_at),
         deleted_at: None,
@@ -282,14 +283,19 @@ mod powersync {
     }
 
     #[test]
-    fn abandoning_and_resuming_are_stored_and_read_back() {
+    fn abandoning_and_carrying_over_are_stored_and_undone() {
         let database = SqliteTestDatabase::open();
         let (writes, mut receiver) = write_queue();
         let mut repository = PowerSyncTaskRepository::new(owner(), Snapshot::default(), writes);
         let mut stored = task("11111111-1111-4111-8111-111111111111", "Une", 1_000);
         repository.insert(stored.clone()).expect("inserted");
-        for abandoned_at in [Some(Timestamp::from_millis(2_000)), None] {
+        let day = LocalDate::parse("2027-01-04").expect("day");
+        for (abandoned_at, carried_from) in [
+            (Some(Timestamp::from_millis(2_000)), Some(day)),
+            (None, None),
+        ] {
             stored.abandoned_at = abandoned_at;
+            stored.carried_from = carried_from;
             repository.update(stored.clone()).expect("updated");
             block_on(receiver.apply_queued(&database)).expect("writes applied");
             let loaded = block_on(load_tasks(&database)).expect("read");

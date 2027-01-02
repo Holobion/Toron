@@ -41,7 +41,7 @@ fn TriageItem(task: Task, today: LocalDate, actions: TriageActions) -> Element {
             class: "triage-item",
             "data-complete": missing.is_empty(),
             aria_label: "{title}",
-            p { class: "triage-title",
+            p { class: "planning-item-title",
                 "{title}"
                 for field in missing.iter().copied() {
                     Badge {

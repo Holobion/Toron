@@ -1,8 +1,8 @@
 use super::stored_task::{InvalidRecord, StoredSyncStatus};
 use crate::{
     models::{
-        Task, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle,
-        Timestamp, UserId,
+        LocalDate, Task, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus,
+        TaskTitle, Timestamp, UserId,
     },
     sync::{SqlStatement, SqlValue},
 };
@@ -11,6 +11,7 @@ use serde::Deserialize;
 /// Reads every task with its sync status: `failed` when the backend refused or could not take its
 /// latest change, `pending` while a change waits in the upload queue (`ps_crud`), `synced` otherwise.
 pub const TASKS_QUERY: &str = "SELECT t.id, t.title, t.description, t.status, t.schedule, t.priority, t.abandoned_at, \
+     t.carried_from, \
      t.created_at, t.updated_at, t.deleted_at, \
      CASE \
        WHEN EXISTS (SELECT 1 FROM upload_failures f WHERE f.id = t.id) THEN 'failed' \
@@ -20,9 +21,9 @@ pub const TASKS_QUERY: &str = "SELECT t.id, t.title, t.description, t.status, t.
      FROM tasks t ORDER BY t.created_at, t.id";
 
 const INSERT_TASK: &str = "INSERT INTO tasks \
-     (id, owner_id, title, description, status, schedule, priority, abandoned_at, \
+     (id, owner_id, title, description, status, schedule, priority, abandoned_at, carried_from, \
      created_at, updated_at, deleted_at) \
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 /// `schedule` and `priority` may be `NULL` in a row downloaded before the column existed, which
 /// means the default. It stays `NULL` until the user chooses another value: writing the default would
@@ -31,7 +32,7 @@ const UPDATE_TASK: &str = "UPDATE tasks \
      SET title = ?, description = ?, status = ?, \
      schedule = CASE WHEN schedule IS NULL AND ? = 'whenever' THEN NULL ELSE ? END, \
      priority = CASE WHEN priority IS NULL AND ? = 'p3' THEN NULL ELSE ? END, \
-     abandoned_at = ?, updated_at = ?, deleted_at = ? \
+     abandoned_at = ?, carried_from = ?, updated_at = ?, deleted_at = ? \
      WHERE id = ?";
 
 /// A row of [`TASKS_QUERY`]: plain values, validated again by [`Task::try_from`]. Synchronized
@@ -45,6 +46,7 @@ pub struct TaskRow {
     schedule: Option<String>,
     priority: Option<String>,
     abandoned_at: Option<String>,
+    carried_from: Option<String>,
     created_at: Option<String>,
     updated_at: Option<String>,
     deleted_at: Option<String>,
@@ -85,6 +87,12 @@ impl TryFrom<TaskRow> for Task {
                 .map_or(Some(TaskPriority::default()), TaskPriority::from_name)
                 .ok_or(InvalidRecord)?,
             abandoned_at: timestamp(row.abandoned_at)?,
+            carried_from: row
+                .carried_from
+                .as_deref()
+                .map(LocalDate::parse)
+                .transpose()
+                .map_err(|_| InvalidRecord)?,
             created_at: timestamp(row.created_at)?.ok_or(InvalidRecord)?,
             updated_at: timestamp(row.updated_at)?.ok_or(InvalidRecord)?,
             deleted_at: timestamp(row.deleted_at)?,
@@ -106,6 +114,7 @@ pub fn insert_task(owner: &UserId, task: &Task) -> SqlStatement {
             task.schedule.to_string().into(),
             task.priority.as_str().into(),
             task.abandoned_at.map(Timestamp::to_rfc3339).into(),
+            task.carried_from.map(|day| day.to_string()).into(),
             task.created_at.to_rfc3339().into(),
             task.updated_at.to_rfc3339().into(),
             task.deleted_at.map(Timestamp::to_rfc3339).into(),
@@ -126,6 +135,7 @@ pub fn update_task(task: &Task) -> SqlStatement {
             task.priority.as_str().into(),
             task.priority.as_str().into(),
             task.abandoned_at.map(Timestamp::to_rfc3339).into(),
+            task.carried_from.map(|day| day.to_string()).into(),
             task.updated_at.to_rfc3339().into(),
             SqlValue::from(task.deleted_at.map(Timestamp::to_rfc3339)),
             task.id.as_str().into(),

@@ -37,6 +37,7 @@ async fn stored_task(pool: &PgPool, title: &str) -> Task {
         schedule: draft.schedule.unwrap_or_default(),
         priority: draft.priority.unwrap_or_default(),
         abandoned_at: draft.abandoned_at,
+        carried_from: draft.carried_from,
         created_at: draft.created_at,
         updated_at: draft.updated_at,
         deleted_at: None,
@@ -346,4 +347,5 @@ async fn tasks_of_release_0_1_1_survive_the_migrations(pool: PgPool) {
     assert_eq!(task.schedule.to_string(), "at:2027-01-02T14:00");
     assert_eq!(task.priority, TaskPriority::P1);
     assert_eq!(task.abandoned_at, None);
+    assert_eq!(task.carried_from, None);
 }

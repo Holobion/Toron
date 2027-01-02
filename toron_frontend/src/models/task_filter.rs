@@ -51,6 +51,7 @@ mod tests {
             schedule: TaskSchedule::default(),
             priority: TaskPriority::default(),
             abandoned_at: None,
+            carried_from: None,
             created_at: Timestamp::from_millis(1),
             updated_at: Timestamp::from_millis(1),
             deleted_at: None,

@@ -1,6 +1,7 @@
 //! Domain models used across the frontend.
 
 mod access_token;
+mod carry_over;
 mod civil;
 mod contribution;
 mod contribution_content;
@@ -31,6 +32,7 @@ mod triage;
 mod user_id;
 
 pub use access_token::AccessToken;
+pub use carry_over::{leftovers, postponed_day};
 pub use contribution::Contribution;
 #[allow(unused_imports)]
 pub use contribution_content::{ContributionContent, ContributionContentError, MAX_CONTENT_LENGTH};

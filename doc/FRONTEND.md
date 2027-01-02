@@ -540,7 +540,17 @@ left without a day.
 ritual (story 9.6) can use it with other tasks. Later fields (project, estimate)
 are a new `MissingField` and a new editor.
 
-**Undo.** Abandoning is one press without a confirmation, and the `UndoBar`
+**Unfinished tasks.** `LeftoverList` shows the open tasks whose last day is before
+the planned day (`leftovers`), earliest first: in the evening those of today too,
+except what is planned for later this evening. Each takes one press: `Garder
+pour demain` (the time is kept), `Reporter d'une semaine`, `C'est fait` or
+`Abandonner`; `Tout garder` keeps them all. New captures are left out until they
+are sorted. A task moved later this way, or any other, shows `Reporté depuis …`
+in the lists and on its page (`CarriedOverBadge`), see
+[the rule](DATA_MODEL.md#carrying-a-task-over). Covered by
+`e2e/tests/carry_over.rs`.
+
+**Undo.** These actions are one press without a confirmation, and the `UndoBar`
 offers to go back. The store remembers the tasks as they were before the last
 action, until the user leaves the page.
 

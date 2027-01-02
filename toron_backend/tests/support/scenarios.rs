@@ -88,6 +88,7 @@ pub async fn task_lifecycle(app: &Router) {
             "schedule": "whenever",
             "priority": "p3",
             "abandoned_at": null,
+            "carried_from": null,
             "created_at": MICROS_CREATED,
             "updated_at": MICROS_CREATED,
             "deleted_at": null,
@@ -206,6 +207,32 @@ pub async fn task_abandonment_can_be_undone(app: &Router) {
     let (status, body) = send(Method::PATCH, json!({ "abandoned_at": "never" })).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["fields"][0]["field"], "abandoned_at");
+}
+
+/// A carried over task remembers its first day, `null` forgets it, and an older client keeps it.
+pub async fn task_carry_over_can_be_undone(app: &Router) {
+    let user = signed_up_user(app).await;
+    let uri = format!("/api/tasks/{}", new_task_id());
+    let send = |method, body| send_as(app, &user.token, method, &uri, Some(body));
+    let mut carried = task_body("Write");
+    carried["carried_from"] = json!("2027-01-04");
+    for (method, body) in [
+        (Method::PUT, carried),
+        (Method::PUT, task_body("From an older client")),
+        (Method::PATCH, json!({ "schedule": "deadline:2027-01-05" })),
+    ] {
+        let (status, body) = send(method, body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["carried_from"], "2027-01-04");
+    }
+
+    let (status, body) = send(Method::PATCH, json!({ "carried_from": null })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["carried_from"], Value::Null);
+
+    let (status, body) = send(Method::PATCH, json!({ "carried_from": "2027-02-30" })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["fields"][0]["field"], "carried_from");
 }
 
 /// PUT, PATCH and DELETE of a contribution; deleting its task deletes it too.

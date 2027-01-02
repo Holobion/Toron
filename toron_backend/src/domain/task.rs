@@ -1,8 +1,8 @@
 use thiserror::Error;
 
 use super::{
-    Change, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle, Timestamp,
-    UserId,
+    Change, LocalDate, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus, TaskTitle,
+    Timestamp, UserId,
 };
 
 /// A task as stored on the server; `deleted_at` is set once it is soft deleted.
@@ -17,6 +17,8 @@ pub struct Task {
     pub priority: TaskPriority,
     /// When the user gave the task up; `None` unless it is abandoned.
     pub abandoned_at: Option<Timestamp>,
+    /// The day the task was first planned for, once it was carried over to a later one.
+    pub carried_from: Option<LocalDate>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -36,6 +38,7 @@ pub struct TaskChanges {
     pub schedule: Option<TaskSchedule>,
     pub priority: Option<TaskPriority>,
     pub abandoned_at: Change<Timestamp>,
+    pub carried_from: Change<LocalDate>,
 }
 
 impl Task {
@@ -71,6 +74,7 @@ impl Task {
             self.priority = priority;
         }
         self.abandoned_at = changes.abandoned_at.applied_to(self.abandoned_at);
+        self.carried_from = changes.carried_from.applied_to(self.carried_from);
         self.updated_at = updated_at;
         Ok(self)
     }
@@ -101,6 +105,7 @@ mod tests {
             schedule: TaskSchedule::Whenever,
             priority: TaskPriority::P2,
             abandoned_at: None,
+            carried_from: None,
             created_at: at("2026-01-01T10:00:00Z"),
             updated_at: at("2026-01-01T10:00:00Z"),
             deleted_at: None,

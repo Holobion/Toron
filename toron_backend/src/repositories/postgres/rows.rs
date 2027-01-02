@@ -21,6 +21,7 @@ pub struct TaskRow {
     schedule: String,
     priority: String,
     abandoned_at: Option<DateTime<Utc>>,
+    carried_from: Option<NaiveDate>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
@@ -72,6 +73,11 @@ impl TryFrom<TaskRow> for Task {
             schedule: row.schedule.parse().map_err(|e| corrupt(&e))?,
             priority: row.priority.parse().map_err(|e| corrupt(&e))?,
             abandoned_at: row.abandoned_at.map(Timestamp::from_datetime),
+            carried_from: row
+                .carried_from
+                .map(LocalDate::from_date)
+                .transpose()
+                .map_err(|e| corrupt(&e))?,
             created_at: Timestamp::from_datetime(row.created_at),
             updated_at: Timestamp::from_datetime(row.updated_at),
             deleted_at: row.deleted_at.map(Timestamp::from_datetime),

@@ -51,6 +51,7 @@ where
             schedule: input.schedule,
             priority: input.priority,
             abandoned_at: None,
+            carried_from: None,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -90,19 +91,24 @@ where
         self.change(id, |task| task.description = description)
     }
 
-    /// Replaces the editable values of the task `id` with `edit`, in one change.
+    /// Replaces the editable values of the task `id` with `edit`, in one change made on `today`.
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
-    pub fn edit(&mut self, id: &TaskId, edit: TaskEdit) -> Result<Task, TaskRepositoryError> {
+    pub fn edit(
+        &mut self,
+        id: &TaskId,
+        edit: TaskEdit,
+        today: LocalDate,
+    ) -> Result<Task, TaskRepositoryError> {
         self.change(id, |task| {
             task.title = edit.title;
             task.description = edit.description;
-            task.schedule = edit.schedule;
+            task.reschedule(edit.schedule, today);
             task.priority = edit.priority;
         })
     }
 
-    /// Plans the task `id` for `day`, in one change: its schedule is moved there, and a `Backlog`
+    /// Plans the task `id` for `day`, in one change made on `today`: its schedule is moved there, and a `Backlog`
     /// task becomes `Todo`.
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
@@ -110,11 +116,14 @@ where
         &mut self,
         id: &TaskId,
         day: LocalDate,
+        today: LocalDate,
     ) -> Result<Task, TaskRepositoryError> {
-        self.change(id, |task| schedule_task(task, task.schedule.moved_to(day)))
+        self.change(id, |task| {
+            schedule_task(task, task.schedule.moved_to(day), today)
+        })
     }
 
-    /// Gives the task `id` the schedule `schedule`, in one change; a `Backlog` task becomes `Todo`
+    /// Gives the task `id` the schedule `schedule`, in one change made on `today`; a `Backlog` task becomes `Todo`
     /// when it gets a date.
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
@@ -122,8 +131,9 @@ where
         &mut self,
         id: &TaskId,
         schedule: TaskSchedule,
+        today: LocalDate,
     ) -> Result<Task, TaskRepositoryError> {
-        self.change(id, |task| schedule_task(task, schedule))
+        self.change(id, |task| schedule_task(task, schedule, today))
     }
 
     /// Replaces the priority of the task `id`.
@@ -152,8 +162,8 @@ where
         self.change(id, |task| task.abandoned_at = None)
     }
 
-    /// Gives the task `previous.id` the planning it had in `previous`: its schedule, its status
-    /// and whether it is abandoned. Its other values stay as they are now.
+    /// Gives the task `previous.id` the planning it had in `previous`: its schedule, its status,
+    /// and whether it is abandoned or carried over. Its other values stay as they are now.
     ///
     /// Returns [`TaskRepositoryError::NotFound`] when the task does not exist or was deleted.
     pub fn restore_planning(&mut self, previous: &Task) -> Result<Task, TaskRepositoryError> {
@@ -161,6 +171,7 @@ where
             task.schedule = previous.schedule;
             task.status = previous.status;
             task.abandoned_at = previous.abandoned_at;
+            task.carried_from = previous.carried_from;
         })
     }
 
@@ -191,9 +202,9 @@ where
     }
 }
 
-/// Gives `task` a schedule; one with a date is a decision to do the task.
-fn schedule_task(task: &mut Task, schedule: TaskSchedule) {
-    task.schedule = schedule;
+/// Gives `task` a schedule on `today`; one with a date is a decision to do the task.
+fn schedule_task(task: &mut Task, schedule: TaskSchedule, today: LocalDate) {
+    task.reschedule(schedule, today);
     if task.status == TaskStatus::Backlog && schedule != TaskSchedule::Whenever {
         task.status = TaskStatus::Todo;
     }
@@ -226,6 +237,10 @@ mod tests {
         service
             .create(NewTask::titled(title(raw)))
             .expect("task should be created")
+    }
+
+    fn today() -> LocalDate {
+        LocalDate::parse("2027-01-04").expect("date")
     }
 
     #[test]
@@ -306,6 +321,7 @@ mod tests {
                     schedule,
                     priority: TaskPriority::P1,
                 },
+                today(),
             )
             .expect("task should be edited");
 
@@ -322,15 +338,32 @@ mod tests {
         let task = create(&mut service, "Lire");
         let day = LocalDate::parse("2027-01-02").expect("date");
 
-        let planned = service.assign_to_day(&task.id, day).expect("assigned");
+        let planned = service.assign_to_day(&task.id, day, day).expect("assigned");
         assert_eq!(planned.schedule, TaskSchedule::Deadline(day));
         assert_eq!(planned.status, TaskStatus::Todo);
 
         service
             .set_status(&task.id, TaskStatus::Doing)
             .expect("started");
-        let again = service.assign_to_day(&task.id, day).expect("assigned");
+        let again = service.assign_to_day(&task.id, day, day).expect("assigned");
         assert_eq!(again.status, TaskStatus::Doing, "only a draft changes");
+    }
+
+    #[test]
+    fn carrying_a_task_over_can_be_undone() {
+        let mut service = service();
+        let task = create(&mut service, "Lire");
+        let planned = service
+            .assign_to_day(&task.id, today(), today())
+            .expect("planned");
+        let tomorrow = today().plus_days(1).expect("day");
+        let carried = service
+            .assign_to_day(&task.id, tomorrow, today())
+            .expect("carried over");
+        assert_eq!(carried.carried_over_from(), Some(today()));
+        let restored = service.restore_planning(&planned).expect("restored");
+        assert_eq!(restored.schedule, planned.schedule);
+        assert_eq!(restored.carried_from, None);
     }
 
     #[test]
@@ -391,12 +424,12 @@ mod tests {
         let mut service = service();
         let task = create(&mut service, "Lire");
         let undated = service
-            .plan(&task.id, TaskSchedule::Whenever)
+            .plan(&task.id, TaskSchedule::Whenever, today())
             .expect("planned");
         assert_eq!(undated.status, TaskStatus::Backlog);
 
         let dated = TaskSchedule::parse("deadline:2027-01-08").expect("schedule");
-        let planned = service.plan(&task.id, dated).expect("planned");
+        let planned = service.plan(&task.id, dated, today()).expect("planned");
         assert_eq!(planned.schedule, dated);
         assert_eq!(planned.status, TaskStatus::Todo);
 

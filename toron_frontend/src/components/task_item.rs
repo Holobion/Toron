@@ -4,7 +4,7 @@ use crate::{
         button::{Button, ButtonVariant},
         labels::sync_status_label,
         schedule_labels::schedule_label,
-        TaskPriorityBadge, TaskStatusBadge,
+        CarriedOverBadge, TaskPriorityBadge, TaskStatusBadge,
     },
     models::{DaySlot, LocalDate, Task, TaskSchedule},
 };
@@ -62,6 +62,7 @@ pub fn TaskItem(
                 if task.is_late(today) {
                     Badge { variant: BadgeVariant::Destructive, class: "task-late", "En retard" }
                 }
+                CarriedOverBadge { task: task.clone(), today }
                 if task.schedule != TaskSchedule::Whenever {
                     span { class: "task-schedule", "{schedule_label(task.schedule, today)}" }
                 }

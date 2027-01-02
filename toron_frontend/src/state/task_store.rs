@@ -324,7 +324,7 @@ impl TaskStore {
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn edit_task(&self, id: &TaskId, edit: TaskEdit) {
         let mut tasks = self.tasks;
-        let outcome = tasks.write().edit(id, edit);
+        let outcome = tasks.write().edit(id, edit, self.today());
         self.record(outcome);
     }
 
@@ -333,7 +333,8 @@ impl TaskStore {
     /// A failure is kept in [`Self::last_error`]; a success clears it.
     pub fn assign_to_today(&self, id: &TaskId) {
         let mut tasks = self.tasks;
-        let outcome = tasks.write().assign_to_day(id, self.today());
+        let today = self.today();
+        let outcome = tasks.write().assign_to_day(id, today, today);
         self.record(outcome);
     }
 

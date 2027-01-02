@@ -54,3 +54,9 @@ async fn contribution_needs_a_task_of_its_owner(pool: PgPool) {
 async fn task_abandonment_can_be_undone(pool: PgPool) {
     scenarios::task_abandonment_can_be_undone(&postgres_app(pool)).await;
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL (DATABASE_URL), run with --include-ignored"]
+async fn task_carry_over_can_be_undone(pool: PgPool) {
+    scenarios::task_carry_over_can_be_undone(&postgres_app(pool)).await;
+}

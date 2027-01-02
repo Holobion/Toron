@@ -134,10 +134,13 @@ pub fn missing_field_label(field: MissingField) -> &'static str {
 /// Returns the French sentence saying what was just done, next to the button undoing it.
 pub fn undo_label(undo: &Undo) -> String {
     let (one, many) = match undo.action {
-        UndoableAction::Abandoned => ("abandonnée", "abandonnées"),
+        UndoableAction::Abandoned => ("Abandonnée", "abandonnées"),
+        UndoableAction::Finished => ("Terminée", "terminées"),
+        UndoableAction::Kept => ("Gardée", "gardées"),
+        UndoableAction::Postponed => ("Reportée", "reportées"),
     };
     match undo.previous.as_slice() {
-        [task] => format!("« {} » {one}", task.title.as_str()),
+        [task] => format!("{one} : {}", task.title.as_str()),
         tasks => format!("{} tâches {many}", tasks.len()),
     }
 }
@@ -400,7 +403,7 @@ mod tests {
             previous,
         };
         let task = crate::models::test_task("Lire");
-        assert_eq!(undo_label(&undo(vec![task.clone()])), "« Lire » abandonnée");
+        assert_eq!(undo_label(&undo(vec![task.clone()])), "Abandonnée : Lire");
         let both = vec![task.clone(), task];
         assert_eq!(undo_label(&undo(both)), "2 tâches abandonnées");
     }

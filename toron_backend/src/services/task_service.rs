@@ -3,8 +3,8 @@ use std::sync::Arc;
 use super::{Clock, Entity, ServiceError};
 use crate::{
     domain::{
-        Task, TaskChanges, TaskDescription, TaskId, TaskPriority, TaskSchedule, TaskStatus,
-        TaskTitle, Timestamp, UserId,
+        LocalDate, Task, TaskChanges, TaskDescription, TaskId, TaskPriority, TaskSchedule,
+        TaskStatus, TaskTitle, Timestamp, UserId,
     },
     repositories::{TaskRepository, WriteOutcome},
 };
@@ -12,7 +12,7 @@ use crate::{
 /// A complete task as uploaded by a client, before it is stored. Its owner is the
 /// authenticated user, passed separately.
 ///
-/// `schedule`, `priority` and `abandoned_at` are `None` when the client does not know them: the
+/// `schedule`, `priority`, `abandoned_at` and `carried_from` are `None` when the client does not know them: the
 /// stored value is then kept, and a new task gets the default one.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TaskDraft {
@@ -22,6 +22,7 @@ pub struct TaskDraft {
     pub schedule: Option<TaskSchedule>,
     pub priority: Option<TaskPriority>,
     pub abandoned_at: Option<Timestamp>,
+    pub carried_from: Option<LocalDate>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -83,7 +84,10 @@ impl TaskService {
                 .unwrap_or_default(),
             abandoned_at: draft
                 .abandoned_at
-                .or(stored.and_then(|task| task.abandoned_at)),
+                .or(stored.as_ref().and_then(|task| task.abandoned_at)),
+            carried_from: draft
+                .carried_from
+                .or(stored.and_then(|task| task.carried_from)),
             created_at,
             updated_at: draft.updated_at,
             deleted_at: None,
@@ -109,7 +113,7 @@ impl TaskService {
         if changes.is_empty() {
             return Err(ServiceError::invalid(
                 "body",
-                "must change at least one of title, description, status, schedule, priority, abandoned_at",
+                "must change at least one of title, description, status, schedule, priority, abandoned_at, carried_from",
             ));
         }
         let stored = self

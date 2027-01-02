@@ -7,7 +7,7 @@ use std::cell::RefCell;
 /// synchronized table in `ps_crud`, the way PowerSync's views do.
 const SCHEMA: &str = "
     CREATE TABLE tasks (id TEXT PRIMARY KEY, owner_id TEXT, title TEXT, description TEXT,
-        status TEXT, schedule TEXT, priority TEXT, abandoned_at TEXT,
+        status TEXT, schedule TEXT, priority TEXT, abandoned_at TEXT, carried_from TEXT,
         created_at TEXT, updated_at TEXT, deleted_at TEXT);
     CREATE TABLE contributions (id TEXT PRIMARY KEY, task_id TEXT, owner_id TEXT, content TEXT,
         created_at TEXT, updated_at TEXT, deleted_at TEXT);

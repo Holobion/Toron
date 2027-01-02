@@ -5,7 +5,7 @@ use crate::{
         card::{Card, CardContent, CardHeader, CardTitle},
         labels::{status_action_label, sync_status_label},
         schedule_labels::schedule_label,
-        TaskEditForm, TaskPriorityBadge, TaskStatusBadge,
+        CarriedOverBadge, TaskEditForm, TaskPriorityBadge, TaskStatusBadge,
     },
     models::{DaySlot, LocalDate, Task, TaskEdit},
 };
@@ -66,7 +66,8 @@ pub fn TaskDetail(
                     }
                     p { class: "task-detail-schedule",
                         strong { "Quand : " }
-                        "{schedule_label(task.schedule, today)}"
+                        "{schedule_label(task.schedule, today)} "
+                        CarriedOverBadge { task: task.clone(), today }
                     }
                     p { class: "task-detail-priority",
                         strong { "Priorité : " }

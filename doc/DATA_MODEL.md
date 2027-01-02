@@ -45,6 +45,7 @@ digests only); neither is ever synchronized: see the
 | `schedule` | `TaskSchedule` | Default `Whenever`; see [`TaskSchedule`](#taskschedule) |
 | `priority` | `TaskPriority` | Default `P3`; see [`TaskPriority`](#taskpriority) |
 | `abandoned_at` | timestamp, nullable | When the user gave the task up; see [Abandoning a task](#abandoning-a-task) |
+| `carried_from` | local date, nullable | The day it was first planned for; see [Carrying a task over](#carrying-a-task-over) |
 | `created_at`, `updated_at` | timestamp | |
 | `deleted_at` | timestamp, nullable | Soft delete |
 
@@ -68,6 +69,18 @@ it as done). It is a date next to the status, not a fifth status:
 
 A task is **open** when it is neither done nor abandoned. Plans, rituals and
 reminders only consider open tasks.
+
+#### Carrying a task over
+
+A task planned for today or earlier that is moved to a later day is **carried
+over**: `carried_from` then keeps the first day it was planned for. Carrying it
+over again does not change it, so the user sees for how long a task has been
+pushed back.
+
+The rule applies wherever a day is chosen (planning page, `Faire aujourd'hui`,
+edit form), in one place of the frontend (`Task::reschedule`). The backend only
+checks that the date exists: whether a day is past depends on the user's clock.
+Undoing empties the field.
 
 #### `TaskSchedule`
 

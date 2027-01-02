@@ -111,6 +111,15 @@ impl TaskSchedule {
         }
     }
 
+    /// Returns the moment the schedule is over, or `None` when it has no time.
+    pub fn end_time(self) -> Option<LocalDateTime> {
+        match self {
+            Self::At(moment) => Some(moment),
+            Self::Window(window) => Some(window.end),
+            Self::Deadline(_) | Self::Whenever => None,
+        }
+    }
+
     /// Returns this schedule moved to `day`: a time stays the same, a window keeps its times and
     /// length, and a task without a date gets `day` as its deadline.
     pub fn moved_to(self, day: LocalDate) -> Self {

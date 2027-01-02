@@ -4,6 +4,9 @@ use crate::models::Task;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UndoableAction {
     Abandoned,
+    Finished,
+    Kept,
+    Postponed,
 }
 
 /// The latest action that can be undone: the tasks as they were before it.

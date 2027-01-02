@@ -108,11 +108,7 @@ async fn an_abandoned_task_can_be_brought_back() -> Result<(), E2eError> {
 
     choose(driver, "Apprendre le grec", ".triage-abandon").await?;
     let bar = driver.query(By::Css(".undo-bar")).first().await?;
-    assert!(
-        bar.text()
-            .await?
-            .contains("« Apprendre le grec » abandonnée")
-    );
+    assert!(bar.text().await?.contains("Abandonnée : Apprendre le grec"));
     click(driver, ".undo-button").await?;
     triaged(driver, "Apprendre le grec").await?;
     assert!(texts(driver, ".undo-bar").await?.is_empty());
