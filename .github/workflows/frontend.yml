@@ -84,6 +84,7 @@ jobs:
         working-directory: toron_frontend/powersync_bridge
         run: |
           npm ci
+          npm test
           npm run build
 
       - name: Install Dioxus CLI

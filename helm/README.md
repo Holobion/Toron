@@ -78,3 +78,6 @@ hand when you change the templates or the default values (see
 - Moving to a new major version of PostgreSQL needs a data migration.
 - The backend sees the address of the ingress controller, not the client's:
   `backend.authRateLimitPerMinute` is shared by every user.
+- The Linux application syncs over WebSocket: the ingress controller, and any
+  proxy before it, must forward WebSocket upgrades on `/powersync/` (see
+  [DEVOPS.md](../doc/DEVOPS.md#powersync)).

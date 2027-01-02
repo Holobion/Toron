@@ -6,6 +6,7 @@
  * and the upload logic all live in Rust: this module only forwards calls.
  */
 import { column, PowerSyncDatabase, Schema, SyncStreamConnectionMethod, Table } from '@powersync/web';
+import { isWebKitGtk } from './browser.js';
 
 const COLUMN_TYPES = {
   text: column.text,
@@ -175,11 +176,14 @@ export class ToronDatabase {
       },
     };
     // WebKitGTK (the Linux application) holds back the end of an HTTP stream until more data comes,
-    // which delays each synchronization by up to 20 seconds. WebSocket messages arrive at once.
+    // which delays each synchronization by up to 20 seconds. WebSocket messages arrive at once, but
+    // some reverse proxies refuse them, so the other browsers keep the HTTP stream.
     const options = {
       retryDelayMs,
       crudUploadThrottleMs: 200,
-      connectionMethod: SyncStreamConnectionMethod.WEB_SOCKET,
+      connectionMethod: isWebKitGtk(navigator.userAgent)
+        ? SyncStreamConnectionMethod.WEB_SOCKET
+        : SyncStreamConnectionMethod.HTTP,
     };
     this.stopFollowingNetwork();
     const goOffline = () => database.disconnect();

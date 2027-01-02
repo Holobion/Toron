@@ -42,7 +42,7 @@ pull the images with the [Helm chart](../helm/README.md).
 | Job | Runs in | Commands |
 | --- | --- | --- |
 | Format, lint and test | the crate directory | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (backend: `cargo test --locked -- --include-ignored` with a `postgres:16-alpine` service container, see [BACKEND.md](BACKEND.md#validate-backend-changes)) |
-| WASM build | `toron_frontend/` | Node.js 22, `npm ci && npm run build` in `powersync_bridge/` (the PowerSync bridge), then `dx build --platform web` |
+| WASM build | `toron_frontend/` | Node.js 22, `npm ci`, `npm test` and `npm run build` in `powersync_bridge/` (the PowerSync bridge), then `dx build --platform web` |
 | End-to-end tests | `e2e/` | the bridge build (as above), fmt, clippy, a build of the backend, then `cargo test --locked` against a PostgreSQL service container (unit tests of the harness and browser tests, see [FRONTEND.md](FRONTEND.md#end-to-end-tests)) |
 | Compose stack | repository root | generate a throwaway signing key, `docker compose up --build --wait` (the whole stack), then check `/api/health`, `/.well-known/jwks.json`, the replication role and the `powersync` publication, and run [`scripts/check-sync.sh`](../scripts/check-sync.sh) directly and through Nginx (a task written through the API reaches its owner's sync stream, and nobody else's), then the sync end-to-end tests of `e2e/` (two browsers, offline mode) against the stack |
 | Build (Docker) | each crate directory | Build the crate's `Dockerfile` into an archive, without any right to publish |
@@ -226,6 +226,16 @@ docker compose exec postgres /docker-entrypoint-initdb.d/02-powersync-storage.sh
 Clients reach PowerSync through Nginx at `/powersync/` (the prefix is removed
 before proxying); the published port `8080` is for development and the
 end-to-end tests. The service answers CORS preflights for any origin.
+
+A reverse proxy placed in front of Toron must forward WebSocket upgrades on
+`/powersync/`: the [Linux application](DESKTOP.md) syncs over WebSocket, and
+receives nothing without them. Other browsers use an HTTP stream. With Nginx:
+
+```nginx
+proxy_http_version 1.1;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection "upgrade";
+```
 
 Check that a running stack replicates user by user (needs `curl` and
 `python3`; the second form goes through Nginx):

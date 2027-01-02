@@ -4,7 +4,8 @@
   "description": "Bundles the PowerSync web SDK for the Toron Dioxus app",
   "type": "module",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node --test tests/browser.test.js"
   },
   "dependencies": {
     "@powersync/web": "2.7.1"
